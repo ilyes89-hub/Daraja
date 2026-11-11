@@ -1,0 +1,9 @@
+<resources>
+    <string name="app_name">Daraja</string>
+    <string name="official_source_progres">Official source: PROGRES</string>
+    <string name="disclaimer_unofficial">Unofficial app, not affiliated with MESRS</string>
+    <string name="schema_validation_error">Couldn\'t read data from the server – not showing possibly wrong numbers</string>
+    <string name="not_published_yet">Not published yet</string>
+    <string name="estimate_not_official">Estimate – not official</string>
+    <string name="stale_offline">Stale – offline</string>
+</resources>
