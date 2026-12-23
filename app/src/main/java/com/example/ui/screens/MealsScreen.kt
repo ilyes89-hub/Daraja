@@ -52,6 +52,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.api.MealReservation
+import com.example.i18n.AppLanguage
 import com.example.i18n.BidiText
 import com.example.ui.components.AuroraStateIllustration
 import com.example.ui.components.DarajaLoadingSkeleton
@@ -61,6 +62,7 @@ import com.example.ui.theme.AuroraCyan
 import com.example.ui.theme.AuroraViolet
 import com.example.ui.theme.GradeCoral
 import com.example.ui.theme.GradeEmerald
+import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.LocalDarajaStrings
 import com.example.viewmodel.DarajaUiState
 import java.text.SimpleDateFormat
@@ -81,6 +83,7 @@ fun MealsScreen(
     BackHandler(onBack = onBack)
 
     val strings = LocalDarajaStrings.current
+    val isArabic = LocalAppLanguage.current == AppLanguage.ARABIC
     val hasResidence = uiState.accommodations.isNotEmpty()
 
     LaunchedEffect(Unit) {
@@ -166,6 +169,26 @@ fun MealsScreen(
                     imageVector = Icons.Outlined.Refresh,
                     contentDescription = strings.refreshData,
                     tint = AuroraCyan
+                )
+            }
+        }
+
+        // Explicit error banner (never fail silently as "no reservations")
+        val mealsError = uiState.mealsErrorMessage
+        if (!mealsError.isNullOrBlank()) {
+            Surface(
+                color = GradeCoral.copy(alpha = 0.14f),
+                shape = RoundedCornerShape(16.dp),
+                border = BorderStroke(1.dp, GradeCoral.copy(alpha = 0.50f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("meals_error_banner")
+            ) {
+                Text(
+                    text = BidiText.ltr(mealsError),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = GradeCoral,
+                    modifier = Modifier.padding(14.dp)
                 )
             }
         }
@@ -326,8 +349,12 @@ fun MealsScreen(
                                         tint = AuroraCyan,
                                         modifier = Modifier.size(18.dp)
                                     )
+                                    val selectedDepotLabel = selectedDepot?.let {
+                                        if (isArabic) it.nameAr ?: it.nameFr ?: it.name
+                                        else it.nameFr ?: it.nameAr ?: it.name
+                                    } ?: strings.selectRestaurantLabel
                                     Text(
-                                        text = selectedDepot?.name ?: strings.selectRestaurantLabel,
+                                        text = BidiText.auto(selectedDepotLabel),
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = MaterialTheme.colorScheme.onSurface,
                                         maxLines = 1,
@@ -347,8 +374,10 @@ fun MealsScreen(
                             onDismissRequest = { depotMenuExpanded = false }
                         ) {
                             uiState.onouDepots.forEach { depot ->
+                                val itemLabel = if (isArabic) depot.nameAr ?: depot.nameFr ?: depot.name
+                                else depot.nameFr ?: depot.nameAr ?: depot.name
                                 DropdownMenuItem(
-                                    text = { Text(BidiText.auto(depot.name)) },
+                                    text = { Text(BidiText.auto(itemLabel)) },
                                     onClick = {
                                         selectedDepotId = depot.idDepot
                                         depotMenuExpanded = false
@@ -437,9 +466,14 @@ fun MealsScreen(
                                             fontWeight = FontWeight.SemiBold,
                                             color = MaterialTheme.colorScheme.onSurface
                                         )
-                                        if (!res.depotName.isNullOrBlank()) {
+                                        val displayDepot = if (isArabic) {
+                                            res.depotNameAr ?: res.depotNameFr ?: res.depotName
+                                        } else {
+                                            res.depotNameFr ?: res.depotNameAr ?: res.depotName
+                                        }
+                                        if (!displayDepot.isNullOrBlank()) {
                                             Text(
-                                                text = BidiText.auto(res.depotName),
+                                                text = BidiText.auto(displayDepot),
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 maxLines = 1,
@@ -459,15 +493,17 @@ fun MealsScreen(
                                                 tint = AuroraCyan
                                             )
                                         }
-                                        IconButton(
-                                            onClick = { pendingCancelReservation = res },
-                                            modifier = Modifier.testTag("meal_cancel_button_${res.id}")
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Outlined.DeleteOutline,
-                                                contentDescription = strings.cancelReservationButton,
-                                                tint = GradeCoral
-                                            )
+                                        if (res.canDelete) {
+                                            IconButton(
+                                                onClick = { pendingCancelReservation = res },
+                                                modifier = Modifier.testTag("meal_cancel_button_${res.id}")
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Outlined.DeleteOutline,
+                                                    contentDescription = strings.cancelReservationButton,
+                                                    tint = GradeCoral
+                                                )
+                                            }
                                         }
                                     }
                                 }

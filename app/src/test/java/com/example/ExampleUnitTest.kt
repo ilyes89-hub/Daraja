@@ -510,4 +510,74 @@ class ExampleUnitTest {
         assertEquals(120L, ProgresApiClient.MIN_REQUEST_SPACING_MS)
         assertEquals(86_400_000L, ProgresApiClient.CONFIG_CACHE_TTL_MS)
     }
+
+    @Test
+    fun `progress plus contracts handle trailing api, nullable onou params, nested payloads, and bus starts`() {
+        assertEquals("https://gs-api.onou.dz/api", ProgresEndpoints.ensureTrailingApi("https://gs-api.onou.dz"))
+        assertEquals("https://mybus.mesrs.dz/api", ProgresEndpoints.ensureTrailingApi("https://mybus.mesrs.dz/"))
+        assertEquals("https://gs-api.onou.dz/api", ProgresEndpoints.ensureTrailingApi("https://gs-api.onou.dz/api/"))
+
+        val depotsNoOptional = ProgresEndpoints.onouDepots("uuid-1", "tok-1", wilaya = null, residence = "  ")
+        assertTrue(depotsNoOptional.contains("uuid=uuid-1"))
+        assertTrue(depotsNoOptional.contains("token=tok-1"))
+        assertFalse(depotsNoOptional.contains("wilaya="))
+        assertFalse(depotsNoOptional.contains("residence="))
+
+        val reservationsWithOptional = ProgresEndpoints.onouReservations("uuid-1", "tok-1", wilaya = "16", residence = "99")
+        assertTrue(reservationsWithOptional.contains("wilaya=16"))
+        assertTrue(reservationsWithOptional.contains("residence=99"))
+
+        assertEquals("16", ProgresSchemaValidator.parseWilayaInscription("16")?.wilayaCode)
+        assertEquals("31", ProgresSchemaValidator.parseWilayaInscription("""{"wilayaId":31}""")?.wilayaCode)
+
+        val accommodations = ProgresSchemaValidator.parseAccommodations(
+            """[{"id":5,"idResidance":"77","idAnneeAcademique":2026,"idWilaya":16,"denominationFr":"Cite B"}]"""
+        )
+        assertEquals(1, accommodations.size)
+        assertEquals("77", accommodations[0].idResidance)
+        assertEquals(2026, accommodations[0].idAnneeAcademique)
+        assertEquals("16", accommodations[0].wilayaId)
+
+        val depots = ProgresSchemaValidator.parseOnouDepots(
+            """{"data":{"depots":[{"depot_id":"42","nameAR":"المطعم المركزي","nameFR":"Resto Central"}]}}"""
+        )
+        assertEquals(1, depots.size)
+        assertEquals("42", depots[0].idRaw)
+        assertEquals(42, depots[0].idDepot)
+        assertEquals("المطعم المركزي", depots[0].nameAr)
+        assertEquals("Resto Central", depots[0].nameFr)
+
+        val reservations = ProgresSchemaValidator.parseMealReservations(
+            """
+            {"reservations":[
+              {"id":"m1","date":"2026-06-10T12:00:00Z","mealtype_ar":"فطور","depot_ar":"المطعم 1","depot_fr":"Resto 1","candelete":false},
+              {"id":"m2","date_reserve":"2026-06-11","mealtype_fr":"déjeuner","restoId":42},
+              {"id":"m3","date_reserve":"2026-06-12","mealLabel":"Dîner"}
+            ]}
+            """.trimIndent()
+        )
+        assertEquals(3, reservations.size)
+        assertEquals(1, reservations[0].menuType)
+        assertEquals("2026-06-10", reservations[0].dateReserve)
+        assertEquals("المطعم 1", reservations[0].depotNameAr)
+        assertEquals("Resto 1", reservations[0].depotNameFr)
+        assertFalse(reservations[0].canDelete)
+        assertEquals(2, reservations[1].menuType)
+        assertEquals(42, reservations[1].idDepot)
+        assertEquals(3, reservations[2].menuType)
+
+        val busLines = ProgresSchemaValidator.parseBusLines(
+            """{"data":[{"id":7,"name_ar":"الجزائر - باب الزوار","name_fr":"Alger - Bab Ezzouar","stops":["1er Mai","USTHB"]}]}"""
+        )
+        assertEquals(1, busLines.size)
+        assertEquals("L7", busLines[0].code)
+        assertEquals("الجزائر - باب الزوار", busLines[0].nameAr)
+        assertEquals("Alger - Bab Ezzouar", busLines[0].nameFr)
+        assertEquals(listOf("1er Mai", "USTHB"), busLines[0].stops)
+
+        val busStarts = ProgresSchemaValidator.parseBusStarts(
+            """{"data":[{"heure_depart":"09:15:00"},{"horaire":"07:30"},{"startTime":"09:15"},{"departure":"08:05"}]}"""
+        )
+        assertEquals(listOf("07:30", "08:05", "09:15"), busStarts.map { it.time })
+    }
 }

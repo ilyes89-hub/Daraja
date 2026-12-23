@@ -273,6 +273,9 @@ fun TransportScreen(
                         line = asBusLine,
                         isSelected = uiState.selectedBusLine?.id == fav.id,
                         isFavorite = true,
+                        isArabic = isArabic,
+                        starts = uiState.busStartsByLine[fav.id].orEmpty(),
+                        nowMinutes = nowMinutes,
                         onSelect = { onSelectLine(asBusLine) },
                         onToggleFavorite = { onToggleFavorite(asBusLine) }
                     )
@@ -390,6 +393,9 @@ fun TransportScreen(
                                 line = line,
                                 isSelected = uiState.selectedBusLine?.id == line.id,
                                 isFavorite = line.id in favoriteIds,
+                                isArabic = isArabic,
+                                starts = uiState.busStartsByLine[line.id].orEmpty(),
+                                nowMinutes = nowMinutes,
                                 onSelect = { onSelectLine(line) },
                                 onToggleFavorite = { onToggleFavorite(line) }
                             )
@@ -415,10 +421,27 @@ private fun BusLineCard(
     line: BusLine,
     isSelected: Boolean,
     isFavorite: Boolean,
+    isArabic: Boolean,
+    starts: List<BusStartTime>,
+    nowMinutes: Int,
     onSelect: () -> Unit,
     onToggleFavorite: () -> Unit
 ) {
     val strings = LocalDarajaStrings.current
+    val nextBus = remember(starts, nowMinutes) {
+        starts.mapNotNull { s ->
+            val m = parseTimeToMinutes(s.time) ?: return@mapNotNull null
+            val diff = m - nowMinutes
+            if (diff >= 0) s to diff else null
+        }.minByOrNull { it.second }
+    }
+    val displayName = if (isArabic) {
+        line.nameAr ?: line.nameFr ?: line.name
+    } else {
+        line.nameFr ?: line.nameAr ?: line.name
+    }
+    val displayCode = line.code?.takeIf { it.isNotBlank() } ?: "L${line.id}"
+
     GlassCard(
         glowColor = if (isSelected) AuroraCyan else null,
         onClick = onSelect,
@@ -426,52 +449,93 @@ private fun BusLineCard(
             .fillMaxWidth()
             .testTag("bus_line_${line.id}")
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(
+                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier.weight(1f)
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Icon(
-                    imageVector = Icons.Outlined.DirectionsBus,
-                    contentDescription = null,
-                    tint = if (isSelected) AuroraCyan else AuroraViolet,
-                    modifier = Modifier.size(22.dp)
-                )
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        text = BidiText.auto(line.name),
-                        style = MaterialTheme.typography.bodyLarge,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    val route = listOfNotNull(line.startStation, line.endStation).joinToString(" → ")
-                    if (route.isNotBlank()) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .background((if (isSelected) AuroraCyan else AuroraViolet).copy(alpha = 0.18f))
+                            .border(1.dp, (if (isSelected) AuroraCyan else AuroraViolet).copy(alpha = 0.45f), RoundedCornerShape(10.dp))
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                    ) {
                         Text(
-                            text = BidiText.auto(route),
+                            text = BidiText.ltr(displayCode),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = if (isSelected) AuroraCyan else AuroraViolet
+                        )
+                    }
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = BidiText.auto(displayName),
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        val route = listOfNotNull(line.startStation, line.endStation).joinToString(" → ")
+                        if (route.isNotBlank()) {
+                            Text(
+                                text = BidiText.auto(route),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+                IconButton(
+                    onClick = onToggleFavorite,
+                    modifier = Modifier.testTag("bus_fav_${line.id}")
+                ) {
+                    Icon(
+                        imageVector = if (isFavorite) Icons.Filled.Star else Icons.Outlined.StarBorder,
+                        contentDescription = if (isFavorite) strings.removeFavoriteLabel else strings.saveFavoriteLabel,
+                        tint = if (isFavorite) GradeAmber else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            if (line.stops.isNotEmpty() || nextBus != null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    if (line.stops.isNotEmpty()) {
+                        Text(
+                            text = BidiText.auto(line.stops.take(4).joinToString(" • ")),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                    } else {
+                        Spacer(modifier = Modifier.weight(1f))
+                    }
+                    if (nextBus != null) {
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = BidiText.ltr("${nextBus.first.time} (${nextBus.second} ${strings.minutesUnit})"),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = GradeEmerald,
+                            fontWeight = FontWeight.SemiBold
                         )
                     }
                 }
-            }
-            IconButton(
-                onClick = onToggleFavorite,
-                modifier = Modifier.testTag("bus_fav_${line.id}")
-            ) {
-                Icon(
-                    imageVector = if (isFavorite) Icons.Filled.Star else Icons.Outlined.StarBorder,
-                    contentDescription = if (isFavorite) strings.removeFavoriteLabel else strings.saveFavoriteLabel,
-                    tint = if (isFavorite) GradeAmber else MaterialTheme.colorScheme.onSurfaceVariant
-                )
             }
         }
     }

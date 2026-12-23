@@ -287,7 +287,10 @@ data class AccommodationInfo(
     val wilayaLabelFr: String?,
     val wilayaLabelAr: String?,
     val anneeAcademiqueCode: String?,
-    val accepted: Boolean?
+    val accepted: Boolean?,
+    val idResidance: String? = null,
+    val idAnneeAcademique: Int? = null,
+    val wilayaId: String? = null
 )
 
 // 19. Student Transport Demand Status (/infos/demandeTransport/{uuid}/{diaId})
@@ -322,7 +325,10 @@ data class ExamScheduleItem(
 data class OnouDepot(
     val idDepot: Int,
     val name: String,
-    val code: String?
+    val code: String?,
+    val idRaw: String = idDepot.toString(),
+    val nameAr: String? = null,
+    val nameFr: String? = null
 )
 
 // 22. ONOU Meal Reservation ({onouBase}/meal-reservations/student)
@@ -332,7 +338,10 @@ data class MealReservation(
     val menuType: Int, // 1=Breakfast, 2=Lunch, 3=Dinner
     val idDepot: Int?,
     val depotName: String?,
-    val status: String?
+    val status: String?,
+    val depotNameAr: String? = null,
+    val depotNameFr: String? = null,
+    val canDelete: Boolean = true
 )
 
 // 23. MyBus Line & Departure Times
@@ -341,7 +350,10 @@ data class BusLine(
     val name: String,
     val startStation: String?,
     val endStation: String?,
-    val code: String?
+    val code: String?,
+    val nameAr: String? = null,
+    val nameFr: String? = null,
+    val stops: List<String> = emptyList()
 )
 
 data class BusStartTime(

@@ -175,16 +175,37 @@ object ProgresEndpoints {
 
     // --- ONOU Meals & Reservations ---
 
+    fun ensureTrailingApi(rawUrl: String): String {
+        val clean = rawUrl.trim().trimEnd('/')
+        return if (clean.endsWith("/api", ignoreCase = true)) clean else "$clean/api"
+    }
+
+    private fun buildOnouQueryParams(
+        uuid: String,
+        token: String,
+        wilaya: String?,
+        residence: String?
+    ): String = buildString {
+        append("uuid=").append(encodeQuery(uuid))
+        append("&token=").append(encodeQuery(token))
+        if (!wilaya.isNullOrBlank()) {
+            append("&wilaya=").append(encodeQuery(wilaya))
+        }
+        if (!residence.isNullOrBlank()) {
+            append("&residence=").append(encodeQuery(residence))
+        }
+    }
+
     // POST {onouBase}/loginpwebetu
     fun onouLogin(): String = "/loginpwebetu"
 
-    // GET {onouBase}/getdepotres?uuid=&token=&wilaya=&residence=
-    fun onouDepots(uuid: String, token: String, wilaya: String, residence: String): String =
-        "/getdepotres?uuid=${encodeQuery(uuid)}&token=${encodeQuery(token)}&wilaya=${encodeQuery(wilaya)}&residence=${encodeQuery(residence)}"
+    // GET {onouBase}/getdepotres?uuid=&token=[&wilaya=&residence=]
+    fun onouDepots(uuid: String, token: String, wilaya: String?, residence: String?): String =
+        "/getdepotres?${buildOnouQueryParams(uuid, token, wilaya, residence)}"
 
-    // GET {onouBase}/meal-reservations/student?uuid=&token=&wilaya=&residence=
-    fun onouReservations(uuid: String, token: String, wilaya: String, residence: String): String =
-        "/meal-reservations/student?uuid=${encodeQuery(uuid)}&token=${encodeQuery(token)}&wilaya=${encodeQuery(wilaya)}&residence=${encodeQuery(residence)}"
+    // GET {onouBase}/meal-reservations/student?uuid=&token=[&wilaya=&residence=]
+    fun onouReservations(uuid: String, token: String, wilaya: String?, residence: String?): String =
+        "/meal-reservations/student?${buildOnouQueryParams(uuid, token, wilaya, residence)}"
 
     // POST {onouBase}/reservemeal
     fun onouReserveMeal(): String = "/reservemeal"

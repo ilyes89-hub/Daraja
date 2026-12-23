@@ -639,6 +639,29 @@ object ProgresSchemaValidator {
         return JSONArray()
     }
 
+    private fun extractNestedArray(rawJson: String, vararg paths: String): JSONArray {
+        val trimmed = rawJson.trim()
+        if (trimmed.isEmpty() || trimmed == "null") return JSONArray()
+        if (trimmed.startsWith("[")) return JSONArray(trimmed)
+        if (!trimmed.startsWith("{")) return JSONArray()
+        val root = JSONObject(trimmed)
+        for (path in paths) {
+            val parts = path.split(".")
+            var current: Any? = root
+            for (idx in parts.indices) {
+                val key = parts[idx]
+                if (current is JSONObject) {
+                    current = current.opt(key)
+                } else {
+                    current = null
+                    break
+                }
+            }
+            if (current is JSONArray) return current
+        }
+        return JSONArray()
+    }
+
     // 16. AppConfiguration (/infos/configuration)
     fun parseAppConfiguration(rawJson: String): AppConfiguration {
         val trimmed = rawJson.trim()
@@ -651,26 +674,45 @@ object ProgresSchemaValidator {
         val obj = JSONObject(trimmed)
         val onouRaw = flexibleString(obj, "urlApiOnou", "url_api_onou", "apiOnou")
         val transRaw = flexibleString(obj, "urlApiTrans", "url_api_trans", "apiTrans", "urlApiBus")
-        val onou = onouRaw?.trimEnd('/')?.takeIf { it.startsWith("https://") }
+        val onou = onouRaw?.takeIf { it.startsWith("https://") }
+            ?.let { ProgresEndpoints.ensureTrailingApi(it) }
             ?: ProgresEndpoints.DEFAULT_ONOU_BASE_URL
-        val trans = transRaw?.trimEnd('/')?.takeIf { it.startsWith("https://") }
+        val trans = transRaw?.takeIf { it.startsWith("https://") }
+            ?.let { ProgresEndpoints.ensureTrailingApi(it) }
             ?: ProgresEndpoints.DEFAULT_BUS_BASE_URL
         return AppConfiguration(urlApiOnou = onou, urlApiTrans = trans)
     }
 
     // 17. WilayaInscription (/infos/wilayaInscription/{diaId})
+    // Supports plain number/string (e.g. 16 or "16") OR object {id, wilayaId, refCodeWilaya, code}
     fun parseWilayaInscription(rawJson: String): WilayaInscription? {
         val trimmed = rawJson.trim()
         if (trimmed.isEmpty() || trimmed == "null") return null
+        if (!trimmed.startsWith("{") && !trimmed.startsWith("[")) {
+            val clean = sanitizeServerText(trimmed.trim('"'))
+            if (clean.isBlank() || clean == "null") return null
+            return WilayaInscription(
+                wilayaCode = clean,
+                wilayaLabelFr = null,
+                wilayaLabelAr = null
+            )
+        }
         val obj = if (trimmed.startsWith("[")) {
             val arr = JSONArray(trimmed)
             if (arr.length() == 0) return null
+            val first = arr.opt(0)
+            if (first is Number || first is String) {
+                val clean = sanitizeServerText(first.toString())
+                return if (clean.isBlank()) null else WilayaInscription(clean, null, null)
+            }
             arr.optJSONObject(0) ?: return null
         } else {
             JSONObject(trimmed)
         }
-        val code = flexibleString(obj, "wilayaCode", "codeWilaya", "code", "wilaya", "idWilaya", "id")
-            ?: return null
+        val code = flexibleString(
+            obj,
+            "id", "wilayaId", "refCodeWilaya", "code", "wilayaCode", "codeWilaya", "idWilaya", "wilaya"
+        ) ?: return null
         return WilayaInscription(
             wilayaCode = code,
             wilayaLabelFr = flexibleString(obj, "wilayaLibelleLongLt", "llWilayaLt", "libelleFr", "wilayaFr", "nomFr"),
@@ -694,21 +736,26 @@ object ProgresSchemaValidator {
                         else -> null
                     }
                 }
+            val idRes = flexibleString(obj, "idResidance", "idResidence", "codeResidence", "residence", "resCode", "refCodeResidence")
+            val idWil = flexibleString(obj, "idWilaya", "wilayaId", "wilayaCode", "codeWilaya", "wilaya")
             list.add(
                 AccommodationInfo(
                     id = flexibleInt(obj, "id", "idDemande"),
                     douLabelFr = flexibleString(obj, "llDou", "douLibelleFr", "dou", "refLibelleDou", "llEtablissementDou"),
                     douLabelAr = flexibleString(obj, "llDouAr", "douLibelleAr", "refLibelleDouAr"),
-                    residenceCode = flexibleString(obj, "codeResidence", "idResidence", "residence", "resCode", "refCodeResidence"),
+                    residenceCode = idRes,
                     residenceLabelFr = flexibleString(obj, "llResidence", "residenceLibelleFr", "nomResidence", "refLibelleResidence", "libelleResidence"),
                     residenceLabelAr = flexibleString(obj, "llResidenceAr", "residenceLibelleAr", "nomResidenceAr"),
                     pavillon = flexibleString(obj, "pavillon", "numPavillon", "bloc", "libellePavillon", "batiment"),
                     chambre = flexibleString(obj, "chambre", "numChambre", "numeroChambre", "room"),
-                    wilayaCode = flexibleString(obj, "wilayaCode", "codeWilaya", "wilaya", "idWilaya"),
+                    wilayaCode = idWil,
                     wilayaLabelFr = flexibleString(obj, "llWilaya", "wilayaLibelleFr", "wilayaFr"),
                     wilayaLabelAr = flexibleString(obj, "llWilayaAr", "wilayaLibelleAr", "wilayaAr"),
                     anneeAcademiqueCode = flexibleString(obj, "anneeAcademiqueCode", "annee", "anneeAcademique"),
-                    accepted = acceptedFlag
+                    accepted = acceptedFlag,
+                    idResidance = idRes,
+                    idAnneeAcademique = flexibleInt(obj, "idAnneeAcademique", "anneeAcademiqueId", "id_annee_academique"),
+                    wilayaId = idWil
                 )
             )
         }
@@ -765,7 +812,7 @@ object ProgresSchemaValidator {
         return list
     }
 
-    // 21. ONOU Login Token
+    // 21. ONOU Login Token (resp.token OR resp.data.token)
     fun parseOnouLoginToken(rawJson: String): String? {
         val trimmed = rawJson.trim()
         if (trimmed.isEmpty()) return null
@@ -782,42 +829,77 @@ object ProgresSchemaValidator {
     }
 
     // 22. ONOU Depots / Restaurants ({onouBase}/getdepotres)
+    // Extracts from: root array, resp.depots, resp.data.depots, resp.data, or resp.restaurants
     fun parseOnouDepots(rawJson: String): List<OnouDepot> {
-        val arr = extractArrayFromFlexibleRoot(rawJson)
+        val arr = extractNestedArray(rawJson, "depots", "data.depots", "data", "restaurants")
         val list = mutableListOf<OnouDepot>()
         for (i in 0 until arr.length()) {
             val obj = arr.optJSONObject(i) ?: continue
-            val id = flexibleInt(obj, "idDepot", "id_depot", "id", "depot_id", "depotId") ?: continue
-            val name = flexibleString(obj, "nomDepot", "nom_depot", "name", "libelle", "designation", "restaurant", "depot_name")
-                ?: "Restaurant #$id"
+            val rawId = flexibleString(obj, "id", "idDepot", "depot_id", "code") ?: continue
+            val idInt = rawId.toIntOrNull()
+                ?: flexibleInt(obj, "id", "idDepot", "depot_id")
+                ?: (i + 1)
+            val nameAr = flexibleString(obj, "nameAR", "nameAr", "nomAr", "depot_ar", "libelleAr", "designationAr")
+            val nameFr = flexibleString(obj, "nameFR", "nameFr", "nomFr", "depot_fr", "nom", "libelle", "designation", "name")
+            val display = nameFr ?: nameAr ?: "Restaurant #$rawId"
             list.add(
                 OnouDepot(
-                    idDepot = id,
-                    name = name,
-                    code = flexibleString(obj, "code", "codeDepot", "code_depot")
+                    idDepot = idInt,
+                    name = display,
+                    code = flexibleString(obj, "code", "codeDepot", "code_depot"),
+                    idRaw = rawId,
+                    nameAr = nameAr,
+                    nameFr = nameFr
                 )
             )
         }
         return list
     }
 
+    private fun resolveMealTypeFromText(vararg texts: String?): Int? {
+        for (t in texts) {
+            if (t.isNullOrBlank()) continue
+            val l = t.lowercase()
+            when {
+                l.contains("petit") || l.contains("فطور") -> return 1
+                l.contains("déjeuner") || l.contains("dejeuner") || l.contains("غداء") -> return 2
+                l.contains("dîner") || l.contains("diner") || l.contains("عشاء") -> return 3
+            }
+        }
+        return null
+    }
+
     // 23. ONOU Meal Reservations ({onouBase}/meal-reservations/student)
+    // Extracts from: root array, resp.data, resp.data.reservations, or resp.reservations
     fun parseMealReservations(rawJson: String): List<MealReservation> {
-        val arr = extractArrayFromFlexibleRoot(rawJson)
+        val arr = extractNestedArray(rawJson, "data", "data.reservations", "reservations")
         val list = mutableListOf<MealReservation>()
         for (i in 0 until arr.length()) {
             val obj = arr.optJSONObject(i) ?: continue
-            val id = flexibleString(obj, "id", "reservation_id", "idReservation", "id_reservation") ?: continue
-            val date = flexibleString(obj, "date_reserve", "dateReserve", "date", "reservation_date") ?: MISSING_DASH
-            val menuType = flexibleInt(obj, "menu_type", "menuType", "type", "meal_type") ?: 2
+            val id = flexibleString(obj, "id") ?: continue
+            val date = flexibleString(obj, "date_reserve", "date") ?: continue
+            val menuType = flexibleInt(obj, "menu_type", "mealId", "type_repas")
+                ?: resolveMealTypeFromText(
+                    flexibleString(obj, "mealtype_fr"),
+                    flexibleString(obj, "mealtype_ar"),
+                    flexibleString(obj, "mealLabel")
+                )
+                ?: 2
+            val depotAr = flexibleString(obj, "depot_ar")
+            val depotFr = flexibleString(obj, "depot_fr")
+            val fallbackDepot = flexibleString(obj, "restoName", "depot_name")
+            val canDeleteFlag = flexibleBool(obj, "candelete", "canDelete", "can_delete") ?: true
             list.add(
                 MealReservation(
                     id = id,
                     dateReserve = date.take(10),
                     menuType = menuType,
-                    idDepot = flexibleInt(obj, "idDepot", "id_depot", "depot_id", "depotId"),
-                    depotName = flexibleString(obj, "depot_name", "depotName", "nomDepot", "nom_depot", "restaurant", "libelle"),
-                    status = flexibleString(obj, "status", "etat", "statut")
+                    idDepot = flexibleInt(obj, "idDepot", "restoId", "depot_id"),
+                    depotName = depotAr ?: depotFr ?: fallbackDepot,
+                    status = flexibleString(obj, "status", "etat", "statut"),
+                    depotNameAr = depotAr ?: fallbackDepot,
+                    depotNameFr = depotFr ?: fallbackDepot,
+                    canDelete = canDeleteFlag
                 )
             )
         }
@@ -826,51 +908,82 @@ object ProgresSchemaValidator {
 
     // 24. MyBus Search Lines ({busBase}/searchlines/{query})
     fun parseBusLines(rawJson: String): List<BusLine> {
-        val arr = extractArrayFromFlexibleRoot(rawJson)
+        val arr = extractNestedArray(rawJson, "data")
         val list = mutableListOf<BusLine>()
         for (i in 0 until arr.length()) {
             val obj = arr.optJSONObject(i) ?: continue
             val id = flexibleString(obj, "id", "line_id", "lineId", "_id") ?: continue
-            val name = flexibleString(obj, "name", "nom", "libelle", "title", "line_name", "description")
-                ?: "Line $id"
+            val origin = flexibleString(obj, "origin", "start", "startStation", "depart", "from", "origine")
+            val destination = flexibleString(obj, "destination", "end", "endStation", "arrivee", "to")
+            val nameAr = flexibleString(obj, "name_ar", "nameAr", "nom_ar", "libelle_ar")
+            val nameFr = flexibleString(obj, "name_fr", "nameFr", "nom_fr", "libelle_fr")
+            val combinedStations = if (!origin.isNullOrBlank() && !destination.isNullOrBlank()) "$origin - $destination" else null
+            val displayName = nameFr ?: nameAr ?: flexibleString(obj, "name", "nom", "libelle", "title") ?: combinedStations ?: "Line $id"
+            val code = flexibleString(obj, "code", "num", "number", "lineCode") ?: "L$id"
+
+            val stopsList = mutableListOf<String>()
+            val stopsArr = obj.optJSONArray("stops") ?: obj.optJSONArray("arrets")
+            if (stopsArr != null) {
+                for (sIdx in 0 until stopsArr.length()) {
+                    val stopItem = stopsArr.opt(sIdx)
+                    when (stopItem) {
+                        is String -> sanitizeServerText(stopItem).takeIf { it.isNotBlank() }?.let { stopsList.add(it) }
+                        is JSONObject -> flexibleString(stopItem, "name_ar", "name_fr", "name", "libelle", "nom", "station")
+                            ?.let { stopsList.add(it) }
+                    }
+                }
+            }
+
             list.add(
                 BusLine(
                     id = id,
-                    name = name,
-                    startStation = flexibleString(obj, "start", "startStation", "depart", "from", "origine", "origin"),
-                    endStation = flexibleString(obj, "end", "endStation", "arrivee", "to", "destination"),
-                    code = flexibleString(obj, "code", "num", "number", "lineCode")
+                    name = displayName,
+                    startStation = origin,
+                    endStation = destination,
+                    code = code,
+                    nameAr = nameAr ?: combinedStations,
+                    nameFr = nameFr ?: combinedStations,
+                    stops = stopsList
                 )
             )
         }
         return list
     }
 
+    private val HH_MM_REGEX = Regex("\\b([01]?\\d|2[0-3]):([0-5]\\d)\\b")
+
     // 25. MyBus Departure Times ({busBase}/starts/{lineId}?page=1)
+    // Extracts HH:mm times from strings or objects using exact keys, deduplicated & sorted ascending.
     fun parseBusStarts(rawJson: String): List<BusStartTime> {
-        val arr = extractArrayFromFlexibleRoot(rawJson)
-        val list = mutableListOf<BusStartTime>()
+        val arr = extractNestedArray(rawJson, "data")
+        val seen = linkedSetOf<String>()
+        val results = mutableListOf<BusStartTime>()
         for (i in 0 until arr.length()) {
             val item = arr.opt(i) ?: continue
+            val rawTime: String?
+            val direction: String?
+            val id: String?
             if (item is String) {
-                val clean = sanitizeServerText(item)
-                if (clean.isNotBlank()) {
-                    list.add(BusStartTime(id = null, time = clean, direction = null))
-                }
+                rawTime = sanitizeServerText(item)
+                direction = null
+                id = null
             } else if (item is JSONObject) {
-                val timeStr = flexibleString(
+                rawTime = flexibleString(
                     item,
-                    "start_time", "startTime", "time", "heure", "depart", "departure", "hour", "time_start"
-                ) ?: continue
-                list.add(
-                    BusStartTime(
-                        id = flexibleString(item, "id", "_id"),
-                        time = timeStr,
-                        direction = flexibleString(item, "direction", "sens", "destination", "station", "route")
-                    )
+                    "time", "start_time", "startTime", "heure", "heure_depart", "heureDepart", "depart", "departure", "horaire", "hour"
                 )
+                direction = flexibleString(item, "direction", "sens", "destination", "station", "route")
+                id = flexibleString(item, "id", "_id")
+            } else {
+                continue
+            }
+            if (rawTime.isNullOrBlank()) continue
+            val match = HH_MM_REGEX.find(rawTime) ?: continue
+            val normalized = "${match.groupValues[1].padStart(2, '0')}:${match.groupValues[2]}"
+            if (seen.add(normalized)) {
+                results.add(BusStartTime(id = id, time = normalized, direction = direction))
             }
         }
-        return list.sortedBy { it.time }
+        return results.sortedBy { it.time }
     }
 }

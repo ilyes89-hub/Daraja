@@ -256,11 +256,15 @@ class ProgresApiClient(
 
     @Volatile
     private var resolvedOnouBaseUrl: String =
-        encryptedCache.getOnouBaseUrl() ?: ProgresEndpoints.DEFAULT_ONOU_BASE_URL
+        ProgresEndpoints.ensureTrailingApi(
+            encryptedCache.getOnouBaseUrl() ?: ProgresEndpoints.DEFAULT_ONOU_BASE_URL
+        )
 
     @Volatile
     private var resolvedBusBaseUrl: String =
-        encryptedCache.getBusBaseUrl() ?: ProgresEndpoints.DEFAULT_BUS_BASE_URL
+        ProgresEndpoints.ensureTrailingApi(
+            encryptedCache.getBusBaseUrl() ?: ProgresEndpoints.DEFAULT_BUS_BASE_URL
+        )
 
     fun getOnouBaseUrl(): String = resolvedOnouBaseUrl
     fun getBusBaseUrl(): String = resolvedBusBaseUrl
@@ -1051,13 +1055,15 @@ class ProgresApiClient(
                     }
                     val rawBody = resp.body?.string().orEmpty()
                     val config = ProgresSchemaValidator.parseAppConfiguration(rawBody)
-                    if (config.urlApiOnou.toHttpUrlOrNull()?.host?.let { ProgresEndpoints.isAllowedHost(it) } == true) {
-                        resolvedOnouBaseUrl = config.urlApiOnou
-                        encryptedCache.saveOnouBaseUrl(config.urlApiOnou)
+                    val normalizedOnou = ProgresEndpoints.ensureTrailingApi(config.urlApiOnou)
+                    if (normalizedOnou.toHttpUrlOrNull()?.host?.let { ProgresEndpoints.isAllowedHost(it) } == true) {
+                        resolvedOnouBaseUrl = normalizedOnou
+                        encryptedCache.saveOnouBaseUrl(normalizedOnou)
                     }
-                    if (config.urlApiTrans.toHttpUrlOrNull()?.host?.let { ProgresEndpoints.isAllowedHost(it) } == true) {
-                        resolvedBusBaseUrl = config.urlApiTrans
-                        encryptedCache.saveBusBaseUrl(config.urlApiTrans)
+                    val normalizedBus = ProgresEndpoints.ensureTrailingApi(config.urlApiTrans)
+                    if (normalizedBus.toHttpUrlOrNull()?.host?.let { ProgresEndpoints.isAllowedHost(it) } == true) {
+                        resolvedBusBaseUrl = normalizedBus
+                        encryptedCache.saveBusBaseUrl(normalizedBus)
                     }
                     encryptedCache.saveConfigFetchedAtMs(System.currentTimeMillis())
                     val synced = currentIsoTimestamp()
@@ -1431,33 +1437,36 @@ class ProgresApiClient(
 
     suspend fun getOnouDepots(
         uuid: String,
-        wilaya: String,
-        residence: String,
+        wilaya: String?,
+        residence: String?,
         progresToken: String,
         onouToken: String?
     ): ProgresResult<List<OnouDepot>> {
         val fullUrl = "$resolvedOnouBaseUrl${ProgresEndpoints.onouDepots(uuid, progresToken, wilaya, residence)}"
         val firstAttempt = executeOnouGet(fullUrl, progresToken, ProgresSchemaValidator::parseOnouDepots)
-        if (firstAttempt is ProgresResult.Success || onouToken.isNullOrBlank() || onouToken == progresToken) {
+        val firstNonEmpty = firstAttempt is ProgresResult.Success && firstAttempt.data.isNotEmpty()
+        if (firstNonEmpty || onouToken.isNullOrBlank() || onouToken == progresToken) {
             return firstAttempt
         }
-        return executeOnouGet(fullUrl, onouToken, ProgresSchemaValidator::parseOnouDepots)
+        val secondAttempt = executeOnouGet(fullUrl, onouToken, ProgresSchemaValidator::parseOnouDepots)
+        return if (secondAttempt is ProgresResult.Success) secondAttempt else if (firstAttempt is ProgresResult.Success) firstAttempt else secondAttempt
     }
 
     suspend fun getOnouReservations(
         uuid: String,
-        wilaya: String,
-        residence: String,
+        wilaya: String?,
+        residence: String?,
         progresToken: String,
         onouToken: String?
     ): ProgresResult<List<MealReservation>> {
         val fullUrl = "$resolvedOnouBaseUrl${ProgresEndpoints.onouReservations(uuid, progresToken, wilaya, residence)}"
-        val primaryBearer = onouToken?.takeIf { it.isNotBlank() } ?: progresToken
-        val first = executeOnouGet(fullUrl, primaryBearer, ProgresSchemaValidator::parseMealReservations)
-        if (first is ProgresResult.Success || primaryBearer == progresToken) {
-            return first
+        val firstAttempt = executeOnouGet(fullUrl, progresToken, ProgresSchemaValidator::parseMealReservations)
+        val firstNonEmpty = firstAttempt is ProgresResult.Success && firstAttempt.data.isNotEmpty()
+        if (firstNonEmpty || onouToken.isNullOrBlank() || onouToken == progresToken) {
+            return firstAttempt
         }
-        return executeOnouGet(fullUrl, progresToken, ProgresSchemaValidator::parseMealReservations)
+        val secondAttempt = executeOnouGet(fullUrl, onouToken, ProgresSchemaValidator::parseMealReservations)
+        return if (secondAttempt is ProgresResult.Success) secondAttempt else if (firstAttempt is ProgresResult.Success) firstAttempt else secondAttempt
     }
 
     /**
@@ -1557,8 +1566,8 @@ class ProgresApiClient(
     suspend fun cancelMealReservation(
         reservationId: String,
         uuid: String,
-        wilaya: String,
-        residence: String,
+        wilaya: String?,
+        residence: String?,
         progresToken: String,
         onouToken: String
     ): ProgresResult<String> = withContext(Dispatchers.IO) {
@@ -1580,8 +1589,8 @@ class ProgresApiClient(
         }
         val payload = JSONObject().apply {
             put("uuid", uuid)
-            put("wilaya", wilaya)
-            put("residence", residence)
+            if (!wilaya.isNullOrBlank()) put("wilaya", wilaya)
+            if (!residence.isNullOrBlank()) put("residence", residence)
             put("token", progresToken)
         }.toString()
         try {
