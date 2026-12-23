@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#080d1b">
+<title>Daraja — مسارك الجامعي</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Outfit:wght@500;600;700;800&display=swap');
+:root{--bg:#080d1b;--panel:#10182b;--panel2:#141f36;--line:rgba(180,200,255,.12);--muted:#91a0bd;--text:#f4f7ff;--cyan:#65e5df;--blue:#718cff;--violet:#b18aff;--green:#8ce6b5;--orange:#ffbd7b}
+*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:radial-gradient(ellipse at 85% -10%,#243b70 0,transparent 35%),radial-gradient(ellipse at 0% 45%,#17284b 0,transparent 32%),var(--bg);color:var(--text);font-family:'IBM Plex Sans Arabic',sans-serif;min-height:100vh;overflow-x:hidden}
+body:before{content:"";position:fixed;inset:0;pointer-events:none;opacity:.15;background-image:linear-gradient(rgba(255,255,255,.035) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.035) 1px,transparent 1px);background-size:42px 42px;mask-image:linear-gradient(to bottom,black,transparent 85%)}
+button{font:inherit;color:inherit;cursor:pointer}.app{max-width:1440px;margin:auto;padding:24px 30px 60px;position:relative}
+.topbar{display:flex;align-items:center;justify-content:space-between;gap:20px;margin-bottom:34px}.brand{display:flex;align-items:center;gap:13px}.logo{width:54px;height:54px;border-radius:18px;display:grid;place-items:center;position:relative;background:linear-gradient(145deg,#72f0df,#778bff 58%,#a978f6);box-shadow:0 10px 35px #5a8dff45;overflow:hidden;animation:logoFloat 4s ease-in-out infinite}.logo:before{content:"";position:absolute;width:80px;height:18px;background:#ffffff55;transform:rotate(-42deg);top:7px;left:-35px;animation:shine 4s ease-in-out infinite}.logo svg{width:34px;z-index:1;filter:drop-shadow(0 2px 4px #253b72)}.brand-name{font:800 27px 'Outfit',sans-serif;letter-spacing:-1px;direction:ltr}.brand-name span{color:var(--cyan)}.brand-sub{font-size:10px;color:var(--muted);margin-top:-3px;letter-spacing:1.4px}.top-actions{display:flex;align-items:center;gap:11px}.icon-btn,.profile{border:1px solid var(--line);background:#121b30b8;border-radius:15px;height:44px;min-width:44px;display:grid;place-items:center;backdrop-filter:blur(16px);transition:.25s}.icon-btn:hover,.profile:hover{border-color:#75e5df88;transform:translateY(-2px)}.profile{display:flex;gap:9px;padding:4px 12px 4px 5px}.avatar{width:34px;height:34px;border-radius:12px;background:linear-gradient(145deg,#f4c7a1,#8b78e8);display:grid;place-items:center;color:#15172b;font-weight:900}.profile small{display:block;color:var(--muted);font-size:10px;text-align:right}.profile b{font-size:12px}
+.layout{display:grid;grid-template-columns:235px minmax(0,1fr);gap:25px}.sidebar{background:linear-gradient(160deg,#121d34d9,#0d1528d9);border:1px solid var(--line);border-radius:25px;padding:19px 13px;height:fit-content;position:sticky;top:20px;backdrop-filter:blur(18px)}.side-label{font-size:10px;color:#7384a5;padding:8px 13px 12px;letter-spacing:1px}.nav{display:flex;align-items:center;gap:13px;width:100%;padding:12px 14px;border:0;background:transparent;border-radius:14px;color:#aab7d0;text-align:right;margin:3px 0;transition:.25s;font-size:13px}.nav .ico{width:21px;text-align:center;font-size:17px}.nav:hover{background:#ffffff09;color:white;transform:translateX(-3px)}.nav.active{color:#eaffff;background:linear-gradient(100deg,#55dcd31c,#748cff24);box-shadow:inset -2px 0 var(--cyan)}.side-bottom{margin-top:26px;padding:16px 13px;border-radius:18px;background:linear-gradient(145deg,#1b3450,#24204a);border:1px solid #ffffff12}.side-bottom b{font-size:12px}.side-bottom p{font-size:10px;color:#aebbd4;line-height:1.8;margin:6px 0 12px}.mini-progress{height:5px;background:#ffffff20;border-radius:8px;overflow:hidden}.mini-progress span{display:block;width:68%;height:100%;background:linear-gradient(90deg,var(--cyan),var(--blue));border-radius:8px}
+main{min-width:0}.welcome{display:flex;align-items:flex-end;justify-content:space-between;margin:2px 0 22px;gap:15px}.eyebrow{font-size:11px;color:var(--cyan);letter-spacing:.7px}.welcome h1{font-size:clamp(23px,3vw,34px);margin:3px 0 2px;font-weight:800;letter-spacing:-.7px}.welcome p{color:var(--muted);font-size:12px;margin:0}.semester{border:1px solid var(--line);background:#121c31b8;border-radius:13px;padding:9px 14px;color:#cbd6ec;font-size:11px;white-space:nowrap}
+.hero{position:relative;overflow:hidden;border-radius:26px;padding:27px 30px;background:linear-gradient(112deg,#1d3c54 0%,#1d2c54 48%,#3c2865 100%);border:1px solid #b5d9ff20;box-shadow:0 22px 65px #0003;margin-bottom:20px;min-height:205px}.hero:before{content:"";position:absolute;width:330px;height:330px;border-radius:50%;border:1px solid #ffffff18;right:37%;top:-190px;box-shadow:0 0 0 35px #ffffff08,0 0 0 75px #ffffff05}.hero:after{content:"";position:absolute;width:190px;height:190px;border-radius:50%;background:#70e9dd18;filter:blur(3px);left:-40px;bottom:-100px}.hero-content{position:relative;z-index:2;max-width:570px}.hero-tag{display:inline-flex;align-items:center;gap:7px;background:#ffffff17;border:1px solid #ffffff20;padding:5px 10px;border-radius:30px;font-size:10px;color:#d8fff8}.pulse{width:6px;height:6px;border-radius:50%;background:#80f2d8;box-shadow:0 0 0 5px #80f2d822;animation:pulse 1.7s infinite}.hero h2{font-size:23px;margin:12px 0 4px}.hero p{font-size:11px;color:#d1d9ef;margin:0 0 17px}.hero-btn{border:0;border-radius:11px;background:#eaffff;color:#16283c;padding:9px 17px;font-size:11px;font-weight:800;box-shadow:0 6px 20px #07152935;transition:.25s}.hero-btn:hover{transform:translateY(-3px);box-shadow:0 10px 25px #07152966}.hero-art{position:absolute;left:8%;top:20px;width:190px;height:165px;display:grid;place-items:center;z-index:1}.orbit{position:absolute;width:145px;height:145px;border:1px solid #b9fff744;border-radius:50%;animation:spin 13s linear infinite}.orbit:before,.orbit:after{content:"";position:absolute;width:8px;height:8px;border-radius:50%;background:var(--cyan);box-shadow:0 0 16px var(--cyan);top:15px;left:17px}.orbit:after{width:5px;height:5px;top:auto;left:auto;bottom:23px;right:9px;background:#c7a2ff;box-shadow:0 0 14px #c7a2ff}.orbit.two{width:105px;height:105px;border-style:dashed;animation-direction:reverse;animation-duration:18s}.hero-logo{width:82px;height:82px;border-radius:27px;background:linear-gradient(145deg,#8bfff0,#7f95ff 60%,#b48aff);display:grid;place-items:center;box-shadow:0 15px 50px #8bf9ed55;animation:logoFloat 4s ease-in-out infinite}.hero-logo svg{width:52px}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:13px;margin-bottom:22px}.stat{background:linear-gradient(145deg,#131e34d9,#10182bd9);border:1px solid var(--line);border-radius:19px;padding:15px 16px;position:relative;overflow:hidden;transition:.25s}.stat:hover{transform:translateY(-4px);border-color:#7ce5dc55}.stat-top{display:flex;align-items:center;justify-content:space-between;color:var(--muted);font-size:10px}.stat-icon{width:31px;height:31px;display:grid;place-items:center;border-radius:10px;background:#ffffff0c;font-size:15px}.stat strong{display:block;font:700 25px 'Outfit',sans-serif;margin-top:9px;direction:ltr;text-align:right}.stat small{color:#8191ae;font-size:9px}.up{color:var(--green)!important}
+.section-head{display:flex;align-items:center;justify-content:space-between;margin:25px 2px 12px}.section-head h3{font-size:15px;margin:0}.section-head a{color:var(--cyan);font-size:10px;cursor:pointer}.content-grid{display:grid;grid-template-columns:1.15fr .85fr;gap:15px}.panel{background:linear-gradient(145deg,#121d33e8,#0e172ae8);border:1px solid var(--line);border-radius:21px;padding:18px;min-width:0}.panel-title{display:flex;justify-content:space-between;align-items:center;margin-bottom:15px}.panel-title b{font-size:12px}.panel-title span{font-size:10px;color:var(--muted)}.course{display:flex;align-items:center;gap:12px;padding:11px 0;border-bottom:1px solid #ffffff0b}.course:last-child{border:0;padding-bottom:0}.course-symbol{width:38px;height:38px;border-radius:13px;display:grid;place-items:center;font-size:17px;flex-shrink:0}.course-info{flex:1;min-width:0}.course-info b{display:block;font-size:11px}.course-info small{color:var(--muted);font-size:9px}.grade{font:700 13px 'Outfit';direction:ltr}.grade.good{color:var(--green)}.grade.mid{color:var(--orange)}
+.progress-ring{width:116px;height:116px;border-radius:50%;display:grid;place-items:center;background:conic-gradient(var(--cyan) 0 68%,#27344e 68% 100%);position:relative;margin:6px auto 12px}.progress-ring:before{content:"";position:absolute;inset:9px;background:#111b30;border-radius:50%}.progress-ring div{position:relative;text-align:center}.progress-ring strong{font:700 25px 'Space Grotesk';display:block}.progress-ring small{font-size:9px;color:var(--muted)}.progress-copy{text-align:center;color:#aab8d0;font-size:10px;line-height:1.8}.progress-copy b{color:white}
+.quick-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}.quick{background:#121d33c9;border:1px solid var(--line);border-radius:17px;padding:15px 12px;text-align:center;transition:.25s}.quick:hover{transform:translateY(-4px);background:#1a2a47;border-color:#70e6dc66}.quick i{font-style:normal;font-size:21px;display:block;margin-bottom:6px}.quick b{font-size:10px;display:block}.quick small{font-size:8px;color:var(--muted)}
+.notice{display:flex;gap:12px;align-items:flex-start;padding:12px 0;border-bottom:1px solid #ffffff0b}.notice:last-child{border:0}.notice-ico{width:31px;height:31px;border-radius:10px;background:#ffbd7b18;display:grid;place-items:center;flex-shrink:0}.notice b{font-size:10px;display:block}.notice small{font-size:9px;color:var(--muted)}
+.page{display:none;animation:fadeUp .35s ease}.page.active{display:block}.page-placeholder{min-height:370px;display:grid;place-items:center;text-align:center}.page-placeholder .big{font-size:44px}.page-placeholder h2{font-size:22px;margin:8px 0}.page-placeholder p{color:var(--muted);font-size:12px;max-width:400px;line-height:2}.toast{position:fixed;bottom:24px;left:50%;transform:translate(-50%,20px);background:#e9fffc;color:#102337;padding:10px 17px;border-radius:12px;font-size:11px;font-weight:800;box-shadow:0 12px 40px #0006;opacity:0;pointer-events:none;transition:.3s;z-index:10}.toast.show{opacity:1;transform:translate(-50%,0)}
+@keyframes logoFloat{0%,100%{transform:translateY(0) rotate(-3deg)}50%{transform:translateY(-6px) rotate(3deg)}}@keyframes shine{0%,35%{left:-55px}65%,100%{left:90px}}@keyframes spin{to{transform:rotate(360deg)}}@keyframes pulse{50%{opacity:.45;box-shadow:0 0 0 8px #80f2d811}}@keyframes fadeUp{from{opacity:0;transform:translateY(9px)}to{opacity:1;transform:translateY(0)}}
+@media(max-width:900px){.layout{grid-template-columns:1fr}.sidebar{position:static;display:flex;align-items:center;gap:4px;overflow:auto;padding:8px;border-radius:17px}.side-label,.side-bottom{display:none}.nav{white-space:nowrap;width:auto;flex:1;justify-content:center;padding:9px 11px;font-size:10px}.nav .ico{font-size:15px}.content-grid{grid-template-columns:1fr}.hero-art{left:1%;opacity:.55}.stats{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:560px){.app{padding:16px 13px 40px}.topbar{margin-bottom:22px}.brand-name{font-size:23px}.brand-sub{font-size:8px}.profile .profile-text{display:none}.welcome{align-items:flex-start;flex-direction:column}.welcome h1{font-size:25px}.hero{padding:21px 18px;min-height:195px}.hero h2{font-size:19px;max-width:230px}.hero p{max-width:240px}.hero-art{left:-42px;top:37px;transform:scale(.78);opacity:.45}.stats{gap:9px}.stat{padding:12px}.stat strong{font-size:22px}.quick-grid{grid-template-columns:repeat(2,1fr)}.section-head{margin-top:20px}.panel{padding:15px}}
+
+/* ===== DAR AJA / LIGHT GLASS EDITION ===== */
+:root{
+ --bg:#f2f8f5;--panel:rgba(255,255,255,.66);--panel2:rgba(255,255,255,.82);
+ --line:rgba(44,104,78,.13);--muted:#71867b;--text:#18352a;
+ --cyan:#8bdcb2;--blue:#83c9a7;--violet:#b6e6ce;--green:#269b68;--orange:#c28b4c;
+}
+body{
+ background:
+ radial-gradient(ellipse at 86% -8%,rgba(151,224,185,.52),transparent 36%),
+ radial-gradient(ellipse at 0% 48%,rgba(207,239,220,.72),transparent 36%),
+ linear-gradient(135deg,#f8fcf9,#edf7f0 55%,#f8fbf8);
+ color:var(--text);
+}
+body:before{opacity:.26;background-image:linear-gradient(rgba(38,112,75,.045) 1px,transparent 1px),linear-gradient(90deg,rgba(38,112,75,.045) 1px,transparent 1px)}
+.app{isolation:isolate}
+.topbar{margin-bottom:30px}
+.logo{
+ background:linear-gradient(145deg,#d8f8e5 0%,#8cdbb0 48%,#4eaa7b 100%);
+ box-shadow:0 12px 32px rgba(71,166,115,.25),inset 0 1px 0 #ffffffc9;
+ border:1px solid #ffffffb5;
+}
+.logo svg{filter:drop-shadow(0 2px 3px #397f5a33)}
+.brand-name{color:#193d2d;letter-spacing:-1.5px}
+.brand-name span{color:#3b9d6d}
+.brand-sub{color:#789487}
+.icon-btn,.profile{
+ background:rgba(255,255,255,.62);border:1px solid rgba(65,128,93,.15);
+ color:#315a43;box-shadow:0 7px 22px rgba(48,104,73,.07),inset 0 1px 0 #fff;
+ backdrop-filter:blur(22px) saturate(160%);
+}
+.icon-btn:hover,.profile:hover{background:rgba(255,255,255,.9);border-color:#83cda5;box-shadow:0 12px 28px rgba(48,130,83,.13)}
+.avatar{background:linear-gradient(145deg,#e2f7e9,#85cda3);color:#24553a}
+.sidebar{
+ background:rgba(255,255,255,.48);border:1px solid rgba(255,255,255,.85);
+ box-shadow:0 18px 48px rgba(47,100,70,.09),inset 0 1px 0 #fff;
+ backdrop-filter:blur(28px) saturate(170%);
+}
+.side-label{color:#91a99a}
+.nav{
+ color:#6b8275;border:1px solid transparent;
+ transition:transform .28s cubic-bezier(.2,.8,.2,1),background .28s,border .28s,box-shadow .28s;
+}
+.nav:hover{background:rgba(255,255,255,.76);color:#28583d;transform:translateY(-2px);box-shadow:0 8px 18px #427e5712}
+.nav.active{
+ color:#245d3e;background:linear-gradient(135deg,rgba(218,248,229,.96),rgba(255,255,255,.78));
+ border:1px solid rgba(119,202,151,.42);box-shadow:0 9px 22px rgba(65,151,98,.13),inset 0 1px 0 #fff;
+}
+.nav.active .ico{color:#299864}
+.side-bottom{background:linear-gradient(135deg,rgba(221,247,230,.9),rgba(237,250,242,.72));border:1px solid #ccebd7;color:#28583d;box-shadow:inset 0 1px 0 #fff}
+.side-bottom p{color:#698878}
+.mini-progress{background:#cfe7d7}.mini-progress span{background:linear-gradient(90deg,#9be4b9,#42a878)}
+.eyebrow{color:#329768}
+.welcome h1{color:#1d3c2c}
+.welcome p{color:#7b9184}
+.semester{border:1px solid #d9e9de;background:rgba(255,255,255,.65);color:#527461;box-shadow:0 5px 18px #477c5810;backdrop-filter:blur(16px)}
+.hero{
+ background:
+ radial-gradient(circle at 82% 16%,rgba(255,255,255,.46),transparent 25%),
+ linear-gradient(115deg,#d9f5e4 0%,#c7ecd7 48%,#d9f1e4 100%);
+ border:1px solid rgba(255,255,255,.92);
+ box-shadow:0 22px 55px rgba(58,133,88,.13),inset 0 1px 0 #fff;
+ color:#1d4b33;
+}
+.hero:before{border-color:#4a9b6c20;box-shadow:0 0 0 35px #ffffff24,0 0 0 75px #ffffff19}
+.hero:after{background:#ffffff70;filter:blur(12px)}
+.hero-tag{background:rgba(255,255,255,.48);border:1px solid #ffffffbd;color:#387b56}
+.pulse{background:#3cae75;box-shadow:0 0 0 5px #3cae7522}
+.hero h2{color:#204c35}
+.hero p{color:#5c806a}
+.hero-btn{
+ background:linear-gradient(135deg,#ffffff,#e9f9ef);color:#26734a;
+ border:1px solid #ffffff;box-shadow:0 8px 22px rgba(45,121,75,.14),inset 0 1px 0 #fff;
+}
+.hero-btn:hover{box-shadow:0 13px 28px rgba(45,121,75,.2)}
+.hero-art{filter:drop-shadow(0 12px 22px rgba(48,131,82,.13))}
+.orbit{border-color:#4ca8795c}.orbit:before{background:#54bc83;box-shadow:0 0 16px #54bc83}
+.orbit:after{background:#9adbb4;box-shadow:0 0 14px #9adbb4}
+.hero-logo{background:linear-gradient(145deg,#f4fff7,#a4e8bd 55%,#58b985);border:1px solid #ffffffc9;box-shadow:0 15px 45px #4aab7950,inset 0 2px 3px #fff}
+.hero-logo svg{filter:drop-shadow(0 2px 3px #397f5a33)}
+.stat,.panel,.quick{
+ background:rgba(255,255,255,.62);border:1px solid rgba(255,255,255,.95);
+ box-shadow:0 12px 35px rgba(54,105,75,.07),inset 0 1px 0 #fff;
+ backdrop-filter:blur(22px) saturate(155%);
+}
+.stat:hover{border-color:#9bd9b4;box-shadow:0 17px 36px rgba(54,135,83,.12)}
+.stat-top{color:#789184}.stat-icon{background:#e8f7ed;color:#3a9868}
+.stat strong{color:#244c35}.stat small{color:#82988a}.up{color:#299b66!important}
+.section-head h3{color:#244b35}.section-head a{color:#329b69}
+.panel-title b{color:#315940}.panel-title span{color:#91a296}
+.course{border-bottom-color:#e7f1e9}.course-info b{color:#31543e}.course-info small{color:#91a196}
+.course-symbol{box-shadow:inset 0 1px 0 #ffffffaa}
+.grade.good{color:#269968}.grade.mid{color:#bd884a}
+.progress-ring{background:conic-gradient(#66c991 0 68%,#e2eee6 68% 100%);box-shadow:0 8px 22px #64b98620}
+.progress-ring:before{background:#f8fcf9}
+.progress-ring strong{color:#285a3d}.progress-ring small{color:#8b9f91}
+.progress-copy{color:#81968a}.progress-copy b{color:#315b40}
+.quick{color:#315b40;transition:transform .3s cubic-bezier(.2,.8,.2,1),box-shadow .3s,background .3s}
+.quick:hover{transform:translateY(-5px) scale(1.015);background:rgba(255,255,255,.9);border-color:#a4dfb9;box-shadow:0 16px 32px rgba(58,132,84,.13)}
+.quick i{filter:drop-shadow(0 4px 7px #64b98622)}
+.quick small{color:#8a9f91}
+.notice{border-bottom-color:#e8f1ea}.notice b{color:#365c43}.notice small{color:#879a8d}
+.notice-ico{background:#fff4e5}
+.page-placeholder h2{color:#28583d}.page-placeholder p{color:#7d9485}
+.toast{background:#e9fff0;color:#20573a;box-shadow:0 12px 40px #326b4930}
+@media(max-width:900px){
+ .sidebar{background:rgba(255,255,255,.58);border:1px solid #ffffffd9;box-shadow:0 12px 30px #477b5718;backdrop-filter:blur(26px) saturate(170%)}
+ .nav{flex:0 0 auto}
+}
+@media(max-width:560px){
+ .topbar{margin-bottom:22px}
+ .sidebar{position:sticky;top:8px;z-index:8;overflow-x:auto;scrollbar-width:none}
+ .sidebar::-webkit-scrollbar{display:none}
+ .nav{padding:9px 12px;background:rgba(255,255,255,.36);border-radius:13px}
+ .nav.active{background:linear-gradient(135deg,#e1f8e9,#ffffff)}
+ .hero{box-shadow:0 15px 36px rgba(58,133,88,.12)}
+}
+
+
+.intro-screen{
+ position:fixed;inset:0;z-index:9999;display:flex;flex-direction:column;align-items:center;justify-content:center;
+ background:radial-gradient(ellipse at 50% 42%,#e4f8eb 0%,#f5fbf6 42%,#eaf5ed 100%);
+ overflow:hidden;transition:opacity .75s ease,visibility .75s ease;
+}
+.intro-screen.hide{opacity:0;visibility:hidden;pointer-events:none}
+.intro-glow{position:absolute;width:310px;height:310px;border-radius:50%;background:#9cdeb766;filter:blur(65px);animation:introGlow 2.5s ease-in-out infinite alternate}
+.intro-mark-wrap{width:154px;height:154px;display:grid;place-items:center;position:relative;animation:introRise 1.1s cubic-bezier(.2,.8,.2,1) both}
+.intro-mark{width:92px;height:92px;border-radius:31px;display:grid;place-items:center;z-index:2;
+ background:linear-gradient(145deg,#fafffb,#b9edcb 55%,#69c58f);border:1px solid #ffffff;
+ box-shadow:0 22px 55px #4d9d6a42,inset 0 2px 4px #fff;animation:introMark 2s ease-in-out infinite}
+.intro-mark svg{width:57px;filter:drop-shadow(0 3px 5px #3b8a5b2b)}
+.intro-orbit{position:absolute;border:1px solid #73bf916b;border-radius:50%;width:135px;height:135px;animation:introSpin 5s linear infinite}
+.intro-orbit:after{content:"";position:absolute;width:9px;height:9px;background:#4eae78;border-radius:50%;top:15px;left:22px;box-shadow:0 0 15px #4eae78}
+.intro-orbit.orbit-b{width:112px;height:112px;border-style:dashed;animation-direction:reverse;animation-duration:8s}
+.intro-orbit.orbit-b:after{width:6px;height:6px;background:#b0dfbf;top:auto;left:auto;bottom:5px;right:16px}
+.intro-word{font:800 36px 'Outfit',sans-serif;letter-spacing:-2px;color:#204a34;direction:ltr;margin-top:20px;animation:introRise .8s .2s both}
+.intro-word span{color:#45a875}
+.intro-caption{font:600 9px 'Outfit',sans-serif;letter-spacing:2.2px;color:#89a392;margin-top:1px;animation:introRise .8s .35s both}
+.intro-loader{width:105px;height:3px;border-radius:10px;background:#dceee1;overflow:hidden;margin-top:28px;animation:introRise .8s .45s both}
+.intro-loader span{display:block;width:40%;height:100%;border-radius:10px;background:linear-gradient(90deg,#a7e5bb,#3da66e);animation:introLoad 1.45s ease-in-out infinite}
+@keyframes introRise{from{opacity:0;transform:translateY(18px) scale(.94)}to{opacity:1;transform:translateY(0) scale(1)}}
+@keyframes introMark{0%,100%{transform:translateY(0) rotate(-5deg) scale(1)}50%{transform:translateY(-8px) rotate(5deg) scale(1.04)}}
+@keyframes introSpin{to{transform:rotate(360deg)}}
+@keyframes introGlow{from{transform:scale(.82);opacity:.55}to{transform:scale(1.18);opacity:.95}}
+@keyframes introLoad{0%{transform:translateX(260%)}100%{transform:translateX(-260%)}}
+@media(prefers-reduced-motion:reduce){.intro-screen *{animation:none!important;transition:none!important}}
+
+
+/* ===== V3: FLOATING BOTTOM NAV + SOFT ROUNDED SHAPES ===== */
+html,body{scroll-padding-bottom:120px}
+.app{padding-bottom:125px}
+.layout{display:block}
+.sidebar{
+ position:fixed!important;z-index:1000;left:50%;right:auto;bottom:20px;top:auto;
+ transform:translateX(-50%);width:min(720px,calc(100% - 34px));height:auto;
+ display:flex;align-items:center;justify-content:space-around;gap:7px;
+ padding:10px 12px;border-radius:28px!important;
+ background:rgba(255,255,255,.68)!important;
+ border:1px solid rgba(255,255,255,.95)!important;
+ box-shadow:0 18px 55px rgba(38,105,67,.17),0 4px 14px rgba(38,105,67,.07),inset 0 1px 0 #fff!important;
+ backdrop-filter:blur(30px) saturate(180%)!important;
+ -webkit-backdrop-filter:blur(30px) saturate(180%);
+}
+.side-label,.side-bottom{display:none!important}
+.nav{
+ flex:1;min-width:0;width:auto;margin:0;padding:9px 12px;
+ display:flex;flex-direction:column;justify-content:center;align-items:center;gap:3px;
+ border-radius:20px!important;font-size:10px;line-height:1.4;
+ white-space:nowrap;background:transparent;
+}
+.nav .ico{font-size:18px;width:auto;line-height:1.2}
+.nav.active{
+ background:linear-gradient(145deg,rgba(224,249,233,.98),rgba(255,255,255,.92))!important;
+ border:1px solid rgba(125,204,151,.42)!important;
+ box-shadow:0 6px 17px rgba(59,145,91,.12),inset 0 1px 0 #fff!important;
+}
+main{min-width:0}
+.hero,.panel,.stat,.quick,.semester,.icon-btn,.profile,.side-bottom,.notice-ico,.course-symbol,.toast{
+ border-radius:26px!important
+}
+.stat{border-radius:23px!important}
+.panel{border-radius:26px!important}
+.quick{border-radius:23px!important}
+.hero{border-radius:32px!important}
+.course-symbol,.stat-icon,.notice-ico{border-radius:15px!important}
+.icon-btn{border-radius:17px!important}
+.profile{border-radius:20px!important}
+.hero-btn{border-radius:18px!important}
+.semester{border-radius:18px!important}
+.progress-ring{border-radius:50%!important}
+.intro-mark{border-radius:34px!important}
+.logo{border-radius:21px!important}
+@media(max-width:900px){
+ .layout{display:block}
+ .sidebar{position:fixed!important;display:flex!important;top:auto!important;bottom:12px!important;left:50%!important;right:auto!important;width:calc(100% - 22px)!important;max-width:620px;padding:8px 9px!important;overflow:visible!important}
+ .nav{flex:1 1 0!important;min-width:0!important;padding:8px 3px!important;font-size:9px!important;gap:3px!important}
+ .nav .ico{font-size:17px!important}
+}
+@media(max-width:560px){
+ .app{padding:14px 13px 118px}
+ .sidebar{bottom:max(10px,env(safe-area-inset-bottom))!important;width:calc(100% - 20px)!important;border-radius:25px!important}
+ .nav{border-radius:17px!important}
+ .nav .ico{font-size:18px!important}
+ .hero{border-radius:28px!important}
+ .panel{border-radius:23px!important}
+ .stat{border-radius:20px!important}
+ .quick{border-radius:20px!important}
+}
+@media(prefers-reduced-motion:no-preference){
+ .sidebar{animation:navRise .65s cubic-bezier(.2,.8,.2,1) both}
+ .nav{transition:transform .25s ease,background .25s ease,box-shadow .25s ease}
+ .nav:active{transform:scale(.94)}
+}
+@keyframes navRise{from{opacity:0;transform:translate(-50%,18px)}to{opacity:1;transform:translate(-50%,0)}}
+
+</style>
+</head>
+<body>
+
+<div class="intro-screen" id="introScreen" aria-label="Daraja loading">
+  <div class="intro-glow"></div>
+  <div class="intro-mark-wrap">
+    <div class="intro-orbit orbit-a"></div><div class="intro-orbit orbit-b"></div>
+    <div class="intro-mark">
+      <svg viewBox="0 0 48 48" fill="none"><path d="M8 34.5 19.2 13h8.1L16.1 34.5H8Z" fill="#20583A"/><path d="M20 34.5 31.2 13h8.1L28.1 34.5H20Z" fill="#20583A"/><path d="M14 37h23" stroke="#20583A" stroke-width="3.2" stroke-linecap="round"/><circle cx="36.5" cy="10.5" r="3.5" fill="#fff"/></svg>
+    </div>
+  </div>
+  <div class="intro-word">DARA<span>JA</span></div>
+  <div class="intro-caption">YOUR UNIVERSITY, REIMAGINED</div>
+  <div class="intro-loader"><span></span></div>
+</div>
+
+<div class="app">
+<header class="topbar">
+  <div class="brand">
+    <div class="logo" aria-label="Daraja logo">
+      <svg viewBox="0 0 48 48" fill="none"><path d="M8 34.5 19.2 13h8.1L16.1 34.5H8Z" fill="#10233D"/><path d="M20 34.5 31.2 13h8.1L28.1 34.5H20Z" fill="#10233D"/><path d="M14 37h23" stroke="#10233D" stroke-width="3.2" stroke-linecap="round"/><circle cx="36.5" cy="10.5" r="3.5" fill="#F4FFFF"/></svg>
+    </div>
+    <div><div class="brand-name">DARA<span>JA</span></div><div class="brand-sub">YOUR UNIVERSITY, REIMAGINED</div></div>
+  </div>
+  <div class="top-actions">
+    <button class="icon-btn" onclick="notify('لا توجد إشعارات جديدة')">♧</button>
+    <button class="profile" onclick="notify('إعدادات الحساب قريباً')"><span class="profile-text"><b>إلياس غيتي</b><small>طالب جامعي · ليسانس</small></span><span class="avatar">إ</span></button>
+  </div>
+</header>
+<div class="layout">
+<aside class="sidebar">
+  <div class="side-label">القائمة الرئيسية</div>
+  <button class="nav active" data-page="home"><span class="ico">⌂</span>الرئيسية</button>
+  <button class="nav" data-page="study"><span class="ico">▤</span>الدراسة والنتائج</button>
+  <button class="nav" data-page="schedule"><span class="ico">◷</span>التوقيت</button>
+  <button class="nav" data-page="card"><span class="ico">▣</span>بطاقة الطالب</button>
+  <button class="nav" data-page="services"><span class="ico">✦</span>الخدمات الجامعية</button>
+  <button class="nav" data-page="transport"><span class="ico">⌁</span>النقل والإطعام</button>
+  <div class="side-bottom"><b>استمر في التقدم ✨</b><p>كل خطوة صغيرة تقرّبك من هدفك الأكاديمي.</p><div class="mini-progress"><span></span></div></div>
+</aside>
+<main>
+<section class="page active" id="home">
+  <div class="welcome"><div><div class="eyebrow">الأربعاء، 23 ديسمبر 2026 · مرحباً بعودتك</div><h1>مساء الخير، إلياس 👋</h1><p>هذا ملخص رحلتك الجامعية. لنواصل التقدم اليوم.</p></div><div class="semester">السنة الجامعية 2026 / 2027　⌄</div></div>
+  <div class="hero">
+    <div class="hero-content"><span class="hero-tag"><span class="pulse"></span> مساحتك الجامعية الذكية</span><h2>طموحك يستحق تجربة<br>جامعية بمستوى آخر.</h2><p>تابع نتائجك، نظّم وقتك، واستفد من خدمات جامعتك من مكان واحد.</p><button class="hero-btn" onclick="go('study')">استكشف مسارك　←</button></div>
+    <div class="hero-art"><div class="orbit"></div><div class="orbit two"></div><div class="hero-logo"><svg viewBox="0 0 48 48" fill="none"><path d="M8 34.5 19.2 13h8.1L16.1 34.5H8Z" fill="#10233D"/><path d="M20 34.5 31.2 13h8.1L28.1 34.5H20Z" fill="#10233D"/><path d="M14 37h23" stroke="#10233D" stroke-width="3.2" stroke-linecap="round"/><circle cx="36.5" cy="10.5" r="3.5" fill="#F4FFFF"/></svg></div></div>
+  </div>
+  <div class="stats">
+    <div class="stat"><div class="stat-top"><span>المعدل العام</span><span class="stat-icon">◈</span></div><strong>12.84</strong><small class="up">↑ +0.42 عن السداسي السابق</small></div>
+    <div class="stat"><div class="stat-top"><span>الرصيد المكتسب</span><span class="stat-icon">✧</span></div><strong>42 <small style="display:inline;font-size:10px">/ 60</small></strong><small>رصيداً جامعياً</small></div>
+    <div class="stat"><div class="stat-top"><span>المواد المسجلة</span><span class="stat-icon">▤</span></div><strong>06</strong><small>مواد هذا السداسي</small></div>
+    <div class="stat"><div class="stat-top"><span>الحضور</span><span class="stat-icon">◷</span></div><strong>92%</strong><small class="up">مستوى حضور ممتاز</small></div>
+  </div>
+  <div class="section-head"><h3>نظرة على مسارك</h3><a onclick="go('study')">عرض التفاصيل ←</a></div>
+  <div class="content-grid">
+    <div class="panel"><div class="panel-title"><b>آخر النتائج الأكاديمية</b><span>السداسي الحالي</span></div>
+      <div class="course"><div class="course-symbol" style="background:#65e5df1b">⚙️</div><div class="course-info"><b>إدارة المخاطر الصناعية</b><small>محاضرة · 6 أرصدة</small></div><span class="grade good">15.50</span></div>
+      <div class="course"><div class="course-symbol" style="background:#b18aff1b">📊</div><div class="course-info"><b>الإحصاء التطبيقي</b><small>محاضرة وأعمال موجهة · 5 أرصدة</small></div><span class="grade good">14.00</span></div>
+      <div class="course"><div class="course-symbol" style="background:#ffbd7b1b">🧪</div><div class="course-info"><b>الصحة والسلامة المهنية</b><small>محاضرة · 5 أرصدة</small></div><span class="grade mid">11.75</span></div>
+      <div class="course"><div class="course-symbol" style="background:#718cff1b">🌱</div><div class="course-info"><b>البيئة والتنمية المستدامة</b><small>محاضرة · 4 أرصدة</small></div><span class="grade good">13.25</span></div>
+    </div>
+    <div class="panel"><div class="panel-title"><b>تقدمك الأكاديمي</b><span>2026 / 2027</span></div><div class="progress-ring"><div><strong>68%</strong><small>من المسار</small></div></div><div class="progress-copy">أنت على الطريق الصحيح.<br><b>واصل بنفس الوتيرة!</b></div></div>
+  </div>
+  <div class="section-head"><h3>الوصول السريع</h3><a onclick="go('services')">كل الخدمات ←</a></div>
+  <div class="quick-grid">
+    <button class="quick" onclick="go('card')"><i>▣</i><b>بطاقة الطالب</b><small>بياناتك الجامعية</small></button>
+    <button class="quick" onclick="go('schedule')"><i>◷</i><b>جدول التوقيت</b><small>حصصك القادمة</small></button>
+    <button class="quick" onclick="go('transport')"><i>🚌</i><b>النقل الجامعي</b><small>الخطوط والحافلات</small></button>
+    <button class="quick" onclick="go('transport')"><i>🍽️</i><b>الإطعام</b><small>المطاعم والحجز</small></button>
+  </div>
+  <div class="section-head"><h3>آخر المستجدات</h3><a onclick="notify('أنت تعرض جميع المستجدات')">عرض الكل ←</a></div>
+  <div class="panel">
+    <div class="notice"><div class="notice-ico">📌</div><div><b>تذكير: فترة التقييمات قريبة</b><small>راجع جدول الاختبارات وتأكد من مواعيدك.</small></div></div>
+    <div class="notice"><div class="notice-ico" style="background:#65e5df18">🎓</div><div><b>مرحباً بك في Daraja</b><small>منصة موحدة لتجربة جامعية أكثر سهولة وتنظيماً.</small></div></div>
+  </div>
+</section>
+<section class="page" id="study"><div class="page-placeholder"><div><div class="big">▤</div><h2>الدراسة والنتائج</h2><p>مساحة مخصصة لكشوف النقاط، المعدلات، الأرصدة، الوحدات التعليمية والتقدم الأكاديمي. هذه واجهة عرض تجريبية ويمكن ربطها لاحقاً ببيانات PROGRES.</p><button class="hero-btn" onclick="go('home')">العودة للرئيسية</button></div></div></section>
+<section class="page" id="schedule"><div class="page-placeholder"><div><div class="big">◷</div><h2>جدول التوقيت</h2><p>نظرة منظمة على المحاضرات والأعمال الموجهة والتطبيقية، مع تمييز الحصة القادمة والتنبيهات.</p><button class="hero-btn" onclick="notify('سيتم ربط جدول التوقيت ببيانات الجامعة')">تحديث الجدول</button></div></div></section>
+<section class="page" id="card"><div class="page-placeholder"><div><div class="big">▣</div><h2>بطاقة الطالب الرقمية</h2><p>بطاقة جامعية رقمية تتضمن الهوية الجامعية، المؤسسة، التخصص والسنة الدراسية. البيانات المعروضة في هذا النموذج توضيحية فقط.</p><button class="hero-btn" onclick="notify('البطاقة الرقمية: نموذج تصميمي')">عرض البطاقة</button></div></div></section>
+<section class="page" id="services"><div class="page-placeholder"><div><div class="big">✦</div><h2>الخدمات الجامعية</h2><p>بوابة موحدة للخدمات الإدارية، الإيواء، المنح، الوثائق، الشكاوى والحجوزات الجامعية.</p><button class="hero-btn" onclick="notify('الخدمات ستظهر بعد ربط مصادر البيانات')">استعراض الخدمات</button></div></div></section>
+<section class="page" id="transport"><div class="page-placeholder"><div><div class="big">🚌</div><h2>النقل والإطعام</h2><p>تصميم مخصص لاستعراض خطوط النقل، مواعيد الحافلات، المطاعم الجامعية، قوائم الوجبات والحجز الإلكتروني.</p><button class="hero-btn" onclick="notify('هذه واجهة تجريبية وليست نظام حجز فعلياً')">استعراض الخيارات</button></div></div></section>
+</main></div></div>
+<div class="toast" id="toast"></div>
+<script>
+const intro=document.getElementById('introScreen');window.addEventListener('load',()=>setTimeout(()=>intro?.classList.add('hide'),2100));setTimeout(()=>intro?.classList.add('hide'),4200);
+const navs=[...document.querySelectorAll('.nav')],pages=[...document.querySelectorAll('.page')];
+function go(id){pages.forEach(p=>p.classList.toggle('active',p.id===id));navs.forEach(n=>n.classList.toggle('active',n.dataset.page===id));window.scrollTo({top:0,behavior:'smooth'});}
+navs.forEach(n=>n.addEventListener('click',()=>go(n.dataset.page)));
+let toastTimer;function notify(msg){const t=document.getElementById('toast');t.textContent=msg;t.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.classList.remove('show'),2300)}
+// Gentle pointer response for the hero artwork
+const hero=document.querySelector('.hero');hero.addEventListener('pointermove',e=>{const r=hero.getBoundingClientRect();const x=(e.clientX-r.left)/r.width-.5,y=(e.clientY-r.top)/r.height-.5;const art=hero.querySelector('.hero-art');art.style.translate=`${x*9}px ${y*7}px`});hero.addEventListener('pointerleave',()=>hero.querySelector('.hero-art').style.translate='0 0');
+</script>
+</body>
+</html>

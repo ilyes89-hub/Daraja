@@ -1,12 +1,8 @@
 package com.example.ui.components
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -17,6 +13,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -61,10 +58,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.ui.theme.AuroraCyan
-import com.example.ui.theme.AuroraViolet
+import com.example.ui.theme.EmeraldDeep
 import com.example.ui.theme.LocalDarajaStrings
 import com.example.ui.theme.LocalIsDarkTheme
+import com.example.ui.theme.MintAccent
+import com.example.ui.theme.MintNavActiveBorder
+import com.example.ui.theme.MintNavActiveStart
+import com.example.ui.theme.MintNavInactive
+import com.example.ui.theme.MintNavShadow
 
 enum class DarajaTab(
     val testTagId: String,
@@ -79,14 +80,12 @@ enum class DarajaTab(
 }
 
 /**
- * FLOATING GLASS BOTTOM NAV (5 tabs: Home, Grades, Exams, Transcripts, Settings):
- * - Detached from edges (16.dp side margin, bottom = safe-area navigationBars + 12.dp)
- * - Height 68.dp, radius 34.dp
- * - Background rgba(255,255,255,0.06), 1.dp rgba(255,255,255,0.14) border, top inner highlight, soft shadow
- * - Active tab is a glass "lens" pill that slides between tabs with a spring (stiffness 380, damping 30)
- * - Icon lifts 2.dp and scales 1.1f, label fades in, with a haptic tick
- * - Slightly hides on scroll down, returns on scroll up
- * - RTL-aware
+ * Light Glass / Mint Edition Floating Bottom Nav:
+ * - Detached capsule: 12.dp horizontal margin, navigationBars + 10.dp bottom margin, 26.dp radius
+ * - Surface: White 72%, 1.dp white border, soft shadow #266943 at 15%
+ * - Active tab pill: gradient #E0F9E9 -> #FFFFFF with 1.dp border #7DCC97 (42%) and #299864 icon/text
+ * - Inactive tabs: #6B8275
+ * - RTL-aware with clean single-line labels
  */
 @Composable
 fun FloatingGlassBottomNav(
@@ -101,79 +100,87 @@ fun FloatingGlassBottomNav(
     val tabs = DarajaTab.entries
 
     val verticalOffset by animateDpAsState(
-        targetValue = if (isScrollingDown) 28.dp else 0.dp,
-        animationSpec = spring(stiffness = 380f, dampingRatio = 0.8f),
+        targetValue = if (isScrollingDown) 14.dp else 0.dp,
+        animationSpec = spring(stiffness = 380f, dampingRatio = 0.82f),
         label = "nav_scroll_offset"
     )
     val navAlpha by animateFloatAsState(
-        targetValue = if (isScrollingDown) 0.72f else 1f,
-        animationSpec = spring(stiffness = 380f, dampingRatio = 0.8f),
+        targetValue = if (isScrollingDown) 0.88f else 1f,
+        animationSpec = spring(stiffness = 380f, dampingRatio = 0.82f),
         label = "nav_scroll_alpha"
     )
 
-    val pillShape = RoundedCornerShape(34.dp)
-    val lensShape = RoundedCornerShape(28.dp)
+    val capsuleShape = RoundedCornerShape(26.dp)
+    val pillShape = RoundedCornerShape(20.dp)
+
+    val containerShadow = if (isDark) {
+        Color.Black.copy(alpha = 0.45f)
+    } else {
+        MintNavShadow.copy(alpha = 0.15f)
+    }
+
+    val containerBg = if (isDark) {
+        Color(0xFF13221C).copy(alpha = 0.88f * navAlpha)
+    } else {
+        Color.White.copy(alpha = 0.72f * navAlpha)
+    }
+
+    val containerBorder = if (isDark) {
+        Color.White.copy(alpha = 0.14f)
+    } else {
+        Color.White.copy(alpha = 0.96f)
+    }
+
+    val activeBrush = if (isDark) {
+        Brush.verticalGradient(
+            colors = listOf(
+                MintAccent.copy(alpha = 0.24f),
+                MintAccent.copy(alpha = 0.12f)
+            )
+        )
+    } else {
+        Brush.verticalGradient(
+            colors = listOf(MintNavActiveStart, Color.White)
+        )
+    }
+
+    val activeBorder = if (isDark) {
+        MintAccent.copy(alpha = 0.35f)
+    } else {
+        MintNavActiveBorder.copy(alpha = 0.42f)
+    }
 
     Box(
         modifier = modifier
             .fillMaxWidth()
             .windowInsetsPadding(WindowInsets.navigationBars)
-            .padding(horizontal = 16.dp)
-            .padding(bottom = 12.dp)
+            .padding(horizontal = 12.dp)
+            .padding(bottom = 10.dp)
             .offset(y = verticalOffset)
             .testTag("floating_glass_bottom_nav")
     ) {
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(68.dp)
+                .height(66.dp)
                 .shadow(
-                    elevation = 20.dp,
-                    shape = pillShape,
-                    ambientColor = AuroraViolet.copy(alpha = 0.28f),
-                    spotColor = AuroraCyan.copy(alpha = 0.28f)
+                    elevation = 16.dp,
+                    shape = capsuleShape,
+                    ambientColor = containerShadow,
+                    spotColor = containerShadow
                 )
-                .clip(pillShape)
-                .background(
-                    brush = Brush.verticalGradient(
-                        colors = if (isDark) {
-                            listOf(
-                                Color.White.copy(alpha = 0.11f * navAlpha),
-                                Color.White.copy(alpha = 0.06f * navAlpha)
-                            )
-                        } else {
-                            listOf(
-                                Color.White.copy(alpha = 0.88f * navAlpha),
-                                Color.White.copy(alpha = 0.76f * navAlpha)
-                            )
-                        }
-                    )
-                )
-                .border(
-                    BorderStroke(
-                        width = 1.dp,
-                        brush = Brush.verticalGradient(
-                            colors = listOf(
-                                Color.White.copy(alpha = if (isDark) 0.26f else 0.65f),
-                                Color.White.copy(alpha = 0.14f)
-                            )
-                        )
-                    ),
-                    shape = pillShape
-                )
+                .clip(capsuleShape)
+                .background(containerBg)
+                .border(BorderStroke(1.dp, containerBorder), shape = capsuleShape)
                 .padding(horizontal = 6.dp, vertical = 6.dp)
         ) {
             val tabWidth = maxWidth / tabs.size
             val selectedIndex = tabs.indexOf(selectedTab).coerceAtLeast(0)
 
-            // Sliding Glass Lens Pill with spring (stiffness 380)
             val lensOffset by animateDpAsState(
                 targetValue = tabWidth * selectedIndex,
-                animationSpec = spring(
-                    stiffness = 380f,
-                    dampingRatio = 0.78f
-                ),
-                label = "sliding_glass_lens"
+                animationSpec = spring(stiffness = 380f, dampingRatio = 0.80f),
+                label = "sliding_mint_pill"
             )
 
             Box(
@@ -181,20 +188,9 @@ fun FloatingGlassBottomNav(
                     .offset(x = lensOffset)
                     .width(tabWidth)
                     .fillMaxHeight()
-                    .clip(lensShape)
-                    .background(
-                        brush = Brush.linearGradient(
-                            colors = listOf(
-                                AuroraViolet.copy(alpha = if (isDark) 0.34f else 0.20f),
-                                AuroraCyan.copy(alpha = if (isDark) 0.22f else 0.14f)
-                            )
-                        )
-                    )
-                    .border(
-                        width = 1.dp,
-                        color = Color.White.copy(alpha = if (isDark) 0.24f else 0.5f),
-                        shape = lensShape
-                    )
+                    .clip(pillShape)
+                    .background(activeBrush)
+                    .border(BorderStroke(1.dp, activeBorder), shape = pillShape)
             )
 
             Row(
@@ -205,14 +201,9 @@ fun FloatingGlassBottomNav(
                 tabs.forEach { tab ->
                     val isSelected = tab == selectedTab
                     val iconScale by animateFloatAsState(
-                        targetValue = if (isSelected) 1.1f else 1.0f,
-                        animationSpec = spring(stiffness = 380f, dampingRatio = 0.75f),
+                        targetValue = if (isSelected) 1.06f else 1.0f,
+                        animationSpec = spring(stiffness = 380f, dampingRatio = 0.78f),
                         label = "tab_icon_scale"
-                    )
-                    val iconLift by animateDpAsState(
-                        targetValue = if (isSelected) (-2).dp else 0.dp,
-                        animationSpec = spring(stiffness = 380f, dampingRatio = 0.75f),
-                        label = "tab_icon_lift"
                     )
 
                     val tabLabel = when (tab) {
@@ -223,12 +214,19 @@ fun FloatingGlassBottomNav(
                         DarajaTab.SETTINGS -> strings.tabSettings
                     }
 
+                    val tint = when {
+                        isSelected && isDark -> MintAccent
+                        isSelected -> EmeraldDeep
+                        isDark -> Color(0xFF9BB4A6)
+                        else -> MintNavInactive
+                    }
+
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxHeight()
-                            .clip(lensShape)
+                            .clip(pillShape)
                             .clickable(
                                 interactionSource = remember { MutableInteractionSource() },
                                 indication = null
@@ -242,37 +240,28 @@ fun FloatingGlassBottomNav(
                     ) {
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center
+                            verticalArrangement = Arrangement.Center,
+                            modifier = Modifier.padding(horizontal = 2.dp)
                         ) {
                             Icon(
                                 imageVector = if (isSelected) tab.activeIcon else tab.inactiveIcon,
                                 contentDescription = tabLabel,
-                                tint = if (isSelected) {
-                                    if (isDark) Color.White else AuroraViolet
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f)
-                                },
+                                tint = tint,
                                 modifier = Modifier
-                                    .size(22.dp)
-                                    .offset(y = iconLift)
+                                    .size(21.dp)
                                     .scale(iconScale)
                             )
-                            AnimatedVisibility(
-                                visible = isSelected,
-                                enter = fadeIn(),
-                                exit = fadeOut()
-                            ) {
-                                Text(
-                                    text = tabLabel,
-                                    style = MaterialTheme.typography.labelSmall.copy(
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.Bold
-                                    ),
-                                    color = if (isDark) AuroraCyan else AuroraViolet,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = tabLabel,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontSize = 10.sp,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                                ),
+                                color = tint,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
                     }
                 }

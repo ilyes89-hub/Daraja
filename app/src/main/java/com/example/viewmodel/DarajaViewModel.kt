@@ -103,7 +103,7 @@ data class DarajaUiState(
     val currentLoadingStep: String? = null,
     val isSigningIn: Boolean = false,
     val language: AppLanguage = AppLanguage.ARABIC,
-    val isDarkTheme: Boolean = true,
+    val isDarkTheme: Boolean = false,
     val isAppLocked: Boolean = false,
     val isPinConfigured: Boolean = false,
     val screenshotProtectionEnabled: Boolean = false,

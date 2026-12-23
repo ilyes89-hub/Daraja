@@ -70,13 +70,16 @@ import com.example.ui.components.AuroraStateIllustration
 import com.example.ui.components.BusMapView
 import com.example.ui.components.DarajaLoadingSkeleton
 import com.example.ui.components.GlassCard
-import com.example.ui.theme.AuroraCyan
-import com.example.ui.theme.AuroraViolet
+import com.example.ui.theme.EmeraldDeep
 import com.example.ui.theme.GradeAmber
 import com.example.ui.theme.GradeCoral
 import com.example.ui.theme.GradeEmerald
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.LocalDarajaStrings
+import com.example.ui.theme.LocalIsDarkTheme
+import com.example.ui.theme.MintAccent
+import com.example.ui.theme.MintIconBg
+import com.example.ui.theme.MintNavActiveStart
 import com.example.ui.theme.TabularGradeTextStyle
 import com.example.viewmodel.DarajaUiState
 import java.util.Calendar
@@ -102,6 +105,7 @@ fun TransportScreen(
     val strings = LocalDarajaStrings.current
     val language = LocalAppLanguage.current
     val isArabic = language == AppLanguage.ARABIC
+    val isDark = LocalIsDarkTheme.current
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var filterFavoritesOnly by rememberSaveable { mutableStateOf(false) }
     var showMap by rememberSaveable { mutableStateOf(true) }
@@ -209,6 +213,7 @@ fun TransportScreen(
         // Search + Auto-suggest card
         GlassCard(modifier = Modifier.fillMaxWidth()) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                val accentColor = if (isDark) MintAccent else EmeraldDeep
                 OutlinedTextField(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
@@ -217,11 +222,11 @@ fun TransportScreen(
                         Icon(
                             imageVector = Icons.Outlined.Search,
                             contentDescription = null,
-                            tint = AuroraCyan
+                            tint = accentColor
                         )
                     },
                     singleLine = true,
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(18.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("bus_search_input")
@@ -234,9 +239,9 @@ fun TransportScreen(
                     Button(
                         onClick = { onSearchLines(searchQuery) },
                         enabled = searchQuery.isNotBlank(),
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(18.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = AuroraViolet,
+                            containerColor = EmeraldDeep,
                             contentColor = Color.White
                         ),
                         modifier = Modifier
@@ -249,8 +254,8 @@ fun TransportScreen(
 
                     OutlinedButton(
                         onClick = onAutoSuggestWilaya,
-                        shape = RoundedCornerShape(16.dp),
-                        border = BorderStroke(1.dp, AuroraCyan.copy(alpha = 0.55f)),
+                        shape = RoundedCornerShape(18.dp),
+                        border = BorderStroke(1.dp, accentColor.copy(alpha = 0.45f)),
                         modifier = Modifier
                             .weight(1f)
                             .height(48.dp)
@@ -259,13 +264,13 @@ fun TransportScreen(
                         Icon(
                             imageVector = Icons.Outlined.LocationSearching,
                             contentDescription = null,
-                            tint = AuroraCyan,
+                            tint = accentColor,
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
                             text = wilayaDisplay ?: strings.autoSuggestWilayaButton,
-                            color = AuroraCyan,
+                            color = accentColor,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -287,12 +292,12 @@ fun TransportScreen(
                         }
                     },
                     enabled = !uiState.isLocatingUser,
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(18.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = AuroraCyan.copy(alpha = 0.22f),
-                        contentColor = AuroraCyan
+                        containerColor = if (isDark) MintAccent.copy(alpha = 0.22f) else MintIconBg,
+                        contentColor = accentColor
                     ),
-                    border = BorderStroke(1.dp, AuroraCyan.copy(alpha = 0.65f)),
+                    border = BorderStroke(1.dp, accentColor.copy(alpha = 0.40f)),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(48.dp)
@@ -300,7 +305,7 @@ fun TransportScreen(
                 ) {
                     if (uiState.isLocatingUser) {
                         CircularProgressIndicator(
-                            color = AuroraCyan,
+                            color = accentColor,
                             strokeWidth = 2.dp,
                             modifier = Modifier.size(16.dp)
                         )
@@ -338,7 +343,7 @@ fun TransportScreen(
                     Text(
                         text = BidiText.ltr("${uiState.hydratedLinesCount} / ${uiState.totalLinesToHydrate} lines"),
                         style = MaterialTheme.typography.labelSmall,
-                        color = AuroraCyan
+                        color = accentColor
                     )
                 }
             }
@@ -400,13 +405,13 @@ fun TransportScreen(
                         Icon(
                             imageVector = Icons.Outlined.Map,
                             contentDescription = null,
-                            tint = AuroraCyan,
+                            tint = if (isDark) MintAccent else EmeraldDeep,
                             modifier = Modifier.size(18.dp)
                         )
                         Text(
                             text = showMapLabel,
                             style = MaterialTheme.typography.labelLarge,
-                            color = AuroraCyan
+                            color = if (isDark) MintAccent else EmeraldDeep
                         )
                     }
                     if (showMap) {
@@ -427,8 +432,12 @@ fun TransportScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(if (mapExpanded) 420.dp else 240.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .border(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f), RoundedCornerShape(14.dp))
+                            .clip(RoundedCornerShape(18.dp))
+                            .border(
+                                1.dp,
+                                if (isDark) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.95f),
+                                RoundedCornerShape(18.dp)
+                            )
                             .testTag("transport_leaflet_map")
                     ) {
                         BusMapView(
@@ -450,9 +459,13 @@ fun TransportScreen(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
-                .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f))
-                .border(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f), RoundedCornerShape(16.dp))
+                .clip(RoundedCornerShape(18.dp))
+                .background(if (isDark) Color.White.copy(alpha = 0.05f) else Color.White.copy(alpha = 0.68f))
+                .border(
+                    1.dp,
+                    if (isDark) Color.White.copy(alpha = 0.12f) else Color.White.copy(alpha = 0.95f),
+                    RoundedCornerShape(18.dp)
+                )
                 .padding(4.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
@@ -466,16 +479,22 @@ fun TransportScreen(
                     modifier = Modifier
                         .weight(1f)
                         .height(48.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(if (active) AuroraViolet.copy(alpha = 0.28f) else Color.Transparent)
+                        .clip(RoundedCornerShape(15.dp))
+                        .background(
+                            when {
+                                active && isDark -> MintAccent.copy(alpha = 0.24f)
+                                active -> MintNavActiveStart
+                                else -> Color.Transparent
+                            }
+                        )
                         .clickable { filterFavoritesOnly = isFavTab }
                         .testTag(if (isFavTab) "transport_filter_favorites" else "transport_filter_all")
                 ) {
                     Text(
                         text = label,
                         style = MaterialTheme.typography.labelLarge,
-                        color = if (active) AuroraCyan else MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                        color = if (active) (if (isDark) MintAccent else EmeraldDeep) else MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -568,11 +587,11 @@ fun TransportScreen(
                             ) {
                                 uiState.busStartTimes.forEach { start ->
                                     val isNext = nextDeparture?.first == start
-                                    val chipColor = if (isNext) GradeEmerald else AuroraCyan
+                                    val chipColor = if (isNext) GradeEmerald else if (isDark) MintAccent else EmeraldDeep
                                     Box(
                                         modifier = Modifier
                                             .clip(RoundedCornerShape(12.dp))
-                                            .background(chipColor.copy(alpha = if (isNext) 0.22f else 0.10f))
+                                            .background(chipColor.copy(alpha = if (isNext) 0.20f else 0.10f))
                                             .border(
                                                 1.dp,
                                                 chipColor.copy(alpha = if (isNext) 0.7f else 0.25f),
@@ -666,8 +685,12 @@ private fun BusLineCard(
     }
     val displayCode = line.code?.takeIf { it.isNotBlank() } ?: "L${line.id}"
 
+    val isDark = LocalIsDarkTheme.current
+    val lineAccent = if (isDark) MintAccent else EmeraldDeep
     GlassCard(
-        glowColor = if (isSelected) AuroraCyan else null,
+        glowColor = if (isSelected) lineAccent else null,
+        cornerRadius = 20.dp,
+        contentPadding = 14.dp,
         onClick = onSelect,
         modifier = Modifier
             .fillMaxWidth()
@@ -687,16 +710,20 @@ private fun BusLineCard(
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(10.dp))
-                            .background((if (isSelected) AuroraCyan else AuroraViolet).copy(alpha = 0.18f))
-                            .border(1.dp, (if (isSelected) AuroraCyan else AuroraViolet).copy(alpha = 0.45f), RoundedCornerShape(10.dp))
-                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                            .clip(RoundedCornerShape(15.dp))
+                            .background(if (isSelected) lineAccent else if (isDark) MintAccent.copy(alpha = 0.16f) else MintIconBg)
+                            .border(
+                                1.dp,
+                                if (isSelected) lineAccent else lineAccent.copy(alpha = 0.25f),
+                                RoundedCornerShape(15.dp)
+                            )
+                            .padding(horizontal = 10.dp, vertical = 6.dp)
                     ) {
                         Text(
                             text = BidiText.ltr(displayCode),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
-                            color = if (isSelected) AuroraCyan else AuroraViolet
+                            color = if (isSelected && !isDark) Color.White else lineAccent
                         )
                     }
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {

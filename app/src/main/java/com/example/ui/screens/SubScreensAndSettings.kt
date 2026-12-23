@@ -60,16 +60,19 @@ import com.example.ui.components.AuroraStateIllustration
 import com.example.ui.components.DarajaLoadingSkeleton
 import com.example.ui.components.DarajaScreenHeader
 import com.example.ui.components.GlassCard
+import com.example.ui.components.MintIconBadge
 import com.example.ui.components.OfficialSourceHeader
 import com.example.ui.components.VerbatimCircularAverageRing
 import com.example.ui.components.VerbatimGradeBadge
-import com.example.ui.theme.AuroraCyan
-import com.example.ui.theme.AuroraViolet
+import com.example.ui.theme.EmeraldDeep
 import com.example.ui.theme.GradeAmber
 import com.example.ui.theme.GradeCoral
 import com.example.ui.theme.GradeEmerald
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.LocalDarajaStrings
+import com.example.ui.theme.LocalIsDarkTheme
+import com.example.ui.theme.MintAccent
+import com.example.ui.theme.MintNavActiveStart
 import com.example.ui.theme.TabularGradeTextStyle
 import com.example.viewmodel.DarajaSubScreen
 import com.example.viewmodel.DarajaUiState
@@ -91,6 +94,8 @@ fun SettingsScreen(
     modifier: Modifier = Modifier
 ) {
     val strings = LocalDarajaStrings.current
+    val isDark = LocalIsDarkTheme.current
+    val accentColor = if (isDark) MintAccent else EmeraldDeep
     var showPinSetupInput by rememberSaveable { mutableStateOf(false) }
     var newPinValue by rememberSaveable { mutableStateOf("") }
     // Settings -> About -> Diagnostics: collapsed and off by default
@@ -124,24 +129,34 @@ fun SettingsScreen(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier
                                 .weight(1f)
-                                .clip(RoundedCornerShape(16.dp))
+                                .height(48.dp)
+                                .clip(RoundedCornerShape(18.dp))
                                 .background(
-                                    if (selected) AuroraViolet.copy(alpha = 0.24f)
-                                    else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f)
+                                    when {
+                                        selected && isDark -> MintAccent.copy(alpha = 0.24f)
+                                        selected -> MintNavActiveStart
+                                        isDark -> Color.White.copy(alpha = 0.05f)
+                                        else -> Color.White.copy(alpha = 0.72f)
+                                    }
                                 )
                                 .border(
                                     1.dp,
-                                    if (selected) AuroraCyan else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f),
-                                    RoundedCornerShape(16.dp)
+                                    when {
+                                        selected -> accentColor
+                                        isDark -> Color.White.copy(alpha = 0.12f)
+                                        else -> Color.White.copy(alpha = 0.95f)
+                                    },
+                                    RoundedCornerShape(18.dp)
                                 )
                                 .clickable { onSelectLanguage(lang) }
-                                .padding(vertical = 12.dp, horizontal = 4.dp)
+                                .padding(horizontal = 4.dp)
                                 .testTag("settings_lang_${lang.code}")
                         ) {
                             Text(
                                 text = lang.nativeLabel,
                                 style = MaterialTheme.typography.labelLarge,
-                                color = if (selected) AuroraCyan else MaterialTheme.colorScheme.onSurface,
+                                color = if (selected) accentColor else MaterialTheme.colorScheme.onSurface,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -168,48 +183,66 @@ fun SettingsScreen(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(16.dp))
+                            .height(48.dp)
+                            .clip(RoundedCornerShape(18.dp))
                             .background(
-                                if (darkSelected) AuroraViolet.copy(alpha = 0.24f)
-                                else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f)
+                                when {
+                                    darkSelected && isDark -> MintAccent.copy(alpha = 0.24f)
+                                    darkSelected -> MintNavActiveStart
+                                    isDark -> Color.White.copy(alpha = 0.05f)
+                                    else -> Color.White.copy(alpha = 0.72f)
+                                }
                             )
                             .border(
                                 1.dp,
-                                if (darkSelected) AuroraCyan else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f),
-                                RoundedCornerShape(16.dp)
+                                when {
+                                    darkSelected -> accentColor
+                                    isDark -> Color.White.copy(alpha = 0.12f)
+                                    else -> Color.White.copy(alpha = 0.95f)
+                                },
+                                RoundedCornerShape(18.dp)
                             )
                             .clickable { onToggleTheme(true) }
-                            .padding(vertical = 12.dp)
                             .testTag("theme_aurora_dark_button")
                     ) {
                         Text(
                             text = strings.auroraDarkTheme,
                             style = MaterialTheme.typography.labelLarge,
-                            color = if (darkSelected) AuroraCyan else MaterialTheme.colorScheme.onSurface
+                            color = if (darkSelected) accentColor else MaterialTheme.colorScheme.onSurface,
+                            fontWeight = if (darkSelected) FontWeight.Bold else FontWeight.Medium
                         )
                     }
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(16.dp))
+                            .height(48.dp)
+                            .clip(RoundedCornerShape(18.dp))
                             .background(
-                                if (!darkSelected) AuroraViolet.copy(alpha = 0.24f)
-                                else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f)
+                                when {
+                                    !darkSelected && isDark -> MintAccent.copy(alpha = 0.24f)
+                                    !darkSelected -> MintNavActiveStart
+                                    isDark -> Color.White.copy(alpha = 0.05f)
+                                    else -> Color.White.copy(alpha = 0.72f)
+                                }
                             )
                             .border(
                                 1.dp,
-                                if (!darkSelected) AuroraCyan else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f),
-                                RoundedCornerShape(16.dp)
+                                when {
+                                    !darkSelected -> accentColor
+                                    isDark -> Color.White.copy(alpha = 0.12f)
+                                    else -> Color.White.copy(alpha = 0.95f)
+                                },
+                                RoundedCornerShape(18.dp)
                             )
                             .clickable { onToggleTheme(false) }
-                            .padding(vertical = 12.dp)
                             .testTag("theme_pearl_light_button")
                     ) {
                         Text(
                             text = strings.pearlLightTheme,
                             style = MaterialTheme.typography.labelLarge,
-                            color = if (!darkSelected) AuroraCyan else MaterialTheme.colorScheme.onSurface
+                            color = if (!darkSelected) accentColor else MaterialTheme.colorScheme.onSurface,
+                            fontWeight = if (!darkSelected) FontWeight.Bold else FontWeight.Medium
                         )
                     }
                 }
@@ -220,13 +253,13 @@ fun SettingsScreen(
         GlassCard(modifier = Modifier.fillMaxWidth()) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = Icons.Outlined.Shield,
-                        contentDescription = null,
-                        tint = AuroraCyan,
-                        modifier = Modifier.size(20.dp)
+                    MintIconBadge(
+                        icon = Icons.Outlined.Shield,
+                        containerSize = 36.dp,
+                        iconSize = 18.dp,
+                        cornerRadius = 15.dp
                     )
-                    Spacer(modifier = Modifier.width(8.dp))
+                    Spacer(modifier = Modifier.width(10.dp))
                     Text(
                         text = strings.securitySection,
                         style = MaterialTheme.typography.titleMedium,
@@ -258,7 +291,7 @@ fun SettingsScreen(
                         Icon(
                             imageVector = Icons.Outlined.CheckCircle,
                             contentDescription = null,
-                            tint = if (uiState.screenshotProtectionEnabled) GradeEmerald else AuroraCyan,
+                            tint = if (uiState.screenshotProtectionEnabled) GradeEmerald else accentColor,
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
@@ -271,7 +304,10 @@ fun SettingsScreen(
                     Switch(
                         checked = uiState.screenshotProtectionEnabled,
                         onCheckedChange = onToggleScreenshotProtection,
-                        colors = SwitchDefaults.colors(checkedThumbColor = AuroraCyan),
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = Color.White,
+                            checkedTrackColor = accentColor
+                        ),
                         modifier = Modifier.testTag("flag_secure_toggle_switch")
                     )
                 }
@@ -280,7 +316,7 @@ fun SettingsScreen(
                     Icon(
                         imageVector = Icons.Outlined.Lock,
                         contentDescription = null,
-                        tint = AuroraCyan,
+                        tint = accentColor,
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
@@ -334,9 +370,9 @@ fun SettingsScreen(
                                 }
                             },
                             enabled = newPinValue.length == 4,
-                            shape = RoundedCornerShape(16.dp),
+                            shape = RoundedCornerShape(18.dp),
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = AuroraViolet,
+                                containerColor = EmeraldDeep,
                                 contentColor = Color.White
                             ),
                             modifier = Modifier
@@ -349,14 +385,14 @@ fun SettingsScreen(
                 } else {
                     OutlinedButton(
                         onClick = { showPinSetupInput = true },
-                        shape = RoundedCornerShape(16.dp),
-                        border = BorderStroke(1.dp, AuroraCyan.copy(alpha = 0.45f)),
+                        shape = RoundedCornerShape(18.dp),
+                        border = BorderStroke(1.dp, accentColor.copy(alpha = 0.45f)),
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(48.dp)
                             .testTag("enable_pin_button")
                     ) {
-                        Text(strings.setPinButton, color = AuroraCyan)
+                        Text(strings.setPinButton, color = accentColor)
                     }
                 }
             }
@@ -374,13 +410,13 @@ fun SettingsScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.weight(1f)
                     ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Notifications,
-                            contentDescription = null,
-                            tint = AuroraCyan,
-                            modifier = Modifier.size(20.dp)
+                        MintIconBadge(
+                            icon = Icons.Outlined.Notifications,
+                            containerSize = 36.dp,
+                            iconSize = 18.dp,
+                            cornerRadius = 15.dp
                         )
-                        Spacer(modifier = Modifier.width(8.dp))
+                        Spacer(modifier = Modifier.width(10.dp))
                         Text(
                             text = strings.notificationsSection,
                             style = MaterialTheme.typography.titleMedium,
@@ -390,7 +426,10 @@ fun SettingsScreen(
                     Switch(
                         checked = uiState.notificationsEnabled,
                         onCheckedChange = onToggleNotifications,
-                        colors = SwitchDefaults.colors(checkedThumbColor = AuroraCyan),
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = Color.White,
+                            checkedTrackColor = accentColor
+                        ),
                         modifier = Modifier.testTag("notifications_toggle_switch")
                     )
                 }
@@ -409,19 +448,19 @@ fun SettingsScreen(
                 Text(
                     text = "${strings.nextScheduledCheckPrefix} ${BidiText.ltr(uiState.nextBackgroundCheckMinutes.toString())} ${strings.minutesUnit}",
                     style = MaterialTheme.typography.labelSmall,
-                    color = AuroraCyan
+                    color = accentColor
                 )
 
                 OutlinedButton(
                     onClick = onCheckGradesNow,
-                    shape = RoundedCornerShape(16.dp),
-                    border = BorderStroke(1.dp, AuroraCyan.copy(alpha = 0.45f)),
+                    shape = RoundedCornerShape(18.dp),
+                    border = BorderStroke(1.dp, accentColor.copy(alpha = 0.45f)),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(48.dp)
                         .testTag("manual_check_grades_button")
                 ) {
-                    Text(strings.checkGradesNowButton, color = AuroraCyan)
+                    Text(strings.checkGradesNowButton, color = accentColor)
                 }
             }
         }
@@ -430,13 +469,13 @@ fun SettingsScreen(
         GlassCard(modifier = Modifier.fillMaxWidth()) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = Icons.Outlined.Info,
-                        contentDescription = null,
-                        tint = AuroraCyan,
-                        modifier = Modifier.size(20.dp)
+                    MintIconBadge(
+                        icon = Icons.Outlined.Info,
+                        containerSize = 36.dp,
+                        iconSize = 18.dp,
+                        cornerRadius = 15.dp
                     )
-                    Spacer(modifier = Modifier.width(8.dp))
+                    Spacer(modifier = Modifier.width(10.dp))
                     Text(
                         text = strings.aboutSectionTitle,
                         style = MaterialTheme.typography.titleMedium,
@@ -497,7 +536,7 @@ fun SettingsScreen(
                         Text(
                             text = strings.diagnosticsTitle,
                             style = MaterialTheme.typography.labelLarge,
-                            color = AuroraCyan
+                            color = accentColor
                         )
                         if (uiState.syncStepDiagnostics.isEmpty()) {
                             Text(
@@ -510,7 +549,7 @@ fun SettingsScreen(
                                 val statusColor = when (diag.status) {
                                     StepStatus.SUCCESS -> GradeEmerald
                                     StepStatus.CACHED_OFFLINE -> GradeAmber
-                                    StepStatus.LOADING -> AuroraCyan
+                                    StepStatus.LOADING -> accentColor
                                     StepStatus.FAILED -> GradeCoral
                                 }
                                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -550,15 +589,15 @@ fun SettingsScreen(
         // 6. Wipe All Data & Sign Out
         Button(
             onClick = onWipeAndLogout,
-            shape = RoundedCornerShape(16.dp),
+            shape = RoundedCornerShape(18.dp),
             colors = ButtonDefaults.buttonColors(
-                containerColor = GradeCoral.copy(alpha = 0.16f),
+                containerColor = GradeCoral.copy(alpha = 0.14f),
                 contentColor = GradeCoral
             ),
             modifier = Modifier
                 .fillMaxWidth()
                 .height(48.dp)
-                .border(1.dp, GradeCoral.copy(alpha = 0.45f), RoundedCornerShape(16.dp))
+                .border(1.dp, GradeCoral.copy(alpha = 0.42f), RoundedCornerShape(18.dp))
                 .testTag("wipe_and_logout_button")
         ) {
             Icon(
@@ -660,7 +699,7 @@ fun EstimatedAverageSubScreen(
                 Text(
                     text = "${strings.publishedModulesCountLabel} ${BidiText.ltr("${estimate.completeModulesCount} / ${estimate.totalModulesCount}")}",
                     style = MaterialTheme.typography.labelSmall,
-                    color = AuroraCyan
+                    color = MaterialTheme.colorScheme.primary
                 )
             }
         }
@@ -745,7 +784,7 @@ fun AcademicDebtsSubScreen(
                 Text(
                     text = BidiText.ltr(yearDebt.annee),
                     style = MaterialTheme.typography.titleMedium,
-                    color = AuroraCyan
+                    color = MaterialTheme.colorScheme.primary
                 )
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     yearDebt.dette.forEach { course ->
@@ -930,7 +969,7 @@ private fun SubScreenTopBar(
             Icon(
                 imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
                 contentDescription = title,
-                tint = AuroraCyan
+                tint = MaterialTheme.colorScheme.primary
             )
         }
         Spacer(modifier = Modifier.width(8.dp))

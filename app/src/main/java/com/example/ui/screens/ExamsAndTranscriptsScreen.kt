@@ -40,11 +40,13 @@ import com.example.ui.components.DarajaScreenHeader
 import com.example.ui.components.GlassCard
 import com.example.ui.components.VerbatimCircularAverageRing
 import com.example.ui.components.VerbatimGradeBadge
-import com.example.ui.theme.AuroraCyan
-import com.example.ui.theme.AuroraViolet
+import com.example.ui.theme.EmeraldDeep
 import com.example.ui.theme.GradeEmerald
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.LocalDarajaStrings
+import com.example.ui.theme.LocalIsDarkTheme
+import com.example.ui.theme.MintAccent
+import com.example.ui.theme.MintIconBg
 import com.example.ui.theme.TabularGradeTextStyle
 import com.example.viewmodel.DarajaSubScreen
 import com.example.viewmodel.DarajaUiState
@@ -65,6 +67,8 @@ fun ExamsScreen(
 ) {
     val strings = LocalDarajaStrings.current
     val isArabic = LocalAppLanguage.current == AppLanguage.ARABIC
+    val isDark = LocalIsDarkTheme.current
+    val accentColor = if (isDark) MintAccent else EmeraldDeep
 
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -104,7 +108,7 @@ fun ExamsScreen(
                             Text(
                                 text = "${strings.sectionLabel}: ${BidiText.auto(grp.nomSection)} • ${strings.groupLabel}: ${BidiText.auto(grp.nomGroupePedagogique)}",
                                 style = MaterialTheme.typography.labelLarge,
-                                color = AuroraCyan
+                                color = accentColor
                             )
                         }
                     }
@@ -152,14 +156,14 @@ fun ExamsScreen(
                                     Spacer(modifier = Modifier.width(8.dp))
                                     Box(
                                         modifier = Modifier
-                                            .clip(RoundedCornerShape(8.dp))
-                                            .background(AuroraViolet.copy(alpha = 0.18f))
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(if (isDark) MintAccent.copy(alpha = 0.16f) else MintIconBg)
                                             .padding(horizontal = 8.dp, vertical = 4.dp)
                                     ) {
                                         Text(
                                             text = BidiText.auto(item.sessionLabel),
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = AuroraCyan
+                                            color = accentColor
                                         )
                                     }
                                 }
@@ -174,7 +178,7 @@ fun ExamsScreen(
                                         Icon(
                                             imageVector = Icons.Outlined.CalendarToday,
                                             contentDescription = null,
-                                            tint = AuroraCyan,
+                                            tint = accentColor,
                                             modifier = Modifier.size(14.dp)
                                         )
                                         Spacer(modifier = Modifier.width(4.dp))
@@ -191,7 +195,7 @@ fun ExamsScreen(
                                         Icon(
                                             imageVector = Icons.Outlined.AccessTime,
                                             contentDescription = null,
-                                            tint = AuroraCyan,
+                                            tint = accentColor,
                                             modifier = Modifier.size(14.dp)
                                         )
                                         Spacer(modifier = Modifier.width(4.dp))
@@ -207,7 +211,7 @@ fun ExamsScreen(
                                         Icon(
                                             imageVector = Icons.Outlined.LocationOn,
                                             contentDescription = null,
-                                            tint = AuroraViolet,
+                                            tint = accentColor,
                                             modifier = Modifier.size(14.dp)
                                         )
                                         Spacer(modifier = Modifier.width(4.dp))
@@ -246,8 +250,8 @@ fun ExamsScreen(
             groupedByDay.forEach { (dayLabel, sessions) ->
                 Text(
                     text = BidiText.auto(dayLabel),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = AuroraCyan
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    color = accentColor
                 )
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     sessions.forEach { session ->
@@ -270,14 +274,14 @@ fun ExamsScreen(
                                     Spacer(modifier = Modifier.width(8.dp))
                                     Box(
                                         modifier = Modifier
-                                            .clip(RoundedCornerShape(8.dp))
-                                            .background(AuroraViolet.copy(alpha = 0.18f))
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(if (isDark) MintAccent.copy(alpha = 0.16f) else MintIconBg)
                                             .padding(horizontal = 8.dp, vertical = 4.dp)
                                     ) {
                                         Text(
                                             text = "${BidiText.ltr(session.ap)} • ${BidiText.auto(session.groupe)}",
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = AuroraCyan
+                                            color = accentColor
                                         )
                                     }
                                 }
@@ -290,7 +294,7 @@ fun ExamsScreen(
                                         Icon(
                                             imageVector = Icons.Outlined.AccessTime,
                                             contentDescription = null,
-                                            tint = AuroraCyan,
+                                            tint = accentColor,
                                             modifier = Modifier.size(14.dp)
                                         )
                                         Spacer(modifier = Modifier.width(4.dp))
@@ -305,7 +309,7 @@ fun ExamsScreen(
                                             Icon(
                                                 imageVector = Icons.Outlined.LocationOn,
                                                 contentDescription = null,
-                                                tint = AuroraViolet,
+                                                tint = accentColor,
                                                 modifier = Modifier.size(14.dp)
                                             )
                                             Spacer(modifier = Modifier.width(4.dp))
@@ -343,6 +347,8 @@ fun TranscriptsScreen(
 ) {
     val strings = LocalDarajaStrings.current
     val isArabic = LocalAppLanguage.current == AppLanguage.ARABIC
+    val isDark = LocalIsDarkTheme.current
+    val accentColor = if (isDark) MintAccent else EmeraldDeep
 
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -362,8 +368,8 @@ fun TranscriptsScreen(
         ) {
             OutlinedButton(
                 onClick = { onOpenSubScreen(DarajaSubScreen.ACADEMIC_DEBTS) },
-                shape = RoundedCornerShape(16.dp),
-                border = BorderStroke(1.dp, AuroraViolet.copy(alpha = 0.45f)),
+                shape = RoundedCornerShape(18.dp),
+                border = BorderStroke(1.dp, accentColor.copy(alpha = 0.45f)),
                 modifier = Modifier
                     .weight(1f)
                     .height(48.dp)
@@ -372,7 +378,7 @@ fun TranscriptsScreen(
                 Icon(
                     imageVector = Icons.Outlined.AssignmentLate,
                     contentDescription = null,
-                    tint = AuroraCyan,
+                    tint = accentColor,
                     modifier = Modifier.size(18.dp)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
@@ -387,8 +393,8 @@ fun TranscriptsScreen(
 
             OutlinedButton(
                 onClick = { onOpenSubScreen(DarajaSubScreen.ACADEMIC_DISCHARGE) },
-                shape = RoundedCornerShape(16.dp),
-                border = BorderStroke(1.dp, AuroraCyan.copy(alpha = 0.45f)),
+                shape = RoundedCornerShape(18.dp),
+                border = BorderStroke(1.dp, accentColor.copy(alpha = 0.45f)),
                 modifier = Modifier
                     .weight(1f)
                     .height(48.dp)
@@ -397,7 +403,7 @@ fun TranscriptsScreen(
                 Icon(
                     imageVector = Icons.Outlined.Verified,
                     contentDescription = null,
-                    tint = AuroraCyan,
+                    tint = accentColor,
                     modifier = Modifier.size(18.dp)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
@@ -496,7 +502,7 @@ fun TranscriptsScreen(
                                 Text(
                                     text = "${strings.creditsAcquiredLabel}: ${BidiText.ltr(credVal)}",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = AuroraCyan
+                                    color = accentColor
                                 )
                             }
 
@@ -539,7 +545,7 @@ fun TranscriptsScreen(
                                         Text(
                                             text = "${strings.creditShort}: ${BidiText.ltr("$ueCredAcq / $ueCredReq")}",
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = AuroraCyan
+                                            color = accentColor
                                         )
                                     }
                                     Spacer(modifier = Modifier.width(8.dp))

@@ -224,7 +224,7 @@ class EncryptedAcademicCache(
         prefs.edit().putBoolean(KEY_DARK_THEME, isDark).apply()
     }
 
-    fun isDarkTheme(): Boolean = prefs.getBoolean(KEY_DARK_THEME, true)
+    fun isDarkTheme(): Boolean = prefs.getBoolean(KEY_DARK_THEME, false)
 
     fun setNotificationsEnabled(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_NOTIFICATIONS_ENABLED, enabled).apply()

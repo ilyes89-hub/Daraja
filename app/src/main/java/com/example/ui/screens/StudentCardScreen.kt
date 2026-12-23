@@ -65,12 +65,15 @@ import com.example.i18n.BidiText
 import com.example.ui.components.GlassCard
 import com.example.ui.components.OfficialSourceHeader
 import com.example.ui.components.QrCodeCanvas
-import com.example.ui.theme.AuroraCyan
-import com.example.ui.theme.AuroraViolet
+import com.example.ui.theme.EmeraldDeep
 import com.example.ui.theme.GradeCoral
 import com.example.ui.theme.GradeEmerald
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.LocalDarajaStrings
+import com.example.ui.theme.LocalIsDarkTheme
+import com.example.ui.theme.MintAccent
+import com.example.ui.theme.SageEnd
+import com.example.ui.theme.SageLight
 import com.example.ui.theme.TabularGradeTextStyle
 import com.example.viewmodel.DarajaUiState
 
@@ -86,6 +89,7 @@ fun StudentCardScreen(
 
     val strings = LocalDarajaStrings.current
     val isArabic = LocalAppLanguage.current == AppLanguage.ARABIC
+    val isDark = LocalIsDarkTheme.current
     var isFlipped by rememberSaveable { mutableStateOf(false) }
 
     val flipRotation by animateFloatAsState(
@@ -164,10 +168,10 @@ fun StudentCardScreen(
         // Validity badge
         Surface(
             color = (if (isCurrentAcademicYear) GradeEmerald else GradeCoral).copy(alpha = 0.14f),
-            shape = RoundedCornerShape(14.dp),
+            shape = RoundedCornerShape(18.dp),
             border = BorderStroke(
                 1.dp,
-                (if (isCurrentAcademicYear) GradeEmerald else GradeCoral).copy(alpha = 0.45f)
+                (if (isCurrentAcademicYear) GradeEmerald else GradeCoral).copy(alpha = 0.38f)
             ),
             modifier = Modifier.fillMaxWidth()
         ) {
@@ -226,6 +230,8 @@ fun StudentCardScreen(
 
         // Flip hint button
         GlassCard(
+            cornerRadius = 20.dp,
+            contentPadding = 14.dp,
             onClick = { isFlipped = !isFlipped },
             modifier = Modifier
                 .fillMaxWidth()
@@ -239,14 +245,14 @@ fun StudentCardScreen(
                 Icon(
                     imageVector = Icons.Outlined.Flip,
                     contentDescription = strings.tapToFlipCard,
-                    tint = AuroraCyan,
+                    tint = if (isDark) MintAccent else EmeraldDeep,
                     modifier = Modifier.size(20.dp)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
                     text = "${strings.tapToFlipCard} • ${if (isFlipped) strings.frontSideLabel else strings.backSideLabel}",
                     style = MaterialTheme.typography.labelLarge,
-                    color = AuroraCyan
+                    color = if (isDark) MintAccent else EmeraldDeep
                 )
             }
         }
@@ -272,7 +278,7 @@ private fun StudentCardFront(
         decodeCardBase64Bitmap(uiState.institutionLogoBase64)
     }
 
-    val shape = RoundedCornerShape(22.dp)
+    val shape = RoundedCornerShape(28.dp)
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -280,16 +286,16 @@ private fun StudentCardFront(
             .background(
                 Brush.linearGradient(
                     colors = listOf(
-                        Color(0xFF1A1E44),
-                        Color(0xFF12142D),
-                        Color(0xFF0E293B)
+                        Color(0xFF153B2B),
+                        Color(0xFF1B4B36),
+                        Color(0xFF112F23)
                     )
                 )
             )
             .border(
                 BorderStroke(
                     1.2.dp,
-                    Brush.linearGradient(listOf(AuroraViolet.copy(alpha = 0.7f), AuroraCyan.copy(alpha = 0.7f)))
+                    Brush.linearGradient(listOf(MintAccent.copy(alpha = 0.65f), SageLight.copy(alpha = 0.55f)))
                 ),
                 shape = shape
             )
@@ -325,7 +331,7 @@ private fun StudentCardFront(
                             Icon(
                                 imageVector = Icons.Outlined.School,
                                 contentDescription = null,
-                                tint = AuroraCyan,
+                                tint = SageLight,
                                 modifier = Modifier.size(22.dp)
                             )
                         }
@@ -354,12 +360,12 @@ private fun StudentCardFront(
                 Icon(
                     imageVector = Icons.Outlined.Badge,
                     contentDescription = null,
-                    tint = AuroraCyan.copy(alpha = 0.8f),
+                    tint = MintAccent.copy(alpha = 0.9f),
                     modifier = Modifier.size(22.dp)
                 )
             }
 
-            HorizontalDivider(color = Color.White.copy(alpha = 0.12f))
+            HorizontalDivider(color = Color.White.copy(alpha = 0.14f))
 
             // Photo + names + birth
             Row(
@@ -371,9 +377,9 @@ private fun StudentCardFront(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
                         .size(78.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(Color.White.copy(alpha = 0.10f))
-                        .border(1.dp, AuroraCyan.copy(alpha = 0.6f), RoundedCornerShape(16.dp))
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(Color.White.copy(alpha = 0.12f))
+                        .border(1.dp, MintAccent.copy(alpha = 0.65f), RoundedCornerShape(18.dp))
                 ) {
                     if (photo != null) {
                         Image(
@@ -386,7 +392,7 @@ private fun StudentCardFront(
                         Icon(
                             imageVector = Icons.Outlined.Person,
                             contentDescription = null,
-                            tint = AuroraCyan,
+                            tint = SageLight,
                             modifier = Modifier.size(36.dp)
                         )
                     }
@@ -478,7 +484,7 @@ private fun StudentCardBack(
     transport: com.example.api.TransportStatus?
 ) {
     val strings = LocalDarajaStrings.current
-    val shape = RoundedCornerShape(22.dp)
+    val shape = RoundedCornerShape(28.dp)
 
     Box(
         modifier = Modifier
@@ -487,16 +493,16 @@ private fun StudentCardBack(
             .background(
                 Brush.linearGradient(
                     colors = listOf(
-                        Color(0xFF0F2638),
-                        Color(0xFF151935),
-                        Color(0xFF211A3D)
+                        Color(0xFF112F23),
+                        Color(0xFF184432),
+                        Color(0xFF1E503A)
                     )
                 )
             )
             .border(
                 BorderStroke(
                     1.2.dp,
-                    Brush.linearGradient(listOf(AuroraCyan.copy(alpha = 0.7f), AuroraViolet.copy(alpha = 0.7f)))
+                    Brush.linearGradient(listOf(SageEnd.copy(alpha = 0.55f), MintAccent.copy(alpha = 0.65f)))
                 ),
                 shape = shape
             )
@@ -513,13 +519,13 @@ private fun StudentCardBack(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier
                                 .size(40.dp)
-                                .clip(CircleShape)
-                                .background(AuroraCyan.copy(alpha = 0.18f))
+                                .clip(RoundedCornerShape(15.dp))
+                                .background(MintAccent.copy(alpha = 0.22f))
                         ) {
                             Icon(
                                 imageVector = Icons.Outlined.HomeWork,
                                 contentDescription = null,
-                                tint = AuroraCyan,
+                                tint = SageLight,
                                 modifier = Modifier.size(22.dp)
                             )
                         }
@@ -573,13 +579,13 @@ private fun StudentCardBack(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier
                                 .size(40.dp)
-                                .clip(CircleShape)
-                                .background(AuroraViolet.copy(alpha = 0.22f))
+                                .clip(RoundedCornerShape(15.dp))
+                                .background(MintAccent.copy(alpha = 0.22f))
                         ) {
                             Icon(
                                 imageVector = Icons.Outlined.DirectionsBus,
                                 contentDescription = null,
-                                tint = AuroraCyan,
+                                tint = SageLight,
                                 modifier = Modifier.size(22.dp)
                             )
                         }
@@ -633,7 +639,7 @@ private fun StudentCardBack(
                     Icon(
                         imageVector = Icons.Outlined.Badge,
                         contentDescription = null,
-                        tint = AuroraCyan.copy(alpha = 0.7f),
+                        tint = SageLight.copy(alpha = 0.85f),
                         modifier = Modifier.size(36.dp)
                     )
                     Text(

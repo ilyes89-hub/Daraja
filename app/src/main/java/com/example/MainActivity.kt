@@ -38,6 +38,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -47,8 +48,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import androidx.core.view.WindowCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -106,6 +109,13 @@ class MainActivity : ComponentActivity() {
         setContent {
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
             val lifecycleOwner = LocalLifecycleOwner.current
+
+            val view = LocalView.current
+            SideEffect {
+                val controller = WindowCompat.getInsetsController(window, view)
+                controller.isAppearanceLightStatusBars = !uiState.isDarkTheme
+                controller.isAppearanceLightNavigationBars = !uiState.isDarkTheme
+            }
 
             // Apply FLAG_SECURE only when explicitly enabled in Settings so streaming emulators
             // never render a black surface after login.
@@ -233,7 +243,8 @@ fun DarajaRootApp(
                         ) {
                             if (uiState.isLoading) {
                                 LinearProgressIndicator(
-                                    color = AuroraCyan,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    trackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .padding(bottom = 12.dp)
@@ -429,7 +440,7 @@ private fun ActiveNoticeBanner(
             )
             OutlinedButton(
                 onClick = onRetry,
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(18.dp),
                 border = BorderStroke(1.dp, color.copy(alpha = 0.5f)),
                 modifier = Modifier.testTag("banner_retry_button")
             ) {
@@ -440,14 +451,13 @@ private fun ActiveNoticeBanner(
                 )
             }
             IconButton(
-                onClick = onDismiss,
-                modifier = Modifier.size(32.dp)
+                onClick = onDismiss
             ) {
                 Icon(
                     imageVector = Icons.Outlined.Close,
                     contentDescription = strings.retryButton,
                     tint = color,
-                    modifier = Modifier.size(16.dp)
+                    modifier = Modifier.size(18.dp)
                 )
             }
         }

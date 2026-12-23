@@ -1,7 +1,6 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -45,12 +44,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -64,10 +58,14 @@ import com.example.i18n.AppLanguage
 import com.example.i18n.BidiText
 import com.example.network.NetworkFailureCategory
 import com.example.ui.components.GlassCard
-import com.example.ui.theme.AuroraCyan
-import com.example.ui.theme.AuroraViolet
+import com.example.ui.components.MintIconBadge
+import com.example.ui.theme.EmeraldDeep
 import com.example.ui.theme.GradeCoral
 import com.example.ui.theme.LocalDarajaStrings
+import com.example.ui.theme.LocalIsDarkTheme
+import com.example.ui.theme.MintAccent
+import com.example.ui.theme.MintTextMuted
+import com.example.ui.theme.MintTextPrimary
 import com.example.viewmodel.BannerNotice
 import com.example.viewmodel.DarajaUiState
 
@@ -92,6 +90,7 @@ fun LoginScreen(
     modifier: Modifier = Modifier
 ) {
     val strings = LocalDarajaStrings.current
+    val isDark = LocalIsDarkTheme.current
     val focusManager = LocalFocusManager.current
     val scrollState = rememberScrollState()
 
@@ -163,30 +162,42 @@ fun LoginScreen(
                 .widthIn(max = 420.dp)
                 .padding(vertical = 16.dp)
         ) {
-            // App Logo + App Name
-            DarajaLogoEmblem()
-
-            Text(
-                text = strings.appName,
-                style = MaterialTheme.typography.headlineMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-                textAlign = TextAlign.Center
-            )
+            // Clean typographic header (no decorative logo or spinning artwork)
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text(
+                    text = strings.appName,
+                    style = MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.Bold),
+                    color = if (isDark) MaterialTheme.colorScheme.onSurface else MintTextPrimary,
+                    textAlign = TextAlign.Center
+                )
+                Text(
+                    text = strings.appSubtitle,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (isDark) MaterialTheme.colorScheme.onSurfaceVariant else MintTextMuted,
+                    textAlign = TextAlign.Center
+                )
+            }
 
             // Login Card
             GlassCard(
+                cornerRadius = 28.dp,
+                contentPadding = 20.dp,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     Text(
                         text = strings.loginTitle,
-                        style = MaterialTheme.typography.titleMedium,
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                         color = MaterialTheme.colorScheme.onSurface
                     )
 
+                    val accentColor = if (isDark) MintAccent else EmeraldDeep
                     OutlinedTextField(
                         value = username,
                         onValueChange = {
@@ -198,7 +209,7 @@ fun LoginScreen(
                             Icon(
                                 imageVector = Icons.Outlined.Person,
                                 contentDescription = strings.registrationNumberLabel,
-                                tint = AuroraCyan,
+                                tint = accentColor,
                                 modifier = Modifier.size(20.dp)
                             )
                         },
@@ -207,10 +218,12 @@ fun LoginScreen(
                             keyboardType = KeyboardType.Text,
                             imeAction = ImeAction.Next
                         ),
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(18.dp),
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = AuroraCyan,
-                            unfocusedBorderColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.18f)
+                            focusedBorderColor = accentColor,
+                            unfocusedBorderColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.16f),
+                            focusedContainerColor = if (isDark) Color.Transparent else Color.White.copy(alpha = 0.65f),
+                            unfocusedContainerColor = if (isDark) Color.Transparent else Color.White.copy(alpha = 0.55f)
                         ),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -228,7 +241,7 @@ fun LoginScreen(
                             Icon(
                                 imageVector = Icons.Outlined.Lock,
                                 contentDescription = strings.passwordLabel,
-                                tint = AuroraViolet,
+                                tint = accentColor,
                                 modifier = Modifier.size(20.dp)
                             )
                         },
@@ -252,10 +265,12 @@ fun LoginScreen(
                                 if (canSubmit) submitAction()
                             }
                         ),
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(18.dp),
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = AuroraCyan,
-                            unfocusedBorderColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.18f)
+                            focusedBorderColor = accentColor,
+                            unfocusedBorderColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.16f),
+                            focusedContainerColor = if (isDark) Color.Transparent else Color.White.copy(alpha = 0.65f),
+                            unfocusedContainerColor = if (isDark) Color.Transparent else Color.White.copy(alpha = 0.55f)
                         ),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -294,14 +309,14 @@ fun LoginScreen(
                     Button(
                         onClick = submitAction,
                         enabled = canSubmit,
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(18.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = AuroraViolet,
+                            containerColor = EmeraldDeep,
                             contentColor = Color.White
                         ),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(48.dp)
+                            .height(50.dp)
                             .testTag("login_submit_button")
                     ) {
                         if (uiState.isSigningIn) {
@@ -330,41 +345,6 @@ fun LoginScreen(
     }
 }
 
-@Composable
-private fun DarajaLogoEmblem() {
-    Canvas(modifier = Modifier.size(56.dp)) {
-        val w = size.width
-        val h = size.height
-        if (w > 1f && h > 1f) {
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(AuroraViolet.copy(alpha = 0.28f), Color.Transparent),
-                    radius = maxOf(w * 0.5f, 4f)
-                ),
-                radius = maxOf(w * 0.5f, 4f)
-            )
-            val capPath = Path().apply {
-                moveTo(w * 0.5f, h * 0.18f)
-                lineTo(w * 0.86f, h * 0.38f)
-                lineTo(w * 0.5f, h * 0.58f)
-                lineTo(w * 0.14f, h * 0.38f)
-                close()
-            }
-            drawPath(
-                path = capPath,
-                color = AuroraCyan,
-                style = Stroke(width = 2.5.dp.toPx(), cap = StrokeCap.Round)
-            )
-            drawLine(
-                color = AuroraViolet,
-                start = Offset(w * 0.28f, h * 0.68f),
-                end = Offset(w * 0.72f, h * 0.68f),
-                strokeWidth = 2.5.dp.toPx(),
-                cap = StrokeCap.Round
-            )
-        }
-    }
-}
 
 /**
  * Full-screen PIN Lock Overlay shown when the app returns from >60s in background
@@ -390,6 +370,8 @@ fun AppLockOverlayScreen(
             .testTag("app_lock_overlay")
     ) {
         GlassCard(
+            cornerRadius = 28.dp,
+            contentPadding = 20.dp,
             modifier = Modifier
                 .fillMaxWidth()
                 .widthIn(max = 400.dp)
@@ -399,15 +381,16 @@ fun AppLockOverlayScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Icon(
-                    imageVector = Icons.Outlined.Lock,
+                MintIconBadge(
+                    icon = Icons.Outlined.Lock,
                     contentDescription = strings.lockScreenTitle,
-                    tint = AuroraCyan,
-                    modifier = Modifier.size(36.dp)
+                    containerSize = 52.dp,
+                    iconSize = 26.dp,
+                    cornerRadius = 15.dp
                 )
                 Text(
                     text = strings.lockScreenTitle,
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                     color = MaterialTheme.colorScheme.onSurface,
                     textAlign = TextAlign.Center
                 )
@@ -434,7 +417,7 @@ fun AppLockOverlayScreen(
                     ),
                     isError = pinError,
                     singleLine = true,
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(18.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("unlock_pin_input")
@@ -447,9 +430,9 @@ fun AppLockOverlayScreen(
                             pinInput = ""
                         }
                     },
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(18.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = AuroraViolet,
+                        containerColor = EmeraldDeep,
                         contentColor = Color.White
                     ),
                     modifier = Modifier
@@ -462,7 +445,7 @@ fun AppLockOverlayScreen(
 
                 OutlinedButton(
                     onClick = onWipeAndLogout,
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(18.dp),
                     border = BorderStroke(1.dp, GradeCoral.copy(alpha = 0.5f)),
                     modifier = Modifier
                         .fillMaxWidth()

@@ -10,53 +10,52 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
 import com.example.i18n.AppLanguage
 import com.example.i18n.AppTranslations
-import com.example.i18n.DarajaStrings
 
-private val AuroraDarkColorScheme = darkColorScheme(
-    primary = AuroraViolet,
-    onPrimary = Color.White,
-    secondary = AuroraCyan,
-    onSecondary = Color(0xFF061824),
-    tertiary = AuroraMagenta,
-    onTertiary = Color.White,
+private val DarkMintColorScheme = darkColorScheme(
+    primary = MintAccent,
+    onPrimary = Color(0xFF0A2417),
+    secondary = Color(0xFF4CC184),
+    onSecondary = Color(0xFF092014),
+    tertiary = Color(0xFFD8A468),
+    onTertiary = Color(0xFF281906),
     background = AuroraDarkBackground,
-    onBackground = Color(0xFFF3F4FF),
+    onBackground = Color(0xFFEAF6EF),
     surface = AuroraDarkSurface,
-    onSurface = Color(0xFFF3F4FF),
-    surfaceVariant = Color(0xFF1C1E3B),
-    onSurfaceVariant = Color(0xFFB4B9D6),
+    onSurface = Color(0xFFEAF6EF),
+    surfaceVariant = Color(0xFF1A2E26),
+    onSurfaceVariant = Color(0xFF9BB4A6),
+    error = Color(0xFFE88282),
+    onError = Color(0xFF2D0A0A)
+)
+
+private val LightGlassMintColorScheme = lightColorScheme(
+    primary = EmeraldDeep,
+    onPrimary = Color.White,
+    secondary = MintAccent,
+    onSecondary = MintTextPrimary,
+    tertiary = MintWarningAmber,
+    onTertiary = Color.White,
+    background = MintBgTop,
+    onBackground = MintTextPrimary,
+    surface = Color.White,
+    onSurface = MintTextPrimary,
+    surfaceVariant = MintIconBg,
+    onSurfaceVariant = MintTextMuted,
     error = GradeCoral,
     onError = Color.White
 )
 
-private val PearlLightColorScheme = lightColorScheme(
-    primary = Color(0xFF5D3FD3),
-    onPrimary = Color.White,
-    secondary = Color(0xFF0891B2),
-    onSecondary = Color.White,
-    tertiary = Color(0xFFDB2777),
-    onTertiary = Color.White,
-    background = AuroraLightBackground,
-    onBackground = Color(0xFF0F172A),
-    surface = AuroraLightSurface,
-    onSurface = Color(0xFF0F172A),
-    surfaceVariant = Color(0xFFE8EAFF),
-    onSurfaceVariant = Color(0xFF334155),
-    error = Color(0xFFE11D48),
-    onError = Color.White
-)
-
 val LocalDarajaStrings = staticCompositionLocalOf { AppTranslations.arabic }
-val LocalIsDarkTheme = staticCompositionLocalOf { true }
+val LocalIsDarkTheme = staticCompositionLocalOf { false }
 val LocalAppLanguage = staticCompositionLocalOf { AppLanguage.ARABIC }
 
 @Composable
 fun DarajaAuroraTheme(
-    darkTheme: Boolean = true,
+    darkTheme: Boolean = false,
     language: AppLanguage = AppLanguage.ARABIC,
     content: @Composable () -> Unit
 ) {
-    val colorScheme = if (darkTheme) AuroraDarkColorScheme else PearlLightColorScheme
+    val colorScheme = if (darkTheme) DarkMintColorScheme else LightGlassMintColorScheme
     val strings = AppTranslations.forLanguage(language)
     val typography = buildDarajaTypography(isArabic = language == AppLanguage.ARABIC)
 

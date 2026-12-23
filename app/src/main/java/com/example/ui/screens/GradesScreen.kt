@@ -52,12 +52,16 @@ import com.example.ui.components.DarajaScreenHeader
 import com.example.ui.components.GlassCard
 import com.example.ui.components.VerbatimCircularAverageRing
 import com.example.ui.components.VerbatimGradeBadge
-import com.example.ui.theme.AuroraCyan
-import com.example.ui.theme.AuroraViolet
+import com.example.ui.theme.EmeraldDeep
 import com.example.ui.theme.GradeCoral
 import com.example.ui.theme.GradeEmerald
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.LocalDarajaStrings
+import com.example.ui.theme.LocalIsDarkTheme
+import com.example.ui.theme.MintAccent
+import com.example.ui.theme.MintNavActiveStart
+import com.example.ui.theme.SageEnd
+import com.example.ui.theme.SageLight
 import com.example.viewmodel.DarajaSubScreen
 import com.example.viewmodel.DarajaUiState
 
@@ -87,6 +91,8 @@ fun GradesScreen(
 ) {
     val strings = LocalDarajaStrings.current
     val isArabic = LocalAppLanguage.current == AppLanguage.ARABIC
+    val isDark = LocalIsDarkTheme.current
+    val accentColor = if (isDark) MintAccent else EmeraldDeep
 
     var selectedSemesterIdx by rememberSaveable { mutableIntStateOf(0) }
     var selectedSubTab by rememberSaveable { mutableIntStateOf(0) }
@@ -149,9 +155,13 @@ fun GradesScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f))
-                    .border(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f), RoundedCornerShape(16.dp))
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(if (isDark) Color.White.copy(alpha = 0.05f) else Color.White.copy(alpha = 0.68f))
+                    .border(
+                        1.dp,
+                        if (isDark) Color.White.copy(alpha = 0.12f) else Color.White.copy(alpha = 0.95f),
+                        RoundedCornerShape(18.dp)
+                    )
                     .padding(4.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
@@ -161,20 +171,24 @@ fun GradesScreen(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(12.dp))
+                            .height(48.dp)
+                            .clip(RoundedCornerShape(15.dp))
                             .background(
-                                if (active) AuroraViolet.copy(alpha = 0.28f)
-                                else Color.Transparent
+                                when {
+                                    active && isDark -> MintAccent.copy(alpha = 0.24f)
+                                    active -> MintNavActiveStart
+                                    else -> Color.Transparent
+                                }
                             )
                             .clickable { selectedSemesterIdx = index }
-                            .padding(vertical = 8.dp, horizontal = 8.dp)
+                            .padding(horizontal = 8.dp)
                             .testTag("semester_segment_$index")
                     ) {
                         Text(
                             text = BidiText.auto(label),
                             style = MaterialTheme.typography.labelLarge,
-                            color = if (active) AuroraCyan else MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                            color = if (active) accentColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -184,7 +198,15 @@ fun GradesScreen(
         }
 
         // 2. One Summary Card (Semester Average + Decision)
-        GlassCard(modifier = Modifier.fillMaxWidth()) {
+        GlassCard(
+            cornerRadius = 28.dp,
+            contentPadding = 18.dp,
+            backgroundBrush = androidx.compose.ui.graphics.Brush.linearGradient(
+                colors = if (isDark) listOf(Color(0xFF173126), Color(0xFF12271F))
+                else listOf(SageLight, SageEnd)
+            ),
+            modifier = Modifier.fillMaxWidth()
+        ) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -239,8 +261,8 @@ fun GradesScreen(
 
                 OutlinedButton(
                     onClick = { onOpenSubScreen(DarajaSubScreen.ESTIMATED_AVERAGE) },
-                    shape = RoundedCornerShape(16.dp),
-                    border = BorderStroke(1.dp, AuroraCyan.copy(alpha = 0.45f)),
+                    shape = RoundedCornerShape(18.dp),
+                    border = BorderStroke(1.dp, accentColor.copy(alpha = 0.45f)),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(48.dp)
@@ -249,14 +271,14 @@ fun GradesScreen(
                     Icon(
                         imageVector = Icons.Outlined.Calculate,
                         contentDescription = null,
-                        tint = AuroraCyan,
+                        tint = accentColor,
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = strings.openEstimatedCalculator,
                         style = MaterialTheme.typography.labelLarge,
-                        color = AuroraCyan,
+                        color = accentColor,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -268,9 +290,13 @@ fun GradesScreen(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
-                .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.04f))
-                .border(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f), RoundedCornerShape(16.dp))
+                .clip(RoundedCornerShape(18.dp))
+                .background(if (isDark) Color.White.copy(alpha = 0.05f) else Color.White.copy(alpha = 0.68f))
+                .border(
+                    1.dp,
+                    if (isDark) Color.White.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.95f),
+                    RoundedCornerShape(18.dp)
+                )
                 .padding(4.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
@@ -285,20 +311,24 @@ fun GradesScreen(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
                         .weight(1f)
-                        .clip(RoundedCornerShape(12.dp))
+                        .height(48.dp)
+                        .clip(RoundedCornerShape(15.dp))
                         .background(
-                            if (active) AuroraViolet.copy(alpha = 0.24f)
-                            else Color.Transparent
+                            when {
+                                active && isDark -> MintAccent.copy(alpha = 0.24f)
+                                active -> MintNavActiveStart
+                                else -> Color.Transparent
+                            }
                         )
                         .clickable { selectedSubTab = index }
-                        .padding(vertical = 8.dp, horizontal = 4.dp)
+                        .padding(horizontal = 4.dp)
                         .testTag("grades_subtab_$index")
                 ) {
                     Text(
                         text = title,
                         style = MaterialTheme.typography.labelSmall,
-                        color = if (active) AuroraCyan else MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                        color = if (active) accentColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -330,8 +360,8 @@ fun GradesScreen(
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
                                 text = BidiText.ltr(ueAvgStr),
-                                style = MaterialTheme.typography.labelLarge,
-                                color = AuroraCyan
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                color = accentColor
                             )
                         }
 
@@ -436,8 +466,8 @@ fun GradesScreen(
                                                         subjectName = name
                                                     )
                                                 },
-                                                shape = RoundedCornerShape(12.dp),
-                                                border = BorderStroke(1.dp, AuroraCyan.copy(alpha = 0.45f)),
+                                                shape = RoundedCornerShape(18.dp),
+                                                border = BorderStroke(1.dp, accentColor.copy(alpha = 0.45f)),
                                                 modifier = Modifier
                                                     .fillMaxWidth()
                                                     .height(48.dp)
@@ -446,11 +476,11 @@ fun GradesScreen(
                                                 Icon(
                                                     imageVector = Icons.Outlined.Feedback,
                                                     contentDescription = null,
-                                                    tint = AuroraCyan,
+                                                    tint = accentColor,
                                                     modifier = Modifier.size(16.dp)
                                                 )
                                                 Spacer(modifier = Modifier.width(6.dp))
-                                                Text(strings.submitAppealButton, color = AuroraCyan)
+                                                Text(strings.submitAppealButton, color = accentColor)
                                             }
                                         }
                                     }
@@ -507,7 +537,7 @@ fun GradesScreen(
                                                     Text(
                                                         text = BidiText.ltr(cc.apCode),
                                                         style = MaterialTheme.typography.labelSmall,
-                                                        color = AuroraCyan
+                                                        color = accentColor
                                                     )
                                                     if (cc.absent == true) {
                                                         Text(
@@ -541,8 +571,8 @@ fun GradesScreen(
                                                         subjectName = subjectName
                                                     )
                                                 },
-                                                shape = RoundedCornerShape(12.dp),
-                                                border = BorderStroke(1.dp, AuroraCyan.copy(alpha = 0.45f)),
+                                                shape = RoundedCornerShape(18.dp),
+                                                border = BorderStroke(1.dp, accentColor.copy(alpha = 0.45f)),
                                                 modifier = Modifier
                                                     .fillMaxWidth()
                                                     .height(48.dp)
@@ -551,11 +581,11 @@ fun GradesScreen(
                                                 Icon(
                                                     imageVector = Icons.Outlined.Feedback,
                                                     contentDescription = null,
-                                                    tint = AuroraCyan,
+                                                    tint = accentColor,
                                                     modifier = Modifier.size(16.dp)
                                                 )
                                                 Spacer(modifier = Modifier.width(6.dp))
-                                                Text(strings.submitAppealButton, color = AuroraCyan)
+                                                Text(strings.submitAppealButton, color = accentColor)
                                             }
                                         }
                                     }
@@ -644,7 +674,7 @@ fun GradesScreen(
                     },
                     enabled = appealMotif.isNotBlank() && !uiState.isAppealSubmitting,
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = AuroraViolet,
+                        containerColor = EmeraldDeep,
                         contentColor = Color.White
                     )
                 ) {

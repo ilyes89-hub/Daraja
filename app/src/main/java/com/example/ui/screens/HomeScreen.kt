@@ -1,8 +1,6 @@
 package com.example.ui.screens
 
-import android.graphics.BitmapFactory
-import android.util.Base64
-import androidx.compose.foundation.Image
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -18,15 +16,21 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Badge
-import androidx.compose.material.icons.outlined.CalendarToday
+import androidx.compose.material.icons.outlined.Book
+import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.DirectionsBus
-import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.MenuBook
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Restaurant
+import androidx.compose.material.icons.outlined.School
+import androidx.compose.material.icons.outlined.TrendingUp
+import androidx.compose.material.icons.outlined.WorkspacePremium
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -34,40 +38,52 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.api.Enrollment
 import com.example.i18n.AppLanguage
 import com.example.i18n.BidiText
 import com.example.ui.components.AuroraStateIllustration
 import com.example.ui.components.DarajaLoadingSkeleton
-import com.example.ui.components.DarajaScreenHeader
 import com.example.ui.components.DarajaTab
 import com.example.ui.components.GlassCard
+import com.example.ui.components.MintIconBadge
+import com.example.ui.components.OfficialSourceHeader
 import com.example.ui.components.VerbatimCircularAverageRing
-import com.example.ui.components.VerbatimGradeBadge
-import com.example.ui.theme.AuroraCyan
-import com.example.ui.theme.AuroraViolet
+import com.example.ui.theme.EmeraldDeep
+import com.example.ui.theme.GradeUnpublished
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.LocalDarajaStrings
+import com.example.ui.theme.LocalIsDarkTheme
+import com.example.ui.theme.MintAccent
+import com.example.ui.theme.MintDivider
+import com.example.ui.theme.MintGradeGood
+import com.example.ui.theme.MintIconBg
+import com.example.ui.theme.MintIconFg
+import com.example.ui.theme.MintTextMuted
+import com.example.ui.theme.MintTextPrimary
+import com.example.ui.theme.MintTextStrong
+import com.example.ui.theme.MintWarningAmber
+import com.example.ui.theme.SageEnd
+import com.example.ui.theme.SageLight
 import com.example.ui.theme.TabularGradeTextStyle
+import com.example.ui.theme.gradeColorFor
 import com.example.viewmodel.DarajaSubScreen
 import com.example.viewmodel.DarajaUiState
 
 /**
- * Clean Home Screen:
- * Strictly contains:
- * 1. Screen Header (with discreet "Last synced" & "Stale – offline" badge)
- * 2. Identity Card
- * 3. Current Semester Average
- * 4. Latest Grades
- * 5. Next Exam
- * Nothing else.
+ * Simplified Light Glass / Mint Edition Home Screen:
+ * 1. Compact Greeting + Academic Year pill + discreet refresh icon button
+ * 2. Soft Mint Hero Banner (#D9F5E4 -> #C7ECD7, 28.dp) with student name, level/major, semester average ring
+ * 3. 2×2 Stats Grid (المعدل العام, الرصيد المكتسب, المواد المسجلة, الإطعام / الحضور)
+ * 4. 2×2 Quick Access Grid (بطاقة الطالب, جدول التوقيت, النقل الجامعي, الإطعام)
+ * 5. Latest Grades panel (23.dp card, #E7F1E9 dividers, 15.dp subject icon badges, tabular grades)
  */
 @Composable
 fun HomeScreen(
@@ -79,20 +95,145 @@ fun HomeScreen(
     modifier: Modifier = Modifier
 ) {
     val strings = LocalDarajaStrings.current
-    val isArabic = LocalAppLanguage.current == AppLanguage.ARABIC
+    val lang = LocalAppLanguage.current
+    val isArabic = lang == AppLanguage.ARABIC
+    val isDark = LocalIsDarkTheme.current
+
+    val basic = uiState.basicInfo
+    val detailed = uiState.detailedInfo
+    val selectedEnroll = uiState.selectedEnrollment
+    val currentTranscript = uiState.transcripts.lastOrNull()
+
+    val greetingText = when (lang) {
+        AppLanguage.ARABIC -> "مرحباً"
+        AppLanguage.FRENCH -> "Bonjour"
+        AppLanguage.ENGLISH -> "Welcome"
+    }
+
+    val firstName = remember(basic, detailed, isArabic) {
+        when {
+            basic != null -> if (isArabic) basic.prenomArabe else basic.prenomLatin
+            detailed != null -> if (isArabic) detailed.individuPrenomArabe else detailed.individuPrenomLatin
+            else -> ""
+        }.trim()
+    }
+
+    val fullName = remember(basic, detailed, isArabic, strings.missingDash) {
+        when {
+            basic != null -> if (isArabic) "${basic.prenomArabe} ${basic.nomArabe}" else "${basic.prenomLatin} ${basic.nomLatin}"
+            detailed != null -> if (isArabic) "${detailed.individuPrenomArabe} ${detailed.individuNomArabe}" else "${detailed.individuPrenomLatin} ${detailed.individuNomLatin}"
+            else -> strings.missingDash
+        }.trim()
+    }
+
+    val levelMajorLine = remember(detailed, selectedEnroll, isArabic, strings.missingDash) {
+        when {
+            detailed != null -> {
+                val lvl = if (isArabic) detailed.niveauLibelleLongAr else detailed.niveauLibelleLongLt
+                val fil = if (isArabic) selectedEnroll?.ofLlFiliereArabe ?: selectedEnroll?.ofLlFiliere else selectedEnroll?.ofLlFiliere ?: selectedEnroll?.ofLlFiliereArabe
+                listOfNotNull(lvl.takeIf { it.isNotBlank() }, fil?.takeIf { it.isNotBlank() })
+                    .joinToString(" • ")
+                    .ifBlank { strings.missingDash }
+            }
+            selectedEnroll != null -> {
+                val lvl = if (isArabic) selectedEnroll.niveauLibelleLongAr ?: selectedEnroll.niveauLibelleLongLt else selectedEnroll.niveauLibelleLongLt ?: selectedEnroll.niveauLibelleLongAr
+                val fil = if (isArabic) selectedEnroll.ofLlFiliereArabe ?: selectedEnroll.ofLlFiliere else selectedEnroll.ofLlFiliere ?: selectedEnroll.ofLlFiliereArabe
+                listOfNotNull(lvl?.takeIf { it.isNotBlank() }, fil?.takeIf { it.isNotBlank() })
+                    .joinToString(" • ")
+                    .ifBlank { strings.missingDash }
+            }
+            else -> strings.missingDash
+        }
+    }
+
+    val yearLabel = selectedEnroll?.anneeAcademiqueCode ?: uiState.currentAcademicYear?.code ?: "—"
+
+    val heroBrush = remember(isDark) {
+        if (isDark) {
+            Brush.linearGradient(
+                colors = listOf(Color(0xFF173126), Color(0xFF12271F))
+            )
+        } else {
+            Brush.linearGradient(
+                colors = listOf(SageLight, SageEnd)
+            )
+        }
+    }
 
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        DarajaScreenHeader(
-            title = strings.tabHome,
-            lastSyncedIso = uiState.lastSyncedIso,
-            isStaleOffline = uiState.isStaleOffline,
-            onRefresh = onRefresh
-        )
+        // 1. Compact Greeting + Academic Year Pill + Discreet Sync/Refresh Button
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = if (firstName.isNotBlank()) "$greetingText، ${BidiText.auto(firstName)}" else greetingText,
+                        style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+                        color = if (isDark) MaterialTheme.colorScheme.onSurface else MintTextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
 
-        // Academic Year Selector (when multiple years exist)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(if (isDark) MintAccent.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.80f))
+                            .border(
+                                BorderStroke(1.dp, if (isDark) MintAccent.copy(alpha = 0.35f) else Color.White.copy(alpha = 0.95f)),
+                                RoundedCornerShape(18.dp)
+                            )
+                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                    ) {
+                        Text(
+                            text = BidiText.ltr(yearLabel),
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = if (isDark) MintAccent else MintTextStrong
+                        )
+                    }
+
+                    IconButton(
+                        onClick = onRefresh,
+                        modifier = Modifier.testTag("refresh_progres_button")
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(RoundedCornerShape(15.dp))
+                                .background(if (isDark) MintAccent.copy(alpha = 0.14f) else MintIconBg)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Refresh,
+                                contentDescription = strings.refreshData,
+                                tint = if (isDark) MintAccent else EmeraldDeep,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (uiState.lastSyncedIso != null || uiState.isStaleOffline) {
+                OfficialSourceHeader(
+                    lastSyncedIso = uiState.lastSyncedIso,
+                    isStaleOffline = uiState.isStaleOffline,
+                    onRefresh = null
+                )
+            }
+        }
+
+        // Academic Year Switcher (only if multiple enrollments exist)
         if (uiState.enrollments.size > 1) {
             Row(
                 modifier = Modifier
@@ -104,228 +245,274 @@ fun HomeScreen(
                     val isSelected = uiState.selectedEnrollment?.id == enrollment.id
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(16.dp))
+                            .height(48.dp)
+                            .clip(RoundedCornerShape(18.dp))
                             .background(
-                                if (isSelected) AuroraViolet.copy(alpha = 0.24f)
-                                else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f)
+                                when {
+                                    isSelected && isDark -> MintAccent.copy(alpha = 0.24f)
+                                    isSelected -> EmeraldDeep
+                                    isDark -> Color.White.copy(alpha = 0.06f)
+                                    else -> Color.White.copy(alpha = 0.65f)
+                                }
                             )
                             .border(
                                 1.dp,
-                                if (isSelected) AuroraCyan else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f),
-                                RoundedCornerShape(16.dp)
+                                when {
+                                    isSelected -> if (isDark) MintAccent else EmeraldDeep
+                                    isDark -> Color.White.copy(alpha = 0.12f)
+                                    else -> Color.White.copy(alpha = 0.92f)
+                                },
+                                RoundedCornerShape(18.dp)
                             )
                             .clickable { onSelectEnrollment(enrollment) }
-                            .padding(horizontal = 12.dp, vertical = 8.dp)
-                            .testTag("enrollment_chip_${enrollment.anneeAcademiqueCode}")
+                            .padding(horizontal = 14.dp)
+                            .testTag("enrollment_chip_${enrollment.anneeAcademiqueCode}"),
+                        contentAlignment = Alignment.Center
                     ) {
                         Text(
                             text = BidiText.ltr(enrollment.anneeAcademiqueCode),
                             style = MaterialTheme.typography.labelLarge,
-                            color = if (isSelected) AuroraCyan else MaterialTheme.colorScheme.onSurface
+                            color = when {
+                                isSelected && !isDark -> Color.White
+                                isSelected -> MintAccent
+                                else -> MaterialTheme.colorScheme.onSurface
+                            }
                         )
                     }
                 }
             }
         }
 
-        // 1. Identity Card
+        // 2. Soft Mint Hero Banner (28.dp radius)
         GlassCard(
+            cornerRadius = 28.dp,
+            contentPadding = 18.dp,
+            backgroundBrush = heroBrush,
+            borderColorOverride = if (isDark) MintAccent.copy(alpha = 0.20f) else Color.White.copy(alpha = 0.90f),
+            onClick = { onOpenSubScreen(DarajaSubScreen.STUDENT_CARD) },
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("student_identity_card")
         ) {
-            val basic = uiState.basicInfo
-            val detailed = uiState.detailedInfo
-            val selectedEnroll = uiState.selectedEnrollment
-
-            val decodedAvatar = remember(uiState.profileImageBase64) {
-                decodeBase64BitmapOrNull(uiState.profileImageBase64)
-            }
-
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .size(56.dp)
-                            .clip(CircleShape)
-                            .background(AuroraViolet.copy(alpha = 0.18f))
-                            .border(1.dp, AuroraCyan.copy(alpha = 0.6f), CircleShape)
-                    ) {
-                        if (decodedAvatar != null) {
-                            Image(
-                                bitmap = decodedAvatar.asImageBitmap(),
-                                contentDescription = strings.studentIdentityCard,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.size(56.dp)
-                            )
-                        } else {
-                            Icon(
-                                imageVector = Icons.Outlined.Person,
-                                contentDescription = strings.studentIdentityCard,
-                                tint = AuroraCyan,
-                                modifier = Modifier.size(28.dp)
-                            )
-                        }
-                    }
-
-                    Column(modifier = Modifier.weight(1f)) {
-                        val displayName = when {
-                            basic != null -> if (isArabic) {
-                                "${basic.prenomArabe} ${basic.nomArabe}"
-                            } else {
-                                "${basic.prenomLatin} ${basic.nomLatin}"
-                            }
-                            detailed != null -> if (isArabic) {
-                                "${detailed.individuPrenomArabe} ${detailed.individuNomArabe}"
-                            } else {
-                                "${detailed.individuPrenomLatin} ${detailed.individuNomLatin}"
-                            }
-                            else -> strings.missingDash
-                        }
-                        Text(
-                            text = BidiText.auto(displayName),
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-
-                        val cycleLevel = when {
-                            detailed != null -> {
-                                val cyc = if (isArabic) detailed.refLibelleCycleAr else detailed.refLibelleCycle
-                                val lvl = if (isArabic) detailed.niveauLibelleLongAr else detailed.niveauLibelleLongLt
-                                "${BidiText.auto(cyc)} • ${BidiText.auto(lvl)}"
-                            }
-                            selectedEnroll != null -> {
-                                val cyc = if (isArabic) {
-                                    selectedEnroll.refLibelleCycleAr ?: selectedEnroll.refLibelleCycle
-                                } else {
-                                    selectedEnroll.refLibelleCycle ?: selectedEnroll.refLibelleCycleAr
-                                }
-                                val lvl = if (isArabic) {
-                                    selectedEnroll.niveauLibelleLongAr ?: selectedEnroll.niveauLibelleLongLt
-                                } else {
-                                    selectedEnroll.niveauLibelleLongLt ?: selectedEnroll.niveauLibelleLongAr
-                                }
-                                "${BidiText.auto(cyc ?: strings.missingDash)} • ${BidiText.auto(lvl ?: strings.missingDash)}"
-                            }
-                            else -> strings.missingDash
-                        }
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = cycleLevel,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-
-                val regNum = detailed?.numeroInscription
-                    ?: selectedEnroll?.numeroInscription
-                    ?: strings.missingDash
-                IdentityFieldRow(
-                    label = strings.registrationNumShort,
-                    value = BidiText.ltr(regNum)
-                )
-
-                val yearCode = selectedEnroll?.anneeAcademiqueCode ?: strings.missingDash
-                IdentityFieldRow(
-                    label = strings.academicYearLabel,
-                    value = BidiText.ltr(yearCode)
-                )
-
-                val firstGroup = uiState.groups.firstOrNull()
-                if (firstGroup != null) {
-                    IdentityFieldRow(
-                        label = strings.currentGroupsAndSections,
-                        value = "${BidiText.auto(firstGroup.nomSection)} • ${BidiText.auto(firstGroup.nomGroupePedagogique)}"
-                    )
-                }
-            }
-        }
-
-        // Quick Actions: Digital Card, ONOU Meals, MyBus Transport
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            HomeQuickActionCard(
-                icon = Icons.Outlined.Badge,
-                label = strings.digitalCardTitle,
-                accentColor = AuroraCyan,
-                testTag = "home_quick_student_card",
-                onClick = { onOpenSubScreen(DarajaSubScreen.STUDENT_CARD) },
-                modifier = Modifier.weight(1f)
-            )
-            HomeQuickActionCard(
-                icon = Icons.Outlined.Restaurant,
-                label = strings.mealsTitle,
-                accentColor = AuroraViolet,
-                testTag = "home_quick_meals",
-                onClick = { onOpenSubScreen(DarajaSubScreen.MEALS) },
-                modifier = Modifier.weight(1f)
-            )
-            HomeQuickActionCard(
-                icon = Icons.Outlined.DirectionsBus,
-                label = strings.transportTitle,
-                accentColor = AuroraCyan,
-                testTag = "home_quick_transport",
-                onClick = { onOpenSubScreen(DarajaSubScreen.TRANSPORT) },
-                modifier = Modifier.weight(1f)
-            )
-        }
-
-        // 2. Current Semester Average Card
-        val currentTranscript = uiState.transcripts.lastOrNull()
-        GlassCard(modifier = Modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Column(
                     modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
+                    val regNum = detailed?.numeroInscription ?: selectedEnroll?.numeroInscription
+                    if (!regNum.isNullOrBlank()) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(if (isDark) Color.White.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.70f))
+                                .padding(horizontal = 10.dp, vertical = 4.dp)
+                        ) {
+                            Text(
+                                text = BidiText.ltr(regNum),
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                color = if (isDark) MintAccent else MintTextStrong
+                            )
+                        }
+                    }
+
                     Text(
-                        text = strings.semesterAverageLabel,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface
+                        text = BidiText.auto(fullName),
+                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                        color = if (isDark) MaterialTheme.colorScheme.onSurface else MintTextPrimary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
                     )
-                    val semTitle = if (currentTranscript != null) {
+
+                    Text(
+                        text = BidiText.auto(levelMajorLine),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (isDark) MaterialTheme.colorScheme.onSurfaceVariant else MintTextStrong.copy(alpha = 0.78f),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+
+                    val semLabel = if (currentTranscript != null) {
                         if (isArabic) currentTranscript.periodeLibelleAr else currentTranscript.periodeLibelleFr
                     } else {
-                        strings.notPublishedYet
+                        strings.semesterAverageLabel
                     }
                     Text(
-                        text = BidiText.auto(semTitle),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        text = BidiText.auto(semLabel),
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = if (isDark) MintAccent else EmeraldDeep,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
-                    if (currentTranscript?.creditAcquis != null) {
-                        Text(
-                            text = "${strings.creditsAcquiredLabel}: ${BidiText.ltr(currentTranscript.creditAcquis.rawText)}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = AuroraCyan
-                        )
-                    }
                 }
+
                 Spacer(modifier = Modifier.width(12.dp))
+
                 VerbatimCircularAverageRing(
                     average = currentTranscript?.moyenneSemestre ?: currentTranscript?.moyenne,
                     label = "",
-                    size = 84.dp
+                    size = 90.dp,
+                    strokeWidthDp = 9.dp
                 )
             }
         }
 
-        // 3. Latest Grades
+        // 3. 2×2 Stats Grid (20.dp tiles, 15.dp icon badges)
+        val generalAvgText = uiState.annualSummary?.moyenne?.rawText
+            ?: currentTranscript?.moyenneSemestre?.rawText
+            ?: currentTranscript?.moyenne?.rawText
+            ?: strings.missingDash
+        val creditsText = currentTranscript?.creditAcquis?.rawText
+            ?: uiState.annualSummary?.creditAcquis?.rawText
+            ?: strings.missingDash
+        val enrolledModulesCount = remember(uiState.courseCoefficients, uiState.examResults, currentTranscript) {
+            when {
+                currentTranscript != null && currentTranscript.bilanUes.isNotEmpty() ->
+                    currentTranscript.bilanUes.sumOf { it.bilanMcs.size }
+                uiState.examResults.isNotEmpty() -> uiState.examResults.map { it.mcLibelleFr }.distinct().size
+                uiState.courseCoefficients.isNotEmpty() -> uiState.courseCoefficients.size
+                else -> 0
+            }
+        }
+        val mealsCount = uiState.mealReservations.size
+
+        val statAvgLabel = when (lang) {
+            AppLanguage.ARABIC -> "المعدل العام"
+            AppLanguage.FRENCH -> "Moyenne générale"
+            AppLanguage.ENGLISH -> "General Avg"
+        }
+        val statCreditsLabel = when (lang) {
+            AppLanguage.ARABIC -> "الرصيد المكتسب"
+            AppLanguage.FRENCH -> "Crédits acquis"
+            AppLanguage.ENGLISH -> "Credits Earned"
+        }
+        val statModulesLabel = when (lang) {
+            AppLanguage.ARABIC -> "المواد المسجلة"
+            AppLanguage.FRENCH -> "Modules inscrits"
+            AppLanguage.ENGLISH -> "Modules"
+        }
+        val statMealsLabel = when (lang) {
+            AppLanguage.ARABIC -> "المطاعم والحجز"
+            AppLanguage.FRENCH -> "Repas réservés"
+            AppLanguage.ENGLISH -> "Upcoming Meals"
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                HomeStatTile(
+                    icon = Icons.Outlined.TrendingUp,
+                    label = statAvgLabel,
+                    value = BidiText.ltr(generalAvgText),
+                    modifier = Modifier.weight(1f)
+                )
+                HomeStatTile(
+                    icon = Icons.Outlined.WorkspacePremium,
+                    label = statCreditsLabel,
+                    value = BidiText.ltr(creditsText),
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                HomeStatTile(
+                    icon = Icons.Outlined.MenuBook,
+                    label = statModulesLabel,
+                    value = if (enrolledModulesCount > 0) BidiText.ltr(enrolledModulesCount.toString()) else strings.missingDash,
+                    modifier = Modifier.weight(1f)
+                )
+                HomeStatTile(
+                    icon = Icons.Outlined.Restaurant,
+                    label = statMealsLabel,
+                    value = BidiText.ltr(mealsCount.toString()),
+                    onClick = { onOpenSubScreen(DarajaSubScreen.MEALS) },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+
+        // 4. 2×2 Quick Access Grid
+        val quickTitle = when (lang) {
+            AppLanguage.ARABIC -> "الوصول السريع"
+            AppLanguage.FRENCH -> "Accès rapide"
+            AppLanguage.ENGLISH -> "Quick Access"
+        }
+        val cardLabel = when (lang) {
+            AppLanguage.ARABIC -> "بطاقة الطالب"
+            AppLanguage.FRENCH -> "Carte étudiant"
+            AppLanguage.ENGLISH -> "Student Card"
+        }
+        val timetableLabel = when (lang) {
+            AppLanguage.ARABIC -> "جدول التوقيت"
+            AppLanguage.FRENCH -> "Emploi du temps"
+            AppLanguage.ENGLISH -> "Timetable"
+        }
+        val transportLabel = when (lang) {
+            AppLanguage.ARABIC -> "النقل الجامعي"
+            AppLanguage.FRENCH -> "Transport"
+            AppLanguage.ENGLISH -> "Transport"
+        }
+        val mealsLabel = when (lang) {
+            AppLanguage.ARABIC -> "الإطعام"
+            AppLanguage.FRENCH -> "Restauration"
+            AppLanguage.ENGLISH -> "Meals"
+        }
+
+        Text(
+            text = quickTitle,
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+            color = MaterialTheme.colorScheme.onSurface
+        )
+
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                HomeQuickTile(
+                    icon = Icons.Outlined.Badge,
+                    title = cardLabel,
+                    testTag = "home_quick_student_card",
+                    onClick = { onOpenSubScreen(DarajaSubScreen.STUDENT_CARD) },
+                    modifier = Modifier.weight(1f)
+                )
+                HomeQuickTile(
+                    icon = Icons.Outlined.CalendarMonth,
+                    title = timetableLabel,
+                    testTag = "home_quick_timetable",
+                    onClick = { onNavigateTab(DarajaTab.EXAMS) },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                HomeQuickTile(
+                    icon = Icons.Outlined.DirectionsBus,
+                    title = transportLabel,
+                    testTag = "home_quick_transport",
+                    onClick = { onOpenSubScreen(DarajaSubScreen.TRANSPORT) },
+                    modifier = Modifier.weight(1f)
+                )
+                HomeQuickTile(
+                    icon = Icons.Outlined.Restaurant,
+                    title = mealsLabel,
+                    testTag = "home_quick_meals",
+                    onClick = { onOpenSubScreen(DarajaSubScreen.MEALS) },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+
+        // 5. Latest Grades Panel (23.dp card, #E7F1E9 dividers, 15.dp subject icon badge, right-aligned tabular grade)
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -333,215 +520,186 @@ fun HomeScreen(
         ) {
             Text(
                 text = strings.latestPublishedGrades,
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                 color = MaterialTheme.colorScheme.onSurface
             )
             Text(
                 text = strings.viewAllGrades,
-                style = MaterialTheme.typography.labelLarge,
-                color = AuroraCyan,
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                color = if (isDark) MintAccent else EmeraldDeep,
                 modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(RoundedCornerShape(12.dp))
                     .clickable { onNavigateTab(DarajaTab.GRADES) }
-                    .padding(horizontal = 8.dp, vertical = 4.dp)
+                    .padding(horizontal = 8.dp, vertical = 6.dp)
             )
         }
 
         val publishedExams = remember(uiState.examResults) {
             uiState.examResults.filter { it.noteExamen != null }
         }
-        val latestList = if (publishedExams.isNotEmpty()) publishedExams.take(4) else uiState.examResults.take(4)
+        val latestList = if (publishedExams.isNotEmpty()) publishedExams.take(5) else uiState.examResults.take(5)
 
         if (uiState.isLoading && latestList.isEmpty()) {
             DarajaLoadingSkeleton(cardCount = 2)
         } else if (latestList.isEmpty()) {
-            AuroraStateIllustration(
-                title = strings.noGradesPublishedYet
-            )
+            AuroraStateIllustration(title = strings.noGradesPublishedYet)
         } else {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                latestList.forEach { exam ->
-                    GlassCard(modifier = Modifier.fillMaxWidth()) {
+            GlassCard(
+                cornerRadius = 23.dp,
+                contentPadding = 14.dp,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    latestList.forEachIndexed { index, exam ->
+                        val moduleName = if (isArabic) exam.mcLibelleAr else exam.mcLibelleFr
+                        val coeffStr = exam.rattachementMcCoefficient?.rawText ?: strings.missingDash
+                        val gradeVal = exam.noteExamen
+                        val gradeColor = when {
+                            gradeVal == null -> GradeUnpublished
+                            isDark -> gradeColorFor(gradeVal.numericValue, isDark = true)
+                            gradeVal.numericValue >= 10.0 -> MintGradeGood
+                            else -> MintWarningAmber
+                        }
+
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
+                            MintIconBadge(
+                                icon = if (index % 2 == 0) Icons.Outlined.Book else Icons.Outlined.School,
+                                containerSize = 40.dp,
+                                iconSize = 19.dp,
+                                cornerRadius = 15.dp
+                            )
                             Column(
                                 modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
                             ) {
-                                val moduleName = if (isArabic) exam.mcLibelleAr else exam.mcLibelleFr
                                 Text(
                                     text = BidiText.auto(moduleName),
-                                    style = MaterialTheme.typography.bodyLarge,
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
                                     color = MaterialTheme.colorScheme.onSurface,
-                                    fontWeight = FontWeight.Medium,
-                                    maxLines = 2,
+                                    maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
-                                val coeffStr = exam.rattachementMcCoefficient?.rawText ?: strings.missingDash
                                 Text(
                                     text = "${strings.coefficientShort}: ${BidiText.ltr(coeffStr)}",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = if (isDark) MaterialTheme.colorScheme.onSurfaceVariant else MintTextMuted
                                 )
                             }
-                            Spacer(modifier = Modifier.width(12.dp))
-                            VerbatimGradeBadge(number = exam.noteExamen)
+                            Text(
+                                text = gradeVal?.let { BidiText.ltr(it.rawText) } ?: strings.missingDash,
+                                style = TabularGradeTextStyle.copy(
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.Bold
+                                ),
+                                color = gradeColor
+                            )
+                        }
+
+                        if (index < latestList.lastIndex) {
+                            HorizontalDivider(
+                                thickness = 1.dp,
+                                color = if (isDark) Color.White.copy(alpha = 0.08f) else MintDivider
+                            )
                         }
                     }
                 }
             }
         }
-
-        // 4. Next Exam
-        Text(
-            text = strings.nextExamSectionTitle,
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurface
-        )
-
-        val nextSession = remember(uiState.weeklySessions) {
-            uiState.weeklySessions
-                .sortedWith(compareBy({ it.jourId }, { it.plageHoraireHeureDebut }))
-                .firstOrNull()
-        }
-
-        if (nextSession != null) {
-            GlassCard(
-                onClick = { onNavigateTab(DarajaTab.EXAMS) },
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.CalendarToday,
-                            contentDescription = null,
-                            tint = AuroraCyan,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            val subject = if (isArabic) nextSession.matiereAr else nextSession.matiere
-                            Text(
-                                text = BidiText.auto(subject),
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                fontWeight = FontWeight.Medium,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            val dayName = if (isArabic) nextSession.jourLibelleAr else nextSession.jourLibelleFr
-                            val timeSlot = BidiText.ltr("${nextSession.plageHoraireHeureDebut} – ${nextSession.plageHoraireHeureFin}")
-                            Text(
-                                text = "${BidiText.auto(dayName)} • $timeSlot",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                    if (!nextSession.refLieuDesignation.isNullOrBlank()) {
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = BidiText.auto(nextSession.refLieuDesignation),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = AuroraCyan
-                        )
-                    }
-                }
-            }
-        } else {
-            AuroraStateIllustration(
-                title = strings.noUpcomingExams
-            )
-        }
     }
 }
 
 @Composable
-private fun IdentityFieldRow(label: String, value: String) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.weight(1f)
-        )
-        Spacer(modifier = Modifier.width(8.dp))
-        Text(
-            text = value,
-            style = TabularGradeTextStyle,
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-    }
-}
-
-@Composable
-private fun HomeQuickActionCard(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+private fun HomeStatTile(
+    icon: ImageVector,
     label: String,
-    accentColor: Color,
+    value: String,
+    onClick: (() -> Unit)? = null,
+    modifier: Modifier = Modifier
+) {
+    val isDark = LocalIsDarkTheme.current
+    GlassCard(
+        cornerRadius = 20.dp,
+        contentPadding = 14.dp,
+        onClick = onClick,
+        modifier = modifier
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            MintIconBadge(
+                icon = icon,
+                containerSize = 38.dp,
+                iconSize = 19.dp,
+                cornerRadius = 15.dp
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = value,
+                    style = TabularGradeTextStyle.copy(
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold
+                    ),
+                    color = if (isDark) MaterialTheme.colorScheme.onSurface else MintTextStrong,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (isDark) MaterialTheme.colorScheme.onSurfaceVariant else MintTextMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomeQuickTile(
+    icon: ImageVector,
+    title: String,
     testTag: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val isDark = LocalIsDarkTheme.current
     GlassCard(
-        glowColor = accentColor,
+        cornerRadius = 20.dp,
+        contentPadding = 14.dp,
         onClick = onClick,
         modifier = modifier.testTag(testTag)
     ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.fillMaxWidth()
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(48.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(accentColor.copy(alpha = 0.16f))
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = label,
-                    tint = accentColor,
-                    modifier = Modifier.size(22.dp)
-                )
-            }
+            MintIconBadge(
+                icon = icon,
+                containerSize = 40.dp,
+                iconSize = 20.dp,
+                cornerRadius = 15.dp,
+                backgroundColor = if (isDark) MintAccent.copy(alpha = 0.16f) else MintIconBg,
+                tint = if (isDark) MintAccent else MintIconFg
+            )
             Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
+                text = title,
+                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
                 color = MaterialTheme.colorScheme.onSurface,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
             )
         }
-    }
-}
-
-private fun decodeBase64BitmapOrNull(base64Str: String?): android.graphics.Bitmap? {
-    if (base64Str.isNullOrBlank()) return null
-    return try {
-        val clean = base64Str.substringAfter("base64,", base64Str)
-        val bytes = Base64.decode(clean, Base64.DEFAULT)
-        BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
-    } catch (_: Exception) {
-        null
     }
 }

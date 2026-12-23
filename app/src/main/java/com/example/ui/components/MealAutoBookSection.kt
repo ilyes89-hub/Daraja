@@ -56,12 +56,14 @@ import com.example.i18n.AppLanguage
 import com.example.i18n.BidiText
 import com.example.meals.DayMealPlan
 import com.example.meals.MealAutoBookConfig
-import com.example.ui.theme.AuroraCyan
-import com.example.ui.theme.AuroraViolet
+import com.example.ui.theme.EmeraldDeep
 import com.example.ui.theme.GradeCoral
 import com.example.ui.theme.GradeEmerald
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.LocalDarajaStrings
+import com.example.ui.theme.LocalIsDarkTheme
+import com.example.ui.theme.MintAccent
+import com.example.ui.theme.MintNavActiveStart
 import java.util.Calendar
 import java.util.Locale
 
@@ -79,6 +81,7 @@ fun MealAutoBookSection(
     val context = LocalContext.current
     val lang = LocalAppLanguage.current
     val isArabic = lang == AppLanguage.ARABIC
+    val isDark = LocalIsDarkTheme.current
     val strings = LocalDarajaStrings.current
 
     var editingDay by remember { mutableIntStateOf(Calendar.SUNDAY) }
@@ -162,14 +165,14 @@ fun MealAutoBookSection(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier.weight(1f)
                 ) {
-                    Icon(
-                        imageVector = Icons.Outlined.AutoAwesome,
-                        contentDescription = null,
-                        tint = AuroraCyan,
-                        modifier = Modifier.size(20.dp)
+                    MintIconBadge(
+                        icon = Icons.Outlined.AutoAwesome,
+                        containerSize = 38.dp,
+                        iconSize = 19.dp,
+                        cornerRadius = 15.dp
                     )
                     Column {
                         Text(
@@ -197,7 +200,7 @@ fun MealAutoBookSection(
                     },
                     colors = SwitchDefaults.colors(
                         checkedThumbColor = Color.White,
-                        checkedTrackColor = AuroraCyan
+                        checkedTrackColor = if (isDark) MintAccent else EmeraldDeep
                     ),
                     modifier = Modifier.testTag("autobook_enabled_switch")
                 )
@@ -221,8 +224,8 @@ fun MealAutoBookSection(
                             true
                         ).show()
                     },
-                    shape = RoundedCornerShape(14.dp),
-                    border = BorderStroke(1.dp, AuroraCyan.copy(alpha = 0.45f)),
+                    shape = RoundedCornerShape(18.dp),
+                    border = BorderStroke(1.dp, (if (isDark) MintAccent else EmeraldDeep).copy(alpha = 0.45f)),
                     modifier = Modifier
                         .weight(1f)
                         .height(48.dp)
@@ -231,13 +234,13 @@ fun MealAutoBookSection(
                     Icon(
                         imageVector = Icons.Outlined.Schedule,
                         contentDescription = null,
-                        tint = AuroraCyan,
+                        tint = if (isDark) MintAccent else EmeraldDeep,
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = BidiText.ltr(timeLabel),
-                        color = AuroraCyan,
+                        color = if (isDark) MintAccent else EmeraldDeep,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -246,9 +249,9 @@ fun MealAutoBookSection(
                 Button(
                     onClick = onRunNow,
                     enabled = !isRunning,
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(18.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = AuroraViolet,
+                        containerColor = EmeraldDeep,
                         contentColor = Color.White
                     ),
                     modifier = Modifier
@@ -288,21 +291,24 @@ fun MealAutoBookSection(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
                             .height(48.dp)
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(15.dp))
                             .background(
                                 when {
-                                    enabledDay -> AuroraCyan.copy(alpha = 0.22f)
-                                    else -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f)
+                                    enabledDay && isDark -> MintAccent.copy(alpha = 0.22f)
+                                    enabledDay -> MintNavActiveStart
+                                    isDark -> Color.White.copy(alpha = 0.05f)
+                                    else -> Color.White.copy(alpha = 0.72f)
                                 }
                             )
                             .border(
                                 width = if (isEditing) 2.dp else 1.dp,
                                 color = when {
-                                    isEditing -> AuroraViolet
-                                    enabledDay -> AuroraCyan.copy(alpha = 0.65f)
-                                    else -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f)
+                                    isEditing -> if (isDark) MintAccent else EmeraldDeep
+                                    enabledDay -> MintAccent.copy(alpha = 0.65f)
+                                    isDark -> Color.White.copy(alpha = 0.14f)
+                                    else -> Color.White.copy(alpha = 0.95f)
                                 },
-                                shape = RoundedCornerShape(12.dp)
+                                shape = RoundedCornerShape(15.dp)
                             )
                             .clickable {
                                 if (isEditing) {
@@ -318,8 +324,8 @@ fun MealAutoBookSection(
                         Text(
                             text = dayLabels[dow].orEmpty(),
                             style = MaterialTheme.typography.labelSmall,
-                            fontWeight = if (enabledDay || isEditing) FontWeight.Bold else FontWeight.Normal,
-                            color = if (enabledDay) AuroraCyan else MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontWeight = if (enabledDay || isEditing) FontWeight.Bold else FontWeight.Medium,
+                            color = if (enabledDay) (if (isDark) MintAccent else EmeraldDeep) else MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1
                         )
                     }
@@ -396,15 +402,23 @@ fun MealAutoBookSection(
                         modifier = Modifier
                             .weight(1f)
                             .height(48.dp)
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(18.dp))
                             .background(
-                                if (active) AuroraViolet.copy(alpha = 0.25f)
-                                else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f)
+                                when {
+                                    active && isDark -> MintAccent.copy(alpha = 0.24f)
+                                    active -> EmeraldDeep
+                                    isDark -> Color.White.copy(alpha = 0.05f)
+                                    else -> Color.White.copy(alpha = 0.72f)
+                                }
                             )
                             .border(
                                 1.dp,
-                                if (active) AuroraCyan else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f),
-                                RoundedCornerShape(12.dp)
+                                when {
+                                    active -> if (isDark) MintAccent else EmeraldDeep
+                                    isDark -> Color.White.copy(alpha = 0.14f)
+                                    else -> Color.White.copy(alpha = 0.95f)
+                                },
+                                RoundedCornerShape(18.dp)
                             )
                             .clickable {
                                 val nextMeals = if (active) currentPlan.menuTypes - mt else currentPlan.menuTypes + mt
@@ -416,8 +430,12 @@ fun MealAutoBookSection(
                         Text(
                             text = label,
                             style = MaterialTheme.typography.labelSmall,
-                            color = if (active) AuroraCyan else MaterialTheme.colorScheme.onSurface,
-                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                            color = when {
+                                active && !isDark -> Color.White
+                                active -> MintAccent
+                                else -> MaterialTheme.colorScheme.onSurface
+                            },
+                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -428,9 +446,12 @@ fun MealAutoBookSection(
             // Restaurant dropdown for the day / default
             Box(modifier = Modifier.fillMaxWidth()) {
                 Surface(
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f),
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f)),
+                    color = if (isDark) Color.White.copy(alpha = 0.06f) else Color.White.copy(alpha = 0.78f),
+                    shape = RoundedCornerShape(18.dp),
+                    border = BorderStroke(
+                        1.dp,
+                        if (isDark) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.95f)
+                    ),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(48.dp)
@@ -450,7 +471,7 @@ fun MealAutoBookSection(
                             Icon(
                                 imageVector = Icons.Outlined.Restaurant,
                                 contentDescription = null,
-                                tint = AuroraCyan,
+                                tint = if (isDark) MintAccent else EmeraldDeep,
                                 modifier = Modifier.size(16.dp)
                             )
                             val label = selectedDepot?.let {
@@ -515,14 +536,19 @@ fun MealAutoBookSection(
                         )
                     )
                 },
-                shape = RoundedCornerShape(12.dp),
-                border = BorderStroke(1.dp, AuroraViolet.copy(alpha = 0.45f)),
+                shape = RoundedCornerShape(18.dp),
+                border = BorderStroke(1.dp, (if (isDark) MintAccent else EmeraldDeep).copy(alpha = 0.45f)),
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(48.dp)
                     .testTag("autobook_apply_all_button")
             ) {
-                Text(applyAllLabel, color = AuroraViolet, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    applyAllLabel,
+                    color = if (isDark) MintAccent else EmeraldDeep,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
 
             // Status / Feedback

@@ -59,13 +59,18 @@ import com.example.ui.components.AuroraStateIllustration
 import com.example.ui.components.DarajaLoadingSkeleton
 import com.example.ui.components.GlassCard
 import com.example.ui.components.MealAutoBookSection
+import com.example.ui.components.MintIconBadge
 import com.example.ui.components.QrCodeCanvas
-import com.example.ui.theme.AuroraCyan
-import com.example.ui.theme.AuroraViolet
+import com.example.ui.theme.EmeraldDeep
 import com.example.ui.theme.GradeCoral
 import com.example.ui.theme.GradeEmerald
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.LocalDarajaStrings
+import com.example.ui.theme.LocalIsDarkTheme
+import com.example.ui.theme.MintAccent
+import com.example.ui.theme.MintIconBg
+import com.example.ui.theme.MintNavActiveStart
+import com.example.ui.theme.MintTextStrong
 import com.example.viewmodel.DarajaUiState
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -88,6 +93,7 @@ fun MealsScreen(
 
     val strings = LocalDarajaStrings.current
     val isArabic = LocalAppLanguage.current == AppLanguage.ARABIC
+    val isDark = LocalIsDarkTheme.current
     val hasWilayaOrResidence = !uiState.wilayaInscription?.wilayaCode.isNullOrBlank() ||
         uiState.accommodations.any {
             !it.wilayaId.isNullOrBlank() ||
@@ -101,15 +107,15 @@ fun MealsScreen(
         onLoadMeals()
     }
 
-    // Next 3 dates in Algeria time (UTC+1)
+    // Strictly tomorrow (today + 1) through today + 3 in Algeria time (GMT+1). NEVER display today.
     val availableDates = remember {
         val tz = TimeZone.getTimeZone("GMT+1")
         val isoFmt = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { timeZone = tz }
         val displayFmt = SimpleDateFormat("EEE dd/MM", Locale.US).apply { timeZone = tz }
         val cal = Calendar.getInstance(tz)
-        List(3) { offset ->
+        List(3) { index ->
             val c = cal.clone() as Calendar
-            c.add(Calendar.DAY_OF_YEAR, offset)
+            c.add(Calendar.DAY_OF_YEAR, index + 1)
             isoFmt.format(c.time) to displayFmt.format(c.time)
         }
     }
@@ -176,11 +182,20 @@ fun MealsScreen(
                 onClick = onLoadMeals,
                 modifier = Modifier.testTag("meals_refresh_button")
             ) {
-                Icon(
-                    imageVector = Icons.Outlined.Refresh,
-                    contentDescription = strings.refreshData,
-                    tint = AuroraCyan
-                )
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(RoundedCornerShape(15.dp))
+                        .background(if (isDark) MintAccent.copy(alpha = 0.14f) else MintIconBg)
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Refresh,
+                        contentDescription = strings.refreshData,
+                        tint = if (isDark) MintAccent else EmeraldDeep,
+                        modifier = Modifier.size(19.dp)
+                    )
+                }
             }
         }
 
@@ -245,7 +260,7 @@ fun MealsScreen(
         if (!hasWilayaOrResidence) {
             AuroraStateIllustration(
                 title = strings.noResidenceForMeals,
-                accentColor = AuroraViolet
+                accentColor = if (isDark) MintAccent else EmeraldDeep
             )
         } else {
             // Booking Card
@@ -268,15 +283,23 @@ fun MealsScreen(
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(48.dp)
-                                    .clip(RoundedCornerShape(14.dp))
+                                    .clip(RoundedCornerShape(18.dp))
                                     .background(
-                                        if (active) AuroraViolet.copy(alpha = 0.28f)
-                                        else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f)
+                                        when {
+                                            active && isDark -> MintAccent.copy(alpha = 0.24f)
+                                            active -> MintNavActiveStart
+                                            isDark -> Color.White.copy(alpha = 0.05f)
+                                            else -> Color.White.copy(alpha = 0.72f)
+                                        }
                                     )
                                     .border(
                                         1.dp,
-                                        if (active) AuroraCyan else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f),
-                                        RoundedCornerShape(14.dp)
+                                        when {
+                                            active -> if (isDark) MintAccent else EmeraldDeep
+                                            isDark -> Color.White.copy(alpha = 0.12f)
+                                            else -> Color.White.copy(alpha = 0.95f)
+                                        },
+                                        RoundedCornerShape(18.dp)
                                     )
                                     .clickable {
                                         selectedDates = if (active && selectedDates.size > 1) {
@@ -290,8 +313,8 @@ fun MealsScreen(
                                 Text(
                                     text = BidiText.ltr(display),
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = if (active) AuroraCyan else MaterialTheme.colorScheme.onSurface,
-                                    fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
+                                    color = if (active) (if (isDark) MintAccent else EmeraldDeep) else MaterialTheme.colorScheme.onSurface,
+                                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                                     maxLines = 1
                                 )
                             }
@@ -310,15 +333,23 @@ fun MealsScreen(
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(48.dp)
-                                    .clip(RoundedCornerShape(14.dp))
+                                    .clip(RoundedCornerShape(18.dp))
                                     .background(
-                                        if (active) AuroraCyan.copy(alpha = 0.22f)
-                                        else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f)
+                                        when {
+                                            active && isDark -> MintAccent.copy(alpha = 0.24f)
+                                            active -> EmeraldDeep
+                                            isDark -> Color.White.copy(alpha = 0.05f)
+                                            else -> Color.White.copy(alpha = 0.72f)
+                                        }
                                     )
                                     .border(
                                         1.dp,
-                                        if (active) AuroraCyan else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f),
-                                        RoundedCornerShape(14.dp)
+                                        when {
+                                            active -> if (isDark) MintAccent else EmeraldDeep
+                                            isDark -> Color.White.copy(alpha = 0.12f)
+                                            else -> Color.White.copy(alpha = 0.95f)
+                                        },
+                                        RoundedCornerShape(18.dp)
                                     )
                                     .clickable {
                                         selectedMealTypes = if (active && selectedMealTypes.size > 1) {
@@ -332,8 +363,12 @@ fun MealsScreen(
                                 Text(
                                     text = mealTypeLabel(menuType),
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = if (active) AuroraCyan else MaterialTheme.colorScheme.onSurface,
-                                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                                    color = when {
+                                        active && !isDark -> Color.White
+                                        active -> MintAccent
+                                        else -> MaterialTheme.colorScheme.onSurface
+                                    },
+                                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -344,9 +379,12 @@ fun MealsScreen(
                     // Restaurant dropdown
                     Box(modifier = Modifier.fillMaxWidth()) {
                         Surface(
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f),
-                            shape = RoundedCornerShape(14.dp),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f)),
+                            color = if (isDark) Color.White.copy(alpha = 0.06f) else Color.White.copy(alpha = 0.78f),
+                            shape = RoundedCornerShape(18.dp),
+                            border = BorderStroke(
+                                1.dp,
+                                if (isDark) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.95f)
+                            ),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(48.dp)
@@ -368,7 +406,7 @@ fun MealsScreen(
                                     Icon(
                                         imageVector = Icons.Outlined.Restaurant,
                                         contentDescription = null,
-                                        tint = AuroraCyan,
+                                        tint = if (isDark) MintAccent else EmeraldDeep,
                                         modifier = Modifier.size(18.dp)
                                     )
                                     val selectedDepotLabel = selectedDepot?.let {
@@ -422,9 +460,9 @@ fun MealsScreen(
                             onReserveMeals(batch)
                         },
                         enabled = !uiState.isMealSubmitting && selectedDepot != null,
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(18.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = AuroraViolet,
+                            containerColor = EmeraldDeep,
                             contentColor = Color.White
                         ),
                         modifier = Modifier
@@ -467,40 +505,53 @@ fun MealsScreen(
                 grouped.forEach { (dateStr, items) ->
                     Text(
                         text = BidiText.ltr(dateStr),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = AuroraCyan
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                        color = if (isDark) MintAccent else MintTextStrong
                     )
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         items.forEach { res ->
-                            GlassCard(modifier = Modifier.fillMaxWidth()) {
+                            GlassCard(
+                                cornerRadius = 20.dp,
+                                contentPadding = 14.dp,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Column(
+                                    Row(
                                         modifier = Modifier.weight(1f),
-                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                                     ) {
-                                        Text(
-                                            text = mealTypeLabel(res.menuType),
-                                            style = MaterialTheme.typography.bodyLarge,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = MaterialTheme.colorScheme.onSurface
+                                        MintIconBadge(
+                                            icon = Icons.Outlined.Restaurant,
+                                            containerSize = 40.dp,
+                                            iconSize = 19.dp,
+                                            cornerRadius = 15.dp
                                         )
-                                        val displayDepot = if (isArabic) {
-                                            res.depotNameAr ?: res.depotNameFr ?: res.depotName
-                                        } else {
-                                            res.depotNameFr ?: res.depotNameAr ?: res.depotName
-                                        }
-                                        if (!displayDepot.isNullOrBlank()) {
+                                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                             Text(
-                                                text = BidiText.auto(displayDepot),
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
+                                                text = mealTypeLabel(res.menuType),
+                                                style = MaterialTheme.typography.bodyLarge,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = MaterialTheme.colorScheme.onSurface
                                             )
+                                            val displayDepot = if (isArabic) {
+                                                res.depotNameAr ?: res.depotNameFr ?: res.depotName
+                                            } else {
+                                                res.depotNameFr ?: res.depotNameAr ?: res.depotName
+                                            }
+                                            if (!displayDepot.isNullOrBlank()) {
+                                                Text(
+                                                    text = BidiText.auto(displayDepot),
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
                                         }
                                     }
 
@@ -512,7 +563,7 @@ fun MealsScreen(
                                             Icon(
                                                 imageVector = Icons.Outlined.QrCode2,
                                                 contentDescription = strings.showTicketQrButton,
-                                                tint = AuroraCyan
+                                                tint = if (isDark) MintAccent else EmeraldDeep
                                             )
                                         }
                                         if (res.canDelete) {
