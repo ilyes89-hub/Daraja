@@ -421,7 +421,7 @@ object AppTranslations {
         mealReservedSuccess = "تم حجز الوجبة بنجاح",
         mealCancelledSuccess = "تم إلغاء الحجز",
         mealActionFailed = "تعذر إتمام الطلب، يرجى المحاولة لاحقاً",
-        noResidenceForMeals = "يتطلب حجز الوجبات وجود إقامة جامعية مسجلة",
+        noResidenceForMeals = "يتطلب حجز الوجبات توفر معلومات الولاية أو الإقامة الجامعية",
         onouTicketTitle = "تذكرة الوجبة",
 
         transportTitle = "النقل الجامعي",
@@ -622,7 +622,7 @@ object AppTranslations {
         mealReservedSuccess = "Repas réservé avec succès",
         mealCancelledSuccess = "Réservation annulée",
         mealActionFailed = "Impossible de traiter la demande, réessayez",
-        noResidenceForMeals = "Une résidence universitaire enregistrée est requise",
+        noResidenceForMeals = "La wilaya ou la résidence universitaire est requise pour réserver",
         onouTicketTitle = "Ticket repas",
 
         transportTitle = "MyBus Transport",
@@ -823,7 +823,7 @@ object AppTranslations {
         mealReservedSuccess = "Meal reserved successfully",
         mealCancelledSuccess = "Reservation cancelled",
         mealActionFailed = "Could not complete request, try again later",
-        noResidenceForMeals = "An active university residence record is required",
+        noResidenceForMeals = "Wilaya or university residence info is required to book meals",
         onouTicketTitle = "Meal Ticket",
 
         transportTitle = "MyBus Transport",

@@ -84,7 +84,14 @@ fun MealsScreen(
 
     val strings = LocalDarajaStrings.current
     val isArabic = LocalAppLanguage.current == AppLanguage.ARABIC
-    val hasResidence = uiState.accommodations.isNotEmpty()
+    val hasWilayaOrResidence = !uiState.wilayaInscription?.wilayaCode.isNullOrBlank() ||
+        uiState.accommodations.any {
+            !it.wilayaId.isNullOrBlank() ||
+                !it.wilayaCode.isNullOrBlank() ||
+                !it.idResidance.isNullOrBlank() ||
+                !it.residenceCode.isNullOrBlank()
+        } ||
+        uiState.onouDepots.isNotEmpty()
 
     LaunchedEffect(Unit) {
         onLoadMeals()
@@ -220,7 +227,7 @@ fun MealsScreen(
             }
         }
 
-        if (!hasResidence) {
+        if (!hasWilayaOrResidence) {
             AuroraStateIllustration(
                 title = strings.noResidenceForMeals,
                 accentColor = AuroraViolet

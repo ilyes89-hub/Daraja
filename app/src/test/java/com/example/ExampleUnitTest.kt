@@ -580,4 +580,38 @@ class ExampleUnitTest {
         )
         assertEquals(listOf("07:30", "08:05", "09:15"), busStarts.map { it.time })
     }
+
+    @Test
+    fun `onou login payload emits json null for missing residence and redacts error body snippets`() {
+        val payloadJson = ProgresApiClient.buildOnouLoginPayload(
+            uuid = "uuid-ext",
+            wilaya = "25",
+            residence = null,
+            progresToken = "progres-secret-token"
+        )
+        assertTrue(payloadJson.contains(""""uuid":"uuid-ext""""))
+        assertTrue(payloadJson.contains(""""wilaya":"25""""))
+        assertTrue(payloadJson.contains(""""residence":null"""))
+        assertTrue(payloadJson.contains(""""token":"progres-secret-token""""))
+
+        val rawErr = """{"error":"Unauthorized","token":"superSecretValue","detail":"Bearer abc.def.ghi eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.sig ${"x".repeat(140)}"}"""
+        val snippet = ProgresApiClient.redactAndTruncateBodySnippet(rawErr, maxLen = 120)
+        assertTrue(snippet.length <= 120)
+        assertFalse(snippet.contains("superSecretValue"))
+        assertFalse(snippet.contains("eyJhbGciOiJIUzI1NiJ9"))
+        assertFalse(snippet.contains("abc.def.ghi"))
+        assertTrue(snippet.contains("[REDACTED]"))
+        assertEquals("<empty body>", ProgresApiClient.redactAndTruncateBodySnippet("   \n  "))
+
+        val getHeaders = WebetuCrypto.generateHeaders(
+            bodyJson = "",
+            timestampSeconds = "1730000001",
+            nonce = "22222222-3333-4444-5555-666666666666"
+        )
+        assertEquals("okhttp/4.12.0", getHeaders.userAgent)
+        assertEquals(
+            WebetuCrypto.computeHmacSha256Hex("1730000001", "22222222-3333-4444-5555-666666666666", ""),
+            getHeaders.signatureHex
+        )
+    }
 }

@@ -254,6 +254,9 @@ class ProgresApiClient(
     // 5-minute cooldown per host after HTTP 429 / 502 / 503 / 504
     private val hostCooldownUntilMs = ConcurrentHashMap<String, Long>()
 
+    // Prevent concurrent loginpwebetu stampedes when parallel ONOU GETs hit 401/403
+    private val onouRefreshMutex = Mutex()
+
     @Volatile
     private var resolvedOnouBaseUrl: String =
         ProgresEndpoints.ensureTrailingApi(
@@ -1247,8 +1250,8 @@ class ProgresApiClient(
 
     suspend fun loginOnou(
         uuid: String,
-        wilaya: String,
-        residence: String,
+        wilaya: String?,
+        residence: String?,
         progresToken: String
     ): ProgresResult<String> = withContext(Dispatchers.IO) {
         val base = resolvedOnouBaseUrl
@@ -1296,18 +1299,11 @@ class ProgresApiClient(
                 )
             )
         }
-        val payload = JSONObject().apply {
-            put("uuid", uuid)
-            put("wilaya", wilaya)
-            put("residence", residence)
-            put("token", progresToken)
-        }.toString()
+        val payload = buildOnouLoginPayload(uuid, wilaya, residence, progresToken)
         try {
             val builder = Request.Builder()
                 .url(fullUrl)
                 .post(payload.toRequestBody("application/json".toMediaType()))
-                .header("Content-Type", "application/json")
-                .header("Accept", "application/json")
             WebetuCrypto.applyTo(builder, payload)
             val (response, attempts) = executeWithRetry(builder.build())
             response.use { resp ->
@@ -1315,6 +1311,7 @@ class ProgresApiClient(
                 val statusText = resolveHttpStatusText(code, resp.message)
                 val bodyStr = resp.body?.string().orEmpty()
                 if (!resp.isSuccessful) {
+                    val snippet = redactAndTruncateBodySnippet(bodyStr, maxLen = 120)
                     return@withContext ProgresResult.Failure.HttpStatusError(
                         statusCode = code,
                         statusText = statusText,
@@ -1326,12 +1323,13 @@ class ProgresApiClient(
                             httpStatusCode = code,
                             httpStatusText = statusText,
                             attemptCount = attempts,
-                            diagnosticSummary = "HTTP $code $statusText"
+                            diagnosticSummary = "HTTP $code $statusText — $snippet"
                         )
                     )
                 }
                 val onouToken = ProgresSchemaValidator.parseOnouLoginToken(bodyStr)
                 if (onouToken.isNullOrBlank()) {
+                    val snippet = redactAndTruncateBodySnippet(bodyStr, maxLen = 120)
                     return@withContext ProgresResult.Failure.InvalidOrUnreadableResponse(
                         schemaName = "OnouLogin",
                         reason = "Missing ONOU token in response",
@@ -1343,7 +1341,7 @@ class ProgresApiClient(
                             httpStatusCode = code,
                             httpStatusText = statusText,
                             attemptCount = attempts,
-                            diagnosticSummary = "ONOU login did not return a token"
+                            diagnosticSummary = "HTTP $code $statusText (no token) — $snippet"
                         )
                     )
                 }
@@ -1435,21 +1433,109 @@ class ProgresApiClient(
         }
     }
 
+    private suspend fun refreshOnouTokenSynchronized(
+        uuid: String,
+        wilaya: String?,
+        residence: String?,
+        progresToken: String,
+        staleToken: String?
+    ): ProgresResult<String> = onouRefreshMutex.withLock {
+        val currentCached = encryptedCache.getOnouToken()
+        if (!currentCached.isNullOrBlank() && currentCached != staleToken) {
+            return@withLock ProgresResult.Success(currentCached, currentIsoTimestamp(), false)
+        }
+        encryptedCache.clearOnouToken()
+        loginOnou(uuid, wilaya, residence, progresToken)
+    }
+
+    private fun isAuthHttpFailure(result: ProgresResult<*>): Boolean =
+        result is ProgresResult.Failure.SessionExpired ||
+            (result is ProgresResult.Failure.HttpStatusError && (result.statusCode == 401 || result.statusCode == 403))
+
+    private suspend fun <T : Collection<*>> executeOnouGetWithAuthFallback(
+        fullUrl: String,
+        uuid: String,
+        wilaya: String?,
+        residence: String?,
+        progresToken: String,
+        initialOnouToken: String?,
+        allowForceRefresh: Boolean,
+        parser: (String) -> T
+    ): Pair<ProgresResult<T>, ProgresResult.Failure?> {
+        var loginError: ProgresResult.Failure? = null
+        var activeOnouToken = initialOnouToken?.takeIf { it.isNotBlank() }
+        var lastTriedToken: String? = null
+        var lastAttempt: ProgresResult<T>? = null
+
+        if (activeOnouToken.isNullOrBlank() && allowForceRefresh && (!wilaya.isNullOrBlank() || !residence.isNullOrBlank())) {
+            when (val loginRes = refreshOnouTokenSynchronized(uuid, wilaya, residence, progresToken, staleToken = null)) {
+                is ProgresResult.Success -> activeOnouToken = loginRes.data
+                is ProgresResult.Failure -> loginError = loginRes
+            }
+        }
+
+        if (!activeOnouToken.isNullOrBlank()) {
+            lastTriedToken = activeOnouToken
+            val firstAttempt = executeOnouGet(fullUrl, activeOnouToken, parser)
+            if (firstAttempt is ProgresResult.Success && firstAttempt.data.isNotEmpty()) {
+                return firstAttempt to null
+            }
+            lastAttempt = firstAttempt
+
+            if (isAuthHttpFailure(firstAttempt) && allowForceRefresh && (!wilaya.isNullOrBlank() || !residence.isNullOrBlank())) {
+                when (val refreshRes = refreshOnouTokenSynchronized(uuid, wilaya, residence, progresToken, staleToken = activeOnouToken)) {
+                    is ProgresResult.Success -> {
+                        val freshToken = refreshRes.data
+                        lastTriedToken = freshToken
+                        val retryAttempt = executeOnouGet(fullUrl, freshToken, parser)
+                        if (retryAttempt is ProgresResult.Success && retryAttempt.data.isNotEmpty()) {
+                            return retryAttempt to null
+                        }
+                        lastAttempt = retryAttempt
+                    }
+                    is ProgresResult.Failure -> {
+                        loginError = refreshRes
+                    }
+                }
+            }
+        }
+
+        // Fallback: try Bearer <progresToken>
+        if (progresToken.isNotBlank() && progresToken != lastTriedToken) {
+            val fallbackAttempt = executeOnouGet(fullUrl, progresToken, parser)
+            val chosen = when {
+                fallbackAttempt is ProgresResult.Success && fallbackAttempt.data.isNotEmpty() -> fallbackAttempt
+                lastAttempt is ProgresResult.Success -> lastAttempt
+                fallbackAttempt is ProgresResult.Success -> fallbackAttempt
+                lastAttempt != null -> lastAttempt
+                else -> fallbackAttempt
+            }
+            return chosen to loginError
+        }
+
+        val finalResult = lastAttempt ?: executeOnouGet(fullUrl, progresToken, parser)
+        return finalResult to loginError
+    }
+
     suspend fun getOnouDepots(
         uuid: String,
         wilaya: String?,
         residence: String?,
         progresToken: String,
-        onouToken: String?
-    ): ProgresResult<List<OnouDepot>> {
+        onouToken: String?,
+        allowForceRefresh: Boolean = true
+    ): Pair<ProgresResult<List<OnouDepot>>, ProgresResult.Failure?> {
         val fullUrl = "$resolvedOnouBaseUrl${ProgresEndpoints.onouDepots(uuid, progresToken, wilaya, residence)}"
-        val firstAttempt = executeOnouGet(fullUrl, progresToken, ProgresSchemaValidator::parseOnouDepots)
-        val firstNonEmpty = firstAttempt is ProgresResult.Success && firstAttempt.data.isNotEmpty()
-        if (firstNonEmpty || onouToken.isNullOrBlank() || onouToken == progresToken) {
-            return firstAttempt
-        }
-        val secondAttempt = executeOnouGet(fullUrl, onouToken, ProgresSchemaValidator::parseOnouDepots)
-        return if (secondAttempt is ProgresResult.Success) secondAttempt else if (firstAttempt is ProgresResult.Success) firstAttempt else secondAttempt
+        return executeOnouGetWithAuthFallback(
+            fullUrl = fullUrl,
+            uuid = uuid,
+            wilaya = wilaya,
+            residence = residence,
+            progresToken = progresToken,
+            initialOnouToken = onouToken,
+            allowForceRefresh = allowForceRefresh,
+            parser = ProgresSchemaValidator::parseOnouDepots
+        )
     }
 
     suspend fun getOnouReservations(
@@ -1457,16 +1543,20 @@ class ProgresApiClient(
         wilaya: String?,
         residence: String?,
         progresToken: String,
-        onouToken: String?
-    ): ProgresResult<List<MealReservation>> {
+        onouToken: String?,
+        allowForceRefresh: Boolean = true
+    ): Pair<ProgresResult<List<MealReservation>>, ProgresResult.Failure?> {
         val fullUrl = "$resolvedOnouBaseUrl${ProgresEndpoints.onouReservations(uuid, progresToken, wilaya, residence)}"
-        val firstAttempt = executeOnouGet(fullUrl, progresToken, ProgresSchemaValidator::parseMealReservations)
-        val firstNonEmpty = firstAttempt is ProgresResult.Success && firstAttempt.data.isNotEmpty()
-        if (firstNonEmpty || onouToken.isNullOrBlank() || onouToken == progresToken) {
-            return firstAttempt
-        }
-        val secondAttempt = executeOnouGet(fullUrl, onouToken, ProgresSchemaValidator::parseMealReservations)
-        return if (secondAttempt is ProgresResult.Success) secondAttempt else if (firstAttempt is ProgresResult.Success) firstAttempt else secondAttempt
+        return executeOnouGetWithAuthFallback(
+            fullUrl = fullUrl,
+            uuid = uuid,
+            wilaya = wilaya,
+            residence = residence,
+            progresToken = progresToken,
+            initialOnouToken = onouToken,
+            allowForceRefresh = allowForceRefresh,
+            parser = ProgresSchemaValidator::parseMealReservations
+        )
     }
 
     /**
@@ -1476,8 +1566,8 @@ class ProgresApiClient(
      */
     suspend fun reserveMeals(
         uuid: String,
-        wilaya: String,
-        residence: String,
+        wilaya: String?,
+        residence: String?,
         progresToken: String,
         onouToken: String,
         meals: List<Triple<String, Int, Int>>
@@ -1520,8 +1610,8 @@ class ProgresApiClient(
         }
         val payload = JSONObject().apply {
             put("uuid", uuid)
-            put("wilaya", wilaya)
-            put("residence", residence)
+            put("wilaya", wilaya?.takeIf { it.isNotBlank() } ?: JSONObject.NULL)
+            put("residence", residence?.takeIf { it.isNotBlank() } ?: JSONObject.NULL)
             put("token", progresToken)
             put("details", detailsArray)
         }.toString()
@@ -1767,6 +1857,46 @@ class ProgresApiClient(
             }
         }
 
+        private val BEARER_TOKEN_PATTERN = Regex("(?i)Bearer\\s+[A-Za-z0-9._~+/=-]+")
+        private val JSON_SECRET_FIELD_PATTERN = Regex("(?i)\"(access_?token|onou_?token|token|jwt|authorization|password|secret)\"\\s*:\\s*\"[^\"]*\"")
+        private val WHITESPACE_PATTERN = Regex("\\s+")
+
+        /**
+         * Builds the exact JSON body required by `POST {onouBase}/loginpwebetu`,
+         * emitting JSON `null` for `residence` (or `wilaya`) when absent.
+         */
+        fun buildOnouLoginPayload(
+            uuid: String,
+            wilaya: String?,
+            residence: String?,
+            progresToken: String
+        ): String = JSONObject().apply {
+            put("uuid", uuid)
+            put("wilaya", wilaya?.takeIf { it.isNotBlank() } ?: JSONObject.NULL)
+            put("residence", residence?.takeIf { it.isNotBlank() } ?: JSONObject.NULL)
+            put("token", progresToken)
+        }.toString()
+
+        /**
+         * Redacts tokens, JWTs, UUIDs, and secret fields from an HTTP response body
+         * and caps the snippet at `maxLen` characters (default 120) for error banners.
+         */
+        fun redactAndTruncateBodySnippet(rawBody: String, maxLen: Int = 120): String {
+            val normalized = rawBody.replace(WHITESPACE_PATTERN, " ").trim()
+            if (normalized.isEmpty()) return "<empty body>"
+            val redacted = normalized
+                .replace(JWT_PATTERN, "[REDACTED]")
+                .replace(UUID_PATTERN, "{uuid}")
+                .replace(JSON_SECRET_FIELD_PATTERN, "\"$1\":\"[REDACTED]\"")
+                .replace(SECRET_KEY_VALUE_PATTERN, "$1=[REDACTED]")
+                .replace(BEARER_TOKEN_PATTERN, "Bearer [REDACTED]")
+            return if (redacted.length > maxLen) {
+                redacted.take((maxLen - 1).coerceAtLeast(1)) + "…"
+            } else {
+                redacted
+            }
+        }
+
         /**
          * Strips any tokens, UUIDs, passwords, or personal identifiers from diagnostic messages
          * before they are displayed in the UI or ErrorBoundary.
@@ -1776,6 +1906,7 @@ class ProgresApiClient(
                 .replace(JWT_PATTERN, "[REDACTED_TOKEN]")
                 .replace(UUID_PATTERN, "{uuid}")
                 .replace(SECRET_KEY_VALUE_PATTERN, "$1=[REDACTED]")
+                .replace(BEARER_TOKEN_PATTERN, "Bearer [REDACTED]")
                 .take(240)
         }
     }

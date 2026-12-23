@@ -893,9 +893,13 @@ class DarajaViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     private fun formatOnouFailure(stage: String, failure: ProgresResult.Failure): String {
-        val status = failure.technicalDetails.httpStatusCode?.let { "HTTP $it" } ?: failure.technicalDetails.category.name
         val detail = failure.technicalDetails.diagnosticSummary
-        return "$stage ($status): $detail"
+        return if (failure.technicalDetails.httpStatusCode != null && detail.startsWith("HTTP ")) {
+            "$stage: $detail"
+        } else {
+            val status = failure.technicalDetails.httpStatusCode?.let { "HTTP $it" } ?: failure.technicalDetails.category.name
+            "$stage ($status): $detail"
+        }
     }
 
     private fun enrichReservationsWithDepots(
@@ -938,7 +942,7 @@ class DarajaViewModel(application: Application) : AndroidViewModel(application) 
         } else {
             encryptedCache.getOnouToken()?.takeIf { it.isNotBlank() }?.let { return it to null }
         }
-        if (wilaya.isNullOrBlank() || residence.isNullOrBlank()) {
+        if (wilaya.isNullOrBlank() && residence.isNullOrBlank()) {
             return null to null
         }
         return when (val loginRes = apiClient.loginOnou(uuid, wilaya, residence, progresToken)) {
@@ -960,27 +964,34 @@ class DarajaViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch(safeExceptionHandler) {
             _uiState.update { it.copy(isMealsLoading = true, mealsErrorMessage = null) }
             val errors = mutableListOf<String>()
-            if (wilaya.isNullOrBlank() || residence.isNullOrBlank()) {
-                errors.add("Missing PROGRES data: wilaya=${wilaya ?: "—"}, residence=${residence ?: "—"}")
+            val hasWilayaOrResidence = !wilaya.isNullOrBlank() || !residence.isNullOrBlank()
+            if (!hasWilayaOrResidence) {
+                errors.add("Missing PROGRES data: wilaya=—, residence=—")
             }
 
-            var (onouToken, loginErr) = ensureOnouToken(uuid, wilaya, residence, progresToken)
+            val cachedBeforeLoad = encryptedCache.getOnouToken()?.takeIf { it.isNotBlank() }
+            val (onouToken, loginErr) = ensureOnouToken(uuid, wilaya, residence, progresToken)
             if (loginErr != null) {
                 errors.add(formatOnouFailure("ONOU login", loginErr))
             }
+            // Allow force-refresh inside GETs only if we didn't just call loginpwebetu in this cycle
+            val allowRefreshOn401 = hasWilayaOrResidence && cachedBeforeLoad != null && loginErr == null
 
             var loadedDepots = _uiState.value.onouDepots
             var loadedReservations = _uiState.value.mealReservations
 
             coroutineScope {
                 launch {
-                    var dRes = apiClient.getOnouDepots(uuid, wilaya, residence, progresToken, onouToken)
-                    if (dRes is ProgresResult.Failure && isOnouAuthFailure(dRes)) {
-                        val (refreshed, _) = ensureOnouToken(uuid, wilaya, residence, progresToken, forceRefresh = true)
-                        if (!refreshed.isNullOrBlank()) {
-                            onouToken = refreshed
-                            dRes = apiClient.getOnouDepots(uuid, wilaya, residence, progresToken, refreshed)
-                        }
+                    val (dRes, dLoginErr) = apiClient.getOnouDepots(
+                        uuid = uuid,
+                        wilaya = wilaya,
+                        residence = residence,
+                        progresToken = progresToken,
+                        onouToken = onouToken,
+                        allowForceRefresh = allowRefreshOn401
+                    )
+                    if (dLoginErr != null) {
+                        errors.add(formatOnouFailure("ONOU login", dLoginErr))
                     }
                     when (dRes) {
                         is ProgresResult.Success -> loadedDepots = dRes.data
@@ -988,13 +999,16 @@ class DarajaViewModel(application: Application) : AndroidViewModel(application) 
                     }
                 }
                 launch {
-                    var rRes = apiClient.getOnouReservations(uuid, wilaya, residence, progresToken, onouToken)
-                    if (rRes is ProgresResult.Failure && isOnouAuthFailure(rRes)) {
-                        val (refreshed, _) = ensureOnouToken(uuid, wilaya, residence, progresToken, forceRefresh = true)
-                        if (!refreshed.isNullOrBlank()) {
-                            onouToken = refreshed
-                            rRes = apiClient.getOnouReservations(uuid, wilaya, residence, progresToken, refreshed)
-                        }
+                    val (rRes, rLoginErr) = apiClient.getOnouReservations(
+                        uuid = uuid,
+                        wilaya = wilaya,
+                        residence = residence,
+                        progresToken = progresToken,
+                        onouToken = onouToken,
+                        allowForceRefresh = allowRefreshOn401
+                    )
+                    if (rLoginErr != null) {
+                        errors.add(formatOnouFailure("ONOU login", rLoginErr))
                     }
                     when (rRes) {
                         is ProgresResult.Success -> loadedReservations = rRes.data
@@ -1008,7 +1022,7 @@ class DarajaViewModel(application: Application) : AndroidViewModel(application) 
                     onouDepots = loadedDepots,
                     mealReservations = enrichReservationsWithDepots(loadedReservations, loadedDepots),
                     isMealsLoading = false,
-                    mealsErrorMessage = errors.takeIf { list -> list.isNotEmpty() }?.joinToString("\n")
+                    mealsErrorMessage = errors.distinct().takeIf { list -> list.isNotEmpty() }?.joinToString("\n")
                 )
             }
         }
@@ -1019,10 +1033,10 @@ class DarajaViewModel(application: Application) : AndroidViewModel(application) 
         val progresToken = encryptedCache.getToken() ?: return
         val ctx = resolveOnouContext() ?: return
         val (uuid, wilaya, residence) = ctx
-        if (wilaya.isNullOrBlank() || residence.isNullOrBlank()) {
+        if (wilaya.isNullOrBlank() && residence.isNullOrBlank()) {
             _uiState.update {
                 it.copy(
-                    mealsErrorMessage = "Missing PROGRES data: wilaya=${wilaya ?: "—"}, residence=${residence ?: "—"}",
+                    mealsErrorMessage = "Missing PROGRES data: wilaya=—, residence=—",
                     mealFeedbackMessage = "meal_err",
                     mealFeedbackIsError = true
                 )
