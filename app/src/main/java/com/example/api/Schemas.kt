@@ -345,6 +345,12 @@ data class MealReservation(
 )
 
 // 23. MyBus Line & Departure Times
+data class BusStopCoord(
+    val name: String,
+    val lat: Double? = null,
+    val lng: Double? = null
+)
+
 data class BusLine(
     val id: String,
     val name: String,
@@ -353,7 +359,12 @@ data class BusLine(
     val code: String?,
     val nameAr: String? = null,
     val nameFr: String? = null,
-    val stops: List<String> = emptyList()
+    val stops: List<String> = emptyList(),
+    val originLat: Double? = null,
+    val originLng: Double? = null,
+    val destLat: Double? = null,
+    val destLng: Double? = null,
+    val stopCoords: List<BusStopCoord> = emptyList()
 )
 
 data class BusStartTime(

@@ -277,6 +277,42 @@ class EncryptedAcademicCache(
 
     fun getFavoriteBusLinesJson(): String? = readDecrypted(KEY_FAVORITE_BUS_LINES)
 
+    // --- ONOU Weekly Auto-Booking Config & Context (Encrypted) ---
+
+    fun saveMealAutoBookConfigJson(json: String) {
+        prefs.edit().putString(KEY_MEAL_AUTOBOOK_CONFIG, cryptoBox.encrypt(json)).apply()
+    }
+
+    fun getMealAutoBookConfigJson(): String? = readDecrypted(KEY_MEAL_AUTOBOOK_CONFIG)
+
+    fun saveOnouContext(wilaya: String?, residence: String?) {
+        val obj = JSONObject().apply {
+            if (!wilaya.isNullOrBlank()) put("wilaya", wilaya)
+            if (!residence.isNullOrBlank()) put("residence", residence)
+        }
+        prefs.edit().putString(KEY_ONOU_CONTEXT, cryptoBox.encrypt(obj.toString())).apply()
+    }
+
+    fun getOnouContext(): Pair<String?, String?> {
+        val raw = readDecrypted(KEY_ONOU_CONTEXT) ?: return null to null
+        return try {
+            val obj = JSONObject(raw)
+            val w = obj.optString("wilaya").takeIf { it.isNotBlank() }
+            val r = obj.optString("residence").takeIf { it.isNotBlank() }
+            w to r
+        } catch (_: Exception) {
+            null to null
+        }
+    }
+
+    // --- Cached Nominatim Geocoded Coordinates ---
+
+    fun saveGeocodedLocationsJson(json: String) {
+        prefs.edit().putString(KEY_GEOCODED_LOCATIONS, cryptoBox.encrypt(json)).apply()
+    }
+
+    fun getGeocodedLocationsJson(): String? = readDecrypted(KEY_GEOCODED_LOCATIONS)
+
     /**
      * Logout / Wipe Data:
      * Wipes session token, UUID, all AES-GCM encrypted academic cache entries,
@@ -333,6 +369,9 @@ class EncryptedAcademicCache(
         private const val KEY_BUS_BASE_URL = "bus_base_url"
         private const val KEY_CONFIG_FETCHED_AT = "config_fetched_at_ms"
         private const val KEY_FAVORITE_BUS_LINES = "favorite_bus_lines"
+        private const val KEY_MEAL_AUTOBOOK_CONFIG = "meal_autobook_config"
+        private const val KEY_ONOU_CONTEXT = "onou_location_context"
+        private const val KEY_GEOCODED_LOCATIONS = "geocoded_locations_cache"
         private const val CACHE_PREFIX = "enc_cache_"
 
         const val AUTO_LOCK_BACKGROUND_MS = 60_000L

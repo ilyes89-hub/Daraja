@@ -269,7 +269,9 @@ fun DarajaRootApp(
                                         onLoadMeals = viewModel::loadMealsData,
                                         onReserveMeals = viewModel::reserveMeals,
                                         onCancelMeal = viewModel::cancelMealReservation,
-                                        onClearFeedback = viewModel::clearMealFeedback
+                                        onClearFeedback = viewModel::clearMealFeedback,
+                                        onUpdateAutoBookConfig = viewModel::updateMealAutoBookConfig,
+                                        onRunAutoBookNow = viewModel::runAutoBookMealsNow
                                     )
                                 }
 
@@ -279,6 +281,8 @@ fun DarajaRootApp(
                                         onBack = viewModel::closeSubScreen,
                                         onSearchLines = viewModel::searchBusLines,
                                         onAutoSuggestWilaya = viewModel::autoSuggestBusByWilaya,
+                                        onLocateAndLoadAll = viewModel::locateUserAndLoadAllBusLines,
+                                        onLocationPermissionDenied = viewModel::setLocationPermissionDenied,
                                         onSelectLine = viewModel::selectBusLine,
                                         onToggleFavorite = viewModel::toggleFavoriteBusLine
                                     )

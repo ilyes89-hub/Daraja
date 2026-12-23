@@ -29,6 +29,10 @@ import com.example.api.TransportStatus
 import com.example.api.WilayaInscription
 import com.example.i18n.AlgeriaWilayas
 import com.example.i18n.AppLanguage
+import com.example.meals.MealAutoBookConfig
+import com.example.meals.MealAutoBookExecutor
+import com.example.meals.MealAutoBookOutcome
+import com.example.meals.MealAutoBookScheduler
 import com.example.network.NetworkFailureCategory
 import com.example.network.NetworkTechnicalDetails
 import com.example.network.ProgresApiClient
@@ -36,6 +40,8 @@ import com.example.network.ProgresResult
 import com.example.notifications.GradeDiffEngine
 import com.example.notifications.PeriodicGradeNotificationDispatcher
 import com.example.security.EncryptedAcademicCache
+import com.example.transport.LocationAndGeocodingHelper
+import com.example.transport.StudentGpsLocation
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
@@ -153,6 +159,10 @@ data class DarajaUiState(
     val mealFeedbackMessage: String? = null,
     val mealFeedbackIsError: Boolean = false,
     val mealsErrorMessage: String? = null,
+    val mealAutoBookConfig: MealAutoBookConfig = MealAutoBookConfig(),
+    val isAutoBookRunning: Boolean = false,
+    val autoBookFeedbackMessage: String? = null,
+    val autoBookFeedbackIsError: Boolean = false,
 
     // MyBus University Transport
     val busSearchResults: List<BusLine> = emptyList(),
@@ -161,6 +171,12 @@ data class DarajaUiState(
     val busStartsByLine: Map<String, List<BusStartTime>> = emptyMap(),
     val favoriteBusLines: List<FavoriteBusLine> = emptyList(),
     val isBusLoading: Boolean = false,
+    val userLocation: StudentGpsLocation? = null,
+    val isLocatingUser: Boolean = false,
+    val locationErrorMessage: String? = null,
+    val isTransportOffline: Boolean = false,
+    val hydratedLinesCount: Int = 0,
+    val totalLinesToHydrate: Int = 0,
 
     // Grade Appeals
     val isAppealSubmitting: Boolean = false,
@@ -190,6 +206,7 @@ class DarajaViewModel(application: Application) : AndroidViewModel(application) 
             isAppLocked = encryptedCache.isLockEnabled(),
             screenshotProtectionEnabled = encryptedCache.isScreenshotProtectionEnabled(),
             notificationsEnabled = encryptedCache.isNotificationsEnabled(),
+            mealAutoBookConfig = MealAutoBookConfig.fromJson(encryptedCache.getMealAutoBookConfigJson()),
             favoriteBusLines = loadFavoriteBusLinesFromCache()
         )
     )
@@ -564,7 +581,11 @@ class DarajaViewModel(application: Application) : AndroidViewModel(application) 
 
                 launch {
                     when (val accRes = apiClient.getAccommodationRequests(uuid)) {
-                        is ProgresResult.Success -> _uiState.update { it.copy(accommodations = accRes.data) }
+                        is ProgresResult.Success -> {
+                            _uiState.update { it.copy(accommodations = accRes.data) }
+                            val ctx = resolveOnouContext()
+                            if (ctx != null) encryptedCache.saveOnouContext(ctx.second, ctx.third)
+                        }
                         is ProgresResult.Failure -> Unit
                     }
                 }
@@ -765,7 +786,11 @@ class DarajaViewModel(application: Application) : AndroidViewModel(application) 
 
         launch {
             when (val wRes = apiClient.getWilayaInscription(cardId)) {
-                is ProgresResult.Success -> _uiState.update { it.copy(wilayaInscription = wRes.data) }
+                is ProgresResult.Success -> {
+                    _uiState.update { it.copy(wilayaInscription = wRes.data) }
+                    val ctx = resolveOnouContext()
+                    if (ctx != null) encryptedCache.saveOnouContext(ctx.second, ctx.third)
+                }
                 is ProgresResult.Failure -> Unit
             }
         }
@@ -885,10 +910,15 @@ class DarajaViewModel(application: Application) : AndroidViewModel(application) 
     private fun resolveOnouContext(): Triple<String, String?, String?>? {
         val uuid = encryptedCache.getUuid() ?: return null
         val acc = pickMatchingAccommodation()
+        val (savedWilaya, savedResidence) = encryptedCache.getOnouContext()
         val wilaya = _uiState.value.wilayaInscription?.wilayaCode
             ?: acc?.wilayaId
             ?: acc?.wilayaCode
-        val residence = acc?.idResidance ?: acc?.residenceCode
+            ?: savedWilaya
+        val residence = acc?.idResidance ?: acc?.residenceCode ?: savedResidence
+        if (!wilaya.isNullOrBlank() || !residence.isNullOrBlank()) {
+            encryptedCache.saveOnouContext(wilaya, residence)
+        }
         return Triple(uuid, wilaya, residence)
     }
 
@@ -1136,42 +1166,278 @@ class DarajaViewModel(application: Application) : AndroidViewModel(application) 
         _uiState.update { it.copy(mealFeedbackMessage = null, mealFeedbackIsError = false) }
     }
 
+    // --- Smart Weekly Meal Auto-Booking ---
+
+    fun updateMealAutoBookConfig(config: MealAutoBookConfig) {
+        encryptedCache.saveMealAutoBookConfigJson(config.toJson())
+        if (config.enabled) {
+            MealAutoBookScheduler.scheduleNext(getApplication(), config)
+        } else {
+            MealAutoBookScheduler.cancel(getApplication())
+        }
+        _uiState.update { it.copy(mealAutoBookConfig = config) }
+    }
+
+    fun runAutoBookMealsNow() {
+        if (_uiState.value.isAutoBookRunning) return
+        val ctx = resolveOnouContext()
+        viewModelScope.launch(safeExceptionHandler) {
+            _uiState.update {
+                it.copy(
+                    isAutoBookRunning = true,
+                    autoBookFeedbackMessage = null,
+                    autoBookFeedbackIsError = false
+                )
+            }
+            val outcome = MealAutoBookExecutor.execute(
+                context = getApplication(),
+                encryptedCache = encryptedCache,
+                apiClient = apiClient,
+                wilayaOverride = ctx?.second,
+                residenceOverride = ctx?.third,
+                forceManual = true
+            )
+            val refreshedCfg = MealAutoBookConfig.fromJson(encryptedCache.getMealAutoBookConfigJson())
+            when (outcome) {
+                is MealAutoBookOutcome.Booked -> {
+                    _uiState.update {
+                        it.copy(
+                            isAutoBookRunning = false,
+                            mealAutoBookConfig = refreshedCfg,
+                            autoBookFeedbackMessage = outcome.summaryText,
+                            autoBookFeedbackIsError = false
+                        )
+                    }
+                    loadMealsData()
+                }
+                is MealAutoBookOutcome.NothingToBook -> {
+                    _uiState.update {
+                        it.copy(
+                            isAutoBookRunning = false,
+                            mealAutoBookConfig = refreshedCfg,
+                            autoBookFeedbackMessage = outcome.summaryText,
+                            autoBookFeedbackIsError = false
+                        )
+                    }
+                }
+                is MealAutoBookOutcome.SkippedAlreadyRanToday -> {
+                    _uiState.update {
+                        it.copy(
+                            isAutoBookRunning = false,
+                            mealAutoBookConfig = refreshedCfg,
+                            autoBookFeedbackMessage = "Already ran today (${outcome.dateIso})",
+                            autoBookFeedbackIsError = false
+                        )
+                    }
+                }
+                is MealAutoBookOutcome.Failed -> {
+                    _uiState.update {
+                        it.copy(
+                            isAutoBookRunning = false,
+                            mealAutoBookConfig = refreshedCfg,
+                            autoBookFeedbackMessage = outcome.errorMessage,
+                            autoBookFeedbackIsError = true
+                        )
+                    }
+                }
+            }
+        }
+    }
+
     // --- MyBus University Transport ---
+
+    fun setLocationPermissionDenied() {
+        val msg = when (_uiState.value.language) {
+            AppLanguage.ARABIC -> "تم رفض إذن الموقع. تم استخدام الولاية المسجلة كبديل."
+            AppLanguage.FRENCH -> "Permission de localisation refusée. Utilisation de votre wilaya."
+            AppLanguage.ENGLISH -> "Location permission denied. Falling back to your wilaya."
+        }
+        _uiState.update { it.copy(isLocatingUser = false, locationErrorMessage = msg) }
+        autoSuggestBusByWilaya()
+    }
+
+    fun locateUserAndLoadAllBusLines() {
+        if (_uiState.value.isLocatingUser) return
+        val fallbackWilayaCode = _uiState.value.wilayaInscription?.wilayaCode
+            ?: pickMatchingAccommodation()?.wilayaId
+            ?: pickMatchingAccommodation()?.wilayaCode
+        val isOnline = apiClient.isNetworkAvailable()
+
+        viewModelScope.launch(safeExceptionHandler) {
+            _uiState.update {
+                it.copy(
+                    isLocatingUser = true,
+                    isBusLoading = true,
+                    locationErrorMessage = null,
+                    isTransportOffline = !isOnline,
+                    hydratedLinesCount = 0,
+                    totalLinesToHydrate = 0
+                )
+            }
+
+            val loc = LocationAndGeocodingHelper.fetchCurrentLocationAndPlace(
+                context = getApplication(),
+                fallbackWilayaCode = fallbackWilayaCode
+            )
+            if (loc != null) {
+                _uiState.update { it.copy(userLocation = loc) }
+            } else {
+                val fallbackMsg = when (_uiState.value.language) {
+                    AppLanguage.ARABIC -> "تعذر تحديد GPS حالياً، تم جلب خطوط ولايتك المسجلة."
+                    AppLanguage.FRENCH -> "GPS indisponible, recherche par votre wilaya."
+                    AppLanguage.ENGLISH -> "GPS unavailable right now; searching by your wilaya."
+                }
+                _uiState.update { it.copy(locationErrorMessage = fallbackMsg) }
+            }
+
+            val queries = linkedSetOf<String>()
+            loc?.communeFr?.takeIf { it.isNotBlank() }?.let { queries.add(it) }
+            loc?.communeAr?.takeIf { it.isNotBlank() }?.let { queries.add(it) }
+            (loc?.wilayaFr ?: AlgeriaWilayas.resolveName(fallbackWilayaCode, isArabic = false))
+                ?.takeIf { it.isNotBlank() }?.let { queries.add(it) }
+            (loc?.wilayaAr ?: AlgeriaWilayas.resolveName(fallbackWilayaCode, isArabic = true))
+                ?.takeIf { it.isNotBlank() }?.let { queries.add(it) }
+            _uiState.value.selectedEnrollment?.llEtablissementLatin
+                ?.takeIf { it.isNotBlank() }?.let { queries.add(it) }
+            _uiState.value.selectedEnrollment?.llEtablissementArabe
+                ?.takeIf { it.isNotBlank() }?.let { queries.add(it) }
+            if (queries.isEmpty()) queries.add("Alger")
+
+            val dedupedById = linkedMapOf<String, BusLine>()
+            for (q in queries) {
+                when (val res = apiClient.searchBusLines(q)) {
+                    is ProgresResult.Success -> {
+                        for (line in res.data) {
+                            dedupedById.putIfAbsent(line.id, line)
+                        }
+                    }
+                    is ProgresResult.Failure -> Unit
+                }
+            }
+
+            val allLines = dedupedById.values.toList()
+            _uiState.update {
+                it.copy(
+                    busSearchResults = allLines,
+                    isLocatingUser = false,
+                    totalLinesToHydrate = allLines.size,
+                    hydratedLinesCount = 0
+                )
+            }
+
+            hydrateAllBusStartsAndGeocode(
+                lines = allLines,
+                wilayaHint = loc?.wilayaFr ?: AlgeriaWilayas.resolveName(fallbackWilayaCode, isArabic = false)
+            )
+            _uiState.update { it.copy(isBusLoading = false) }
+        }
+    }
+
+    private suspend fun hydrateAllBusStartsAndGeocode(
+        lines: List<BusLine>,
+        wilayaHint: String?
+    ) = coroutineScope {
+        val startsSemaphore = kotlinx.coroutines.sync.Semaphore(3)
+        var completedCount = 0
+
+        // Hydrate paginated departure times for ALL lines (no cap of 8) with concurrency max 3
+        lines.forEach { line ->
+            launch {
+                val startsRes = startsSemaphore.let { sem ->
+                    sem.acquire()
+                    try {
+                        apiClient.getAllBusStarts(line.id, maxPages = 5)
+                    } finally {
+                        sem.release()
+                    }
+                }
+                completedCount += 1
+                if (startsRes is ProgresResult.Success) {
+                    _uiState.update { st ->
+                        val updatedMap = st.busStartsByLine + (line.id to startsRes.data)
+                        st.copy(
+                            busStartsByLine = updatedMap,
+                            busStartTimes = if (st.selectedBusLine?.id == line.id) startsRes.data else st.busStartTimes,
+                            hydratedLinesCount = completedCount
+                        )
+                    }
+                } else {
+                    _uiState.update { it.copy(hydratedLinesCount = completedCount) }
+                }
+            }
+        }
+
+        // Lazily geocode lines missing origin/destination coordinates via Nominatim (cached locally)
+        launch {
+            val missing = lines.filter { it.originLat == null || it.originLng == null || (it.endStation != null && (it.destLat == null || it.destLng == null)) }
+            for (line in missing.take(25)) {
+                var oLat = line.originLat
+                var oLng = line.originLng
+                var dLat = line.destLat
+                var dLng = line.destLng
+                val originText = line.startStation ?: line.stops.firstOrNull() ?: line.name.substringBefore("-").trim()
+                val destText = line.endStation ?: line.stops.lastOrNull() ?: line.name.substringAfter("-", "").trim()
+
+                if ((oLat == null || oLng == null) && originText.length >= 2) {
+                    LocationAndGeocodingHelper.geocodePlaceWithCache(encryptedCache, originText, wilayaHint)?.let {
+                        oLat = it.lat
+                        oLng = it.lng
+                    }
+                }
+                if ((dLat == null || dLng == null) && destText.length >= 2 && destText != originText) {
+                    LocationAndGeocodingHelper.geocodePlaceWithCache(encryptedCache, destText, wilayaHint)?.let {
+                        dLat = it.lat
+                        dLng = it.lng
+                    }
+                }
+
+                if (oLat != line.originLat || oLng != line.originLng || dLat != line.destLat || dLng != line.destLng) {
+                    _uiState.update { st ->
+                        val updated = st.busSearchResults.map { existing ->
+                            if (existing.id == line.id) {
+                                existing.copy(
+                                    originLat = oLat,
+                                    originLng = oLng,
+                                    destLat = dLat,
+                                    destLng = dLng
+                                )
+                            } else existing
+                        }
+                        st.copy(
+                            busSearchResults = updated,
+                            selectedBusLine = if (st.selectedBusLine?.id == line.id) {
+                                st.selectedBusLine.copy(originLat = oLat, originLng = oLng, destLat = dLat, destLng = dLng)
+                            } else st.selectedBusLine
+                        )
+                    }
+                }
+            }
+        }
+    }
 
     fun searchBusLines(query: String) {
         val clean = query.trim()
         if (clean.isEmpty()) return
+        val isOnline = apiClient.isNetworkAvailable()
         viewModelScope.launch(safeExceptionHandler) {
-            _uiState.update { it.copy(isBusLoading = true) }
+            _uiState.update { it.copy(isBusLoading = true, isTransportOffline = !isOnline) }
             when (val res = apiClient.searchBusLines(clean)) {
                 is ProgresResult.Success -> {
-                    val lines = res.data
-                    _uiState.update { it.copy(busSearchResults = lines) }
-                    // Fetch departure times for max 8 lines, max 2 concurrent
-                    val startsSemaphore = kotlinx.coroutines.sync.Semaphore(2)
-                    coroutineScope {
-                        lines.take(8).forEach { line ->
-                            launch {
-                                val startsRes = startsSemaphore.let { sem ->
-                                    sem.acquire()
-                                    try {
-                                        apiClient.getBusStarts(line.id, page = 1)
-                                    } finally {
-                                        sem.release()
-                                    }
-                                }
-                                if (startsRes is ProgresResult.Success) {
-                                    _uiState.update { st ->
-                                        val updatedMap = st.busStartsByLine + (line.id to startsRes.data)
-                                        st.copy(
-                                            busStartsByLine = updatedMap,
-                                            busStartTimes = if (st.selectedBusLine?.id == line.id) startsRes.data else st.busStartTimes
-                                        )
-                                    }
-                                }
-                            }
-                        }
+                    val lines = res.data.distinctBy { it.id }
+                    _uiState.update {
+                        it.copy(
+                            busSearchResults = lines,
+                            totalLinesToHydrate = lines.size,
+                            hydratedLinesCount = 0
+                        )
                     }
+                    val wCode = _uiState.value.wilayaInscription?.wilayaCode
+                        ?: pickMatchingAccommodation()?.wilayaId
+                        ?: pickMatchingAccommodation()?.wilayaCode
+                    hydrateAllBusStartsAndGeocode(
+                        lines = lines,
+                        wilayaHint = AlgeriaWilayas.resolveName(wCode, isArabic = false)
+                    )
                 }
                 is ProgresResult.Failure -> _uiState.update { it.copy(busSearchResults = emptyList()) }
             }
@@ -1201,7 +1467,7 @@ class DarajaViewModel(application: Application) : AndroidViewModel(application) 
             )
         }
         viewModelScope.launch(safeExceptionHandler) {
-            when (val res = apiClient.getBusStarts(line.id, page = 1)) {
+            when (val res = apiClient.getAllBusStarts(line.id, maxPages = 5)) {
                 is ProgresResult.Success -> _uiState.update {
                     it.copy(
                         busStartTimes = res.data,

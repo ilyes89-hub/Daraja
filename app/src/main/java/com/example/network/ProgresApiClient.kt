@@ -1808,6 +1808,50 @@ class ProgresApiClient(
         return executeUnsignedBusGet(fullUrl, ProgresSchemaValidator::parseBusStarts)
     }
 
+    /**
+     * Paginates `GET {busBase}/starts/{lineId}?page=1..maxPages` until an empty page
+     * is returned or `maxPages` (default 5) is reached. Deduplicates and sorts times ascending.
+     */
+    suspend fun getAllBusStarts(lineId: String, maxPages: Int = 5): ProgresResult<List<BusStartTime>> {
+        val combined = linkedMapOf<String, BusStartTime>()
+        var lastSynced = currentIsoTimestamp()
+        var isStale = false
+        var lastFailure: ProgresResult.Failure? = null
+
+        for (page in 1..maxPages.coerceAtLeast(1)) {
+            when (val res = getBusStarts(lineId, page = page)) {
+                is ProgresResult.Success -> {
+                    lastSynced = res.lastSyncedIso
+                    isStale = isStale || res.isStaleOffline
+                    if (res.data.isEmpty()) break
+                    var addedNew = false
+                    for (item in res.data) {
+                        if (!combined.containsKey(item.time)) {
+                            combined[item.time] = item
+                            addedNew = true
+                        }
+                    }
+                    // If server repeats the exact same page, stop early
+                    if (!addedNew && page > 1) break
+                }
+                is ProgresResult.Failure -> {
+                    lastFailure = res
+                    break
+                }
+            }
+        }
+
+        return if (combined.isNotEmpty() || lastFailure == null) {
+            ProgresResult.Success(
+                data = combined.values.sortedBy { it.time },
+                lastSyncedIso = lastSynced,
+                isStaleOffline = isStale
+            )
+        } else {
+            lastFailure
+        }
+    }
+
     companion object {
         const val TIMEOUT_SECONDS = 25L
         const val MAX_ATTEMPTS = 2 // 1 initial attempt + 1 automatic retry with exponential backoff

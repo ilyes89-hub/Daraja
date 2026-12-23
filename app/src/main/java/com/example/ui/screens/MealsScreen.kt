@@ -54,9 +54,11 @@ import androidx.compose.ui.unit.dp
 import com.example.api.MealReservation
 import com.example.i18n.AppLanguage
 import com.example.i18n.BidiText
+import com.example.meals.MealAutoBookConfig
 import com.example.ui.components.AuroraStateIllustration
 import com.example.ui.components.DarajaLoadingSkeleton
 import com.example.ui.components.GlassCard
+import com.example.ui.components.MealAutoBookSection
 import com.example.ui.components.QrCodeCanvas
 import com.example.ui.theme.AuroraCyan
 import com.example.ui.theme.AuroraViolet
@@ -78,6 +80,8 @@ fun MealsScreen(
     onReserveMeals: (List<Triple<String, Int, Int>>) -> Unit,
     onCancelMeal: (String) -> Unit,
     onClearFeedback: () -> Unit,
+    onUpdateAutoBookConfig: (MealAutoBookConfig) -> Unit = {},
+    onRunAutoBookNow: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     BackHandler(onBack = onBack)
@@ -226,6 +230,17 @@ fun MealsScreen(
                 )
             }
         }
+
+        // Smart Weekly Auto-Booking Section (works for residents & external students with wilaya only)
+        MealAutoBookSection(
+            config = uiState.mealAutoBookConfig,
+            depots = uiState.onouDepots,
+            isRunning = uiState.isAutoBookRunning,
+            feedbackMessage = uiState.autoBookFeedbackMessage,
+            feedbackIsError = uiState.autoBookFeedbackIsError,
+            onUpdateConfig = onUpdateAutoBookConfig,
+            onRunNow = onRunAutoBookNow
+        )
 
         if (!hasWilayaOrResidence) {
             AuroraStateIllustration(

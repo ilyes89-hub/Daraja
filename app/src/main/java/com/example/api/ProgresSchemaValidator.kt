@@ -906,6 +906,29 @@ object ProgresSchemaValidator {
         return list.sortedWith(compareBy({ it.dateReserve }, { it.menuType }))
     }
 
+    private fun flexibleDouble(obj: JSONObject?, vararg keys: String): Double? {
+        if (obj == null) return null
+        for (k in keys) {
+            if (obj.has(k) && !obj.isNull(k)) {
+                val raw = obj.opt(k)
+                val parsed = when (raw) {
+                    is Number -> raw.toDouble()
+                    is String -> raw.trim().replace(",", ".").toDoubleOrNull()
+                    else -> null
+                }
+                if (parsed != null && parsed.isFinite() && parsed != 0.0) return parsed
+            }
+        }
+        return null
+    }
+
+    private fun extractCoordsPair(obj: JSONObject?): Pair<Double?, Double?> {
+        if (obj == null) return null to null
+        val lat = flexibleDouble(obj, "lat", "latitude", "y")
+        val lng = flexibleDouble(obj, "lng", "lon", "longitude", "x")
+        return lat to lng
+    }
+
     // 24. MyBus Search Lines ({busBase}/searchlines/{query})
     fun parseBusLines(rawJson: String): List<BusLine> {
         val arr = extractNestedArray(rawJson, "data")
@@ -913,23 +936,52 @@ object ProgresSchemaValidator {
         for (i in 0 until arr.length()) {
             val obj = arr.optJSONObject(i) ?: continue
             val id = flexibleString(obj, "id", "line_id", "lineId", "_id") ?: continue
+            val originObj = obj.optJSONObject("origin") ?: obj.optJSONObject("start") ?: obj.optJSONObject("depart")
+            val destObj = obj.optJSONObject("destination") ?: obj.optJSONObject("end") ?: obj.optJSONObject("arrivee")
             val origin = flexibleString(obj, "origin", "start", "startStation", "depart", "from", "origine")
+                ?: originObj?.let { flexibleString(it, "name_ar", "name_fr", "name", "libelle", "nom") }
             val destination = flexibleString(obj, "destination", "end", "endStation", "arrivee", "to")
+                ?: destObj?.let { flexibleString(it, "name_ar", "name_fr", "name", "libelle", "nom") }
             val nameAr = flexibleString(obj, "name_ar", "nameAr", "nom_ar", "libelle_ar")
             val nameFr = flexibleString(obj, "name_fr", "nameFr", "nom_fr", "libelle_fr")
             val combinedStations = if (!origin.isNullOrBlank() && !destination.isNullOrBlank()) "$origin - $destination" else null
             val displayName = nameFr ?: nameAr ?: flexibleString(obj, "name", "nom", "libelle", "title") ?: combinedStations ?: "Line $id"
             val code = flexibleString(obj, "code", "num", "number", "lineCode") ?: "L$id"
 
+            val (nestedOriginLat, nestedOriginLng) = extractCoordsPair(originObj)
+            val (nestedDestLat, nestedDestLng) = extractCoordsPair(destObj)
+            val (rootLat, rootLng) = extractCoordsPair(obj)
+
+            val originLat = flexibleDouble(obj, "origin_lat", "originLat", "start_lat", "startLat", "lat_depart", "depart_lat")
+                ?: nestedOriginLat ?: rootLat
+            val originLng = flexibleDouble(obj, "origin_lng", "originLng", "start_lng", "startLng", "lng_depart", "depart_lng", "origin_lon", "start_lon")
+                ?: nestedOriginLng ?: rootLng
+            val destLat = flexibleDouble(obj, "dest_lat", "destLat", "destination_lat", "end_lat", "endLat", "lat_arrivee", "arrivee_lat")
+                ?: nestedDestLat
+            val destLng = flexibleDouble(obj, "dest_lng", "destLng", "destination_lng", "end_lng", "endLng", "lng_arrivee", "arrivee_lng", "dest_lon", "end_lon")
+                ?: nestedDestLng
+
             val stopsList = mutableListOf<String>()
+            val stopCoordsList = mutableListOf<BusStopCoord>()
             val stopsArr = obj.optJSONArray("stops") ?: obj.optJSONArray("arrets")
             if (stopsArr != null) {
                 for (sIdx in 0 until stopsArr.length()) {
                     val stopItem = stopsArr.opt(sIdx)
                     when (stopItem) {
-                        is String -> sanitizeServerText(stopItem).takeIf { it.isNotBlank() }?.let { stopsList.add(it) }
-                        is JSONObject -> flexibleString(stopItem, "name_ar", "name_fr", "name", "libelle", "nom", "station")
-                            ?.let { stopsList.add(it) }
+                        is String -> sanitizeServerText(stopItem).takeIf { it.isNotBlank() }?.let {
+                            stopsList.add(it)
+                            stopCoordsList.add(BusStopCoord(name = it))
+                        }
+                        is JSONObject -> {
+                            val sName = flexibleString(stopItem, "name_ar", "name_fr", "name", "libelle", "nom", "station")
+                            val (sLat, sLng) = extractCoordsPair(stopItem)
+                            if (sName != null) {
+                                stopsList.add(sName)
+                                stopCoordsList.add(BusStopCoord(name = sName, lat = sLat, lng = sLng))
+                            } else if (sLat != null && sLng != null) {
+                                stopCoordsList.add(BusStopCoord(name = "Stop ${sIdx + 1}", lat = sLat, lng = sLng))
+                            }
+                        }
                     }
                 }
             }
@@ -943,7 +995,12 @@ object ProgresSchemaValidator {
                     code = code,
                     nameAr = nameAr ?: combinedStations,
                     nameFr = nameFr ?: combinedStations,
-                    stops = stopsList
+                    stops = stopsList,
+                    originLat = originLat,
+                    originLng = originLng,
+                    destLat = destLat,
+                    destLng = destLng,
+                    stopCoords = stopCoordsList
                 )
             )
         }

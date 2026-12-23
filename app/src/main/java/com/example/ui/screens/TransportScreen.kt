@@ -1,6 +1,9 @@
 package com.example.ui.screens
 
+import android.Manifest
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -21,18 +24,23 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.outlined.DirectionsBus
+import androidx.compose.material.icons.outlined.CloseFullscreen
 import androidx.compose.material.icons.outlined.LocationSearching
+import androidx.compose.material.icons.outlined.Map
+import androidx.compose.material.icons.outlined.MyLocation
+import androidx.compose.material.icons.outlined.OpenInFull
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -47,6 +55,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -56,18 +65,22 @@ import com.example.api.BusStartTime
 import com.example.i18n.AlgeriaWilayas
 import com.example.i18n.AppLanguage
 import com.example.i18n.BidiText
+import com.example.transport.LocationAndGeocodingHelper
 import com.example.ui.components.AuroraStateIllustration
+import com.example.ui.components.BusMapView
 import com.example.ui.components.DarajaLoadingSkeleton
 import com.example.ui.components.GlassCard
 import com.example.ui.theme.AuroraCyan
 import com.example.ui.theme.AuroraViolet
 import com.example.ui.theme.GradeAmber
+import com.example.ui.theme.GradeCoral
 import com.example.ui.theme.GradeEmerald
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.LocalDarajaStrings
 import com.example.ui.theme.TabularGradeTextStyle
 import com.example.viewmodel.DarajaUiState
 import java.util.Calendar
+import java.util.Locale
 import java.util.TimeZone
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -77,16 +90,55 @@ fun TransportScreen(
     onBack: () -> Unit,
     onSearchLines: (String) -> Unit,
     onAutoSuggestWilaya: () -> Unit,
+    onLocateAndLoadAll: () -> Unit = {},
+    onLocationPermissionDenied: () -> Unit = {},
     onSelectLine: (BusLine) -> Unit,
     onToggleFavorite: (BusLine) -> Unit,
     modifier: Modifier = Modifier
 ) {
     BackHandler(onBack = onBack)
 
+    val context = LocalContext.current
     val strings = LocalDarajaStrings.current
-    val isArabic = LocalAppLanguage.current == AppLanguage.ARABIC
+    val language = LocalAppLanguage.current
+    val isArabic = language == AppLanguage.ARABIC
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var filterFavoritesOnly by rememberSaveable { mutableStateOf(false) }
+    var showMap by rememberSaveable { mutableStateOf(true) }
+    var mapExpanded by rememberSaveable { mutableStateOf(false) }
+
+    val locationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions()
+    ) { grants ->
+        val granted = grants[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+            grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+        if (granted) {
+            onLocateAndLoadAll()
+        } else {
+            onLocationPermissionDenied()
+        }
+    }
+
+    val gpsButtonLabel = when (language) {
+        AppLanguage.ARABIC -> "موقعي الحالي وجلب جميع الخطوط"
+        AppLanguage.FRENCH -> "Ma position & toutes les lignes"
+        AppLanguage.ENGLISH -> "Use My Location & Load All Lines"
+    }
+    val showMapLabel = when (language) {
+        AppLanguage.ARABIC -> if (showMap) "إخفاء الخريطة" else "عرض الخريطة"
+        AppLanguage.FRENCH -> if (showMap) "Masquer la carte" else "Afficher la carte"
+        AppLanguage.ENGLISH -> if (showMap) "Hide Map" else "Show Map"
+    }
+    val userMarkerLabel = when (language) {
+        AppLanguage.ARABIC -> "موقعي الحالي"
+        AppLanguage.FRENCH -> "Ma position"
+        AppLanguage.ENGLISH -> "My Location"
+    }
+    val offlineBannerText = when (language) {
+        AppLanguage.ARABIC -> "لا يوجد اتصال بالإنترنت. يتم عرض البيانات المحفوظة مؤقتاً."
+        AppLanguage.FRENCH -> "Mode hors ligne. Affichage des données en cache."
+        AppLanguage.ENGLISH -> "Device offline. Showing cached data where available."
+    }
 
     val wilayaDisplay = remember(uiState.wilayaInscription, uiState.accommodations, isArabic) {
         val code = uiState.wilayaInscription?.wilayaCode
@@ -216,6 +268,178 @@ fun TransportScreen(
                             color = AuroraCyan,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
+                // Primary GPS Location + Load ALL Lines button
+                Button(
+                    onClick = {
+                        if (LocationAndGeocodingHelper.hasLocationPermission(context)) {
+                            onLocateAndLoadAll()
+                        } else {
+                            locationPermissionLauncher.launch(
+                                arrayOf(
+                                    Manifest.permission.ACCESS_FINE_LOCATION,
+                                    Manifest.permission.ACCESS_COARSE_LOCATION
+                                )
+                            )
+                        }
+                    },
+                    enabled = !uiState.isLocatingUser,
+                    shape = RoundedCornerShape(16.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = AuroraCyan.copy(alpha = 0.22f),
+                        contentColor = AuroraCyan
+                    ),
+                    border = BorderStroke(1.dp, AuroraCyan.copy(alpha = 0.65f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("bus_locate_all_button")
+                ) {
+                    if (uiState.isLocatingUser) {
+                        CircularProgressIndicator(
+                            color = AuroraCyan,
+                            strokeWidth = 2.dp,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                    } else {
+                        Icon(
+                            imageVector = Icons.Outlined.MyLocation,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                    }
+                    Text(
+                        text = gpsButtonLabel,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                // Detected GPS Commune/Wilaya badge & hydration progress
+                val loc = uiState.userLocation
+                if (loc != null) {
+                    val commune = if (isArabic) loc.communeAr ?: loc.communeFr else loc.communeFr ?: loc.communeAr
+                    val wilaya = if (isArabic) loc.wilayaAr ?: loc.wilayaFr else loc.wilayaFr ?: loc.wilayaAr
+                    val placeText = listOfNotNull(commune, wilaya).joinToString(" • ")
+                    val coords = String.format(Locale.US, "%.4f, %.4f", loc.latitude, loc.longitude)
+                    Text(
+                        text = BidiText.auto(if (placeText.isNotBlank()) "$placeText ($coords)" else coords),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = GradeEmerald
+                    )
+                }
+                if (uiState.totalLinesToHydrate > 0 && uiState.hydratedLinesCount < uiState.totalLinesToHydrate) {
+                    Text(
+                        text = BidiText.ltr("${uiState.hydratedLinesCount} / ${uiState.totalLinesToHydrate} lines"),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = AuroraCyan
+                    )
+                }
+            }
+        }
+
+        // Offline / Permission-denied fallback banners
+        if (uiState.isTransportOffline) {
+            Surface(
+                color = GradeAmber.copy(alpha = 0.14f),
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(1.dp, GradeAmber.copy(alpha = 0.45f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("transport_offline_banner")
+            ) {
+                Text(
+                    text = offlineBannerText,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = GradeAmber,
+                    modifier = Modifier.padding(12.dp)
+                )
+            }
+        }
+        val locError = uiState.locationErrorMessage
+        if (!locError.isNullOrBlank()) {
+            Surface(
+                color = GradeCoral.copy(alpha = 0.14f),
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(1.dp, GradeCoral.copy(alpha = 0.45f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("transport_location_error_banner")
+            ) {
+                Text(
+                    text = locError,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = GradeCoral,
+                    modifier = Modifier.padding(12.dp)
+                )
+            }
+        }
+
+        // Interactive Leaflet.js + OpenStreetMap Card
+        GlassCard(modifier = Modifier.fillMaxWidth()) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier
+                            .clickable { showMap = !showMap }
+                            .padding(vertical = 4.dp)
+                            .testTag("transport_map_toggle")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Map,
+                            contentDescription = null,
+                            tint = AuroraCyan,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = showMapLabel,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = AuroraCyan
+                        )
+                    }
+                    if (showMap) {
+                        IconButton(
+                            onClick = { mapExpanded = !mapExpanded },
+                            modifier = Modifier.testTag("transport_map_expand")
+                        ) {
+                            Icon(
+                                imageVector = if (mapExpanded) Icons.Outlined.CloseFullscreen else Icons.Outlined.OpenInFull,
+                                contentDescription = if (mapExpanded) "Collapse map" else "Expand map",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+                if (showMap) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(if (mapExpanded) 420.dp else 240.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .border(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f), RoundedCornerShape(14.dp))
+                            .testTag("transport_leaflet_map")
+                    ) {
+                        BusMapView(
+                            userLocation = uiState.userLocation,
+                            lines = uiState.busSearchResults,
+                            busStartsByLine = uiState.busStartsByLine,
+                            selectedLineId = uiState.selectedBusLine?.id,
+                            nowMinutes = nowMinutes,
+                            isArabic = isArabic,
+                            minutesUnit = strings.minutesUnit,
+                            userMarkerLabel = userMarkerLabel
                         )
                     }
                 }

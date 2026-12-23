@@ -1,12 +1,18 @@
 package com.example
 
 import com.example.api.EstimatedAverageCalculator
+import com.example.api.MealReservation
 import com.example.api.NotConfiguredError
 import com.example.api.ProgresEndpoints
 import com.example.api.ProgresSchemaValidator
 import com.example.api.SchemaValidationException
 import com.example.i18n.AlgeriaWilayas
+import com.example.meals.DayMealPlan
+import com.example.meals.MealAutoBookConfig
+import com.example.meals.MealAutoBookPlanner
 import com.example.network.NetworkFailureCategory
+import java.util.Calendar
+import java.util.TimeZone
 import com.example.network.NetworkTechnicalDetails
 import com.example.network.ProgresApiClient
 import com.example.network.ProgresResult
@@ -613,5 +619,73 @@ class ExampleUnitTest {
             WebetuCrypto.computeHmacSha256Hex("1730000001", "22222222-3333-4444-5555-666666666666", ""),
             getHeaders.signatureHex
         )
+    }
+
+    @Test
+    fun `weekly meal auto-book planner respects days of week, 24h lead time, deduplication, and grouping`() {
+        val defaultCfg = MealAutoBookConfig()
+        assertEquals(10, defaultCfg.hour)
+        assertEquals(0, defaultCfg.minute)
+        assertTrue(Calendar.SUNDAY in defaultCfg.enabledDaysOfWeek)
+        assertTrue(Calendar.THURSDAY in defaultCfg.enabledDaysOfWeek)
+        assertFalse(Calendar.FRIDAY in defaultCfg.enabledDaysOfWeek)
+        assertFalse(Calendar.SATURDAY in defaultCfg.enabledDaysOfWeek)
+
+        val roundTrip = MealAutoBookConfig.fromJson(defaultCfg.copy(enabled = true, defaultDepotId = 77, lastAutoBookDate = "2026-05-03").toJson())
+        assertTrue(roundTrip.enabled)
+        assertEquals(77, roundTrip.defaultDepotId)
+        assertEquals("2026-05-03", roundTrip.lastAutoBookDate)
+
+        // Anchor: Wednesday 2026-05-06 10:00 GMT+1
+        // offset 1 = Thursday 2026-05-07 (Breakfast 07:00 is +21h -> SKIPPED <24h; Lunch 12:00 is +26h -> OK)
+        // offset 2 = Friday 2026-05-08 (DISABLED -> SKIPPED)
+        // offset 3 = Saturday 2026-05-09 (DISABLED -> SKIPPED)
+        val cal = Calendar.getInstance(TimeZone.getTimeZone("GMT+1")).apply {
+            set(2026, Calendar.MAY, 6, 10, 0, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        val cfg = MealAutoBookConfig(
+            enabled = true,
+            defaultDepotId = 55,
+            dayPlans = MealAutoBookConfig.WEEK_DAYS_ORDER.associateWith {
+                DayMealPlan(menuTypes = setOf(1, 2, 3), depotId = 55)
+            }
+        )
+        val existing = listOf(
+            MealReservation(id = "r-existing", dateReserve = "2026-05-07", menuType = 3, idDepot = 55, depotName = "R1", status = null)
+        )
+        val plan = MealAutoBookPlanner.planUpcomingMeals(cfg, existing, cal.timeInMillis)
+        assertEquals("2026-05-06", plan.todayIso)
+        assertEquals(2, plan.skippedDisabledDays) // Fri + Sat
+        assertEquals(1, plan.skippedLeadTimeCount) // Thu Breakfast 07:00 (+21h < 24h)
+        assertEquals(1, plan.skippedExistingCount) // Thu Dinner already booked
+        assertEquals(1, plan.totalPlannedMeals) // Thu Lunch only
+        assertEquals(1, plan.batches.size)
+        assertEquals(2, plan.batches[0].menuType)
+        assertEquals(55, plan.batches[0].depotId)
+        assertEquals(listOf("2026-05-07"), plan.batches[0].dates)
+    }
+
+    @Test
+    fun `bus line parser extracts origin, destination, and stop coordinates`() {
+        val json = """
+            {"data":[{
+              "id":"99",
+              "code":"U1",
+              "name_fr":"USTHB - Alger",
+              "origin_lat":36.7123,
+              "origin_lng":3.1804,
+              "destination":{"name_fr":"1er Mai","lat":36.7621,"lng":3.0589},
+              "stops":[{"name_fr":"Bab Ezzouar","lat":36.726,"lng":3.183}]
+            }]}
+        """.trimIndent()
+        val lines = ProgresSchemaValidator.parseBusLines(json)
+        assertEquals(1, lines.size)
+        assertEquals(36.7123, lines[0].originLat!!, 0.0001)
+        assertEquals(3.1804, lines[0].originLng!!, 0.0001)
+        assertEquals(36.7621, lines[0].destLat!!, 0.0001)
+        assertEquals(3.0589, lines[0].destLng!!, 0.0001)
+        assertEquals(1, lines[0].stopCoords.size)
+        assertEquals(36.726, lines[0].stopCoords[0].lat!!, 0.0001)
     }
 }
