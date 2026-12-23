@@ -7,13 +7,20 @@ import com.example.api.AcademicPeriod
 import com.example.api.AcademicTranscript
 import com.example.api.AcademicYear
 import com.example.api.AcademicYearDebt
+import com.example.api.AccommodationInfo
 import com.example.api.AnnualTranscriptSummary
+import com.example.api.AppConfiguration
 import com.example.api.AuthResponse
+import com.example.api.BusLine
+import com.example.api.BusStartTime
 import com.example.api.ContinuousAssessment
 import com.example.api.CourseCoefficient
 import com.example.api.CourseSession
 import com.example.api.Enrollment
 import com.example.api.ExamResult
+import com.example.api.ExamScheduleItem
+import com.example.api.MealReservation
+import com.example.api.OnouDepot
 import com.example.api.ProgresEndpoints
 import com.example.api.ProgresSchemaValidator
 import com.example.api.SchemaValidationException
@@ -21,18 +28,26 @@ import com.example.api.StudentBasicInfo
 import com.example.api.StudentDetailedInfo
 import com.example.api.StudentDischarge
 import com.example.api.StudentGroup
+import com.example.api.TransportStatus
+import com.example.api.WilayaInscription
 import com.example.security.EncryptedAcademicCache
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import okhttp3.ConnectionSpec
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Interceptor
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
+import okhttp3.Protocol
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
+import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 import java.io.IOException
@@ -47,6 +62,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import javax.net.ssl.SSLException
 import javax.net.ssl.SSLHandshakeException
@@ -206,18 +222,20 @@ class ProgresApiClient(
 ) {
     /**
      * Network interceptor that verifies any redirect stays strictly on HTTPS and within
-     * `ProgresEndpoints.ALLOWED_HOSTS` (`progres.mesrs.dz` or `quittance.mesrs.dz`).
+     * `*.mesrs.dz` / `*.onou.dz` allowed hosts.
      */
     private val hostAllowlistInterceptor = Interceptor { chain ->
         val request = chain.request()
         val url = request.url
-        if (!url.isHttps || url.host !in ProgresEndpoints.ALLOWED_HOSTS) {
+        if (!url.isHttps || !ProgresEndpoints.isAllowedHost(url.host)) {
             throw SecurityException("Blocked request to untrusted host: ${url.host}")
         }
         chain.proceed(request)
     }
 
     private val okHttpClient: OkHttpClient = OkHttpClient.Builder()
+        .protocols(listOf(Protocol.HTTP_1_1))
+        .retryOnConnectionFailure(true)
         .connectTimeout(TIMEOUT_SECONDS, TimeUnit.SECONDS)
         .readTimeout(TIMEOUT_SECONDS, TimeUnit.SECONDS)
         .writeTimeout(TIMEOUT_SECONDS, TimeUnit.SECONDS)
@@ -226,6 +244,44 @@ class ProgresApiClient(
         .followSslRedirects(true)
         .addNetworkInterceptor(hostAllowlistInterceptor)
         .build()
+
+    // Throttle concurrent API calls to max 3 with 120ms minimum spacing
+    private val requestSemaphore = Semaphore(MAX_CONCURRENT_REQUESTS)
+    private val requestSpacingMutex = Mutex()
+    @Volatile
+    private var lastRequestStartMs: Long = 0L
+
+    // 5-minute cooldown per host after HTTP 429 / 502 / 503 / 504
+    private val hostCooldownUntilMs = ConcurrentHashMap<String, Long>()
+
+    @Volatile
+    private var resolvedOnouBaseUrl: String =
+        encryptedCache.getOnouBaseUrl() ?: ProgresEndpoints.DEFAULT_ONOU_BASE_URL
+
+    @Volatile
+    private var resolvedBusBaseUrl: String =
+        encryptedCache.getBusBaseUrl() ?: ProgresEndpoints.DEFAULT_BUS_BASE_URL
+
+    fun getOnouBaseUrl(): String = resolvedOnouBaseUrl
+    fun getBusBaseUrl(): String = resolvedBusBaseUrl
+
+    fun remainingCooldownSeconds(host: String): Int {
+        val until = hostCooldownUntilMs[host] ?: return 0
+        val diff = until - System.currentTimeMillis()
+        return if (diff > 0) (diff / 1000L).toInt().coerceAtLeast(1) else 0
+    }
+
+    fun isInCooldown(host: String): Boolean = remainingCooldownSeconds(host) > 0
+
+    private fun recordCooldownIfNeeded(host: String, statusCode: Int) {
+        if (statusCode in COOLDOWN_STATUS_CODES) {
+            hostCooldownUntilMs[host] = System.currentTimeMillis() + SERVER_COOLDOWN_MS
+        }
+    }
+
+    fun clearCooldownForTesting() {
+        hostCooldownUntilMs.clear()
+    }
 
     fun isNetworkAvailable(): Boolean {
         return try {
@@ -251,49 +307,100 @@ class ProgresApiClient(
         if (!parsed.isHttps) {
             throw SecurityException("Cleartext HTTP is strictly prohibited")
         }
-        if (parsed.host !in ProgresEndpoints.ALLOWED_HOSTS) {
+        if (!ProgresEndpoints.isAllowedHost(parsed.host)) {
             throw SecurityException("Untrusted host rejected: ${parsed.host}")
         }
         return parsed.host to sanitizeEndpointPath(parsed.encodedPath)
     }
 
-    /**
-     * Executes an OkHttp request with 1 automatic retry and exponential backoff (1,500ms + jitter)
-     * when a timeout, transient socket error, or HTTP 5xx/429/408 occurs.
-     */
-    private suspend fun executeWithRetry(request: Request): Pair<Response, Int> {
-        var attempt = 1
-        var lastException: Exception? = null
+    private suspend fun awaitRequestSpacing() {
+        requestSpacingMutex.withLock {
+            val now = System.currentTimeMillis()
+            val elapsed = now - lastRequestStartMs
+            if (elapsed in 0 until MIN_REQUEST_SPACING_MS) {
+                delay(MIN_REQUEST_SPACING_MS - elapsed)
+            }
+            lastRequestStartMs = System.currentTimeMillis()
+        }
+    }
 
-        while (attempt <= MAX_ATTEMPTS) {
-            try {
-                val response = okHttpClient.newCall(request).execute()
-                val code = response.code
-                val isTransientHttp = code == 408 || code == 429 || code in 500..599
-                if (isTransientHttp && attempt < MAX_ATTEMPTS) {
-                    response.close()
-                    val backoffMs = INITIAL_RETRY_BACKOFF_MS * (1L shl (attempt - 1)) + Random.nextLong(100L, 450L)
-                    delay(backoffMs)
-                    attempt += 1
-                    continue
-                }
-                return response to attempt
-            } catch (e: Exception) {
-                lastException = e
-                val isRetryable = e is SocketTimeoutException ||
-                    e is InterruptedIOException ||
-                    e is ConnectException ||
-                    e is SocketException
-                if (isRetryable && attempt < MAX_ATTEMPTS) {
-                    val backoffMs = INITIAL_RETRY_BACKOFF_MS * (1L shl (attempt - 1)) + Random.nextLong(100L, 450L)
-                    delay(backoffMs)
-                    attempt += 1
-                } else {
-                    throw RetryExhaustedException(attempt, e)
+    /**
+     * Executes an OkHttp request throttled to max 3 concurrent requests with 120ms spacing,
+     * 1 automatic retry & exponential backoff on transient failures, plus a 5-minute
+     * cooldown recorded when HTTP 429/502/503/504 is returned.
+     */
+    private suspend fun executeWithRetry(request: Request): Pair<Response, Int> =
+        requestSemaphore.withPermit {
+            var attempt = 1
+            var lastException: Exception? = null
+            val host = request.url.host
+
+            while (attempt <= MAX_ATTEMPTS) {
+                try {
+                    awaitRequestSpacing()
+                    val response = okHttpClient.newCall(request).execute()
+                    val code = response.code
+                    val isCooldownCode = code in COOLDOWN_STATUS_CODES
+                    val isTransientHttp = code == 408 || code == 429 || code in 500..599
+                    if (isTransientHttp && !isCooldownCode && attempt < MAX_ATTEMPTS) {
+                        response.close()
+                        val backoffMs = INITIAL_RETRY_BACKOFF_MS * (1L shl (attempt - 1)) + Random.nextLong(100L, 450L)
+                        delay(backoffMs)
+                        attempt += 1
+                        continue
+                    }
+                    if (isCooldownCode) {
+                        recordCooldownIfNeeded(host, code)
+                    }
+                    return@withPermit response to attempt
+                } catch (e: Exception) {
+                    lastException = e
+                    val msg = e.message.orEmpty()
+                    val isStreamReset = e is IOException && (
+                        msg.contains("REFUSED_STREAM", ignoreCase = true) ||
+                            msg.contains("stream was reset", ignoreCase = true) ||
+                            msg.contains("unexpected end of stream", ignoreCase = true)
+                        )
+                    val isRetryable = e is SocketTimeoutException ||
+                        e is InterruptedIOException ||
+                        e is ConnectException ||
+                        e is SocketException ||
+                        isStreamReset
+                    if (isRetryable && attempt < MAX_ATTEMPTS) {
+                        val backoffMs = INITIAL_RETRY_BACKOFF_MS * (1L shl (attempt - 1)) + Random.nextLong(100L, 450L)
+                        delay(backoffMs)
+                        attempt += 1
+                    } else {
+                        throw RetryExhaustedException(attempt, e)
+                    }
                 }
             }
+            throw RetryExhaustedException(attempt, lastException ?: IOException("Request failed after $attempt attempts"))
         }
-        throw RetryExhaustedException(attempt, lastException ?: IOException("Request failed after $attempt attempts"))
+
+    private fun isNetworkIoFailure(e: Throwable): Boolean =
+        e is IOException || (e is RetryExhaustedException && e.cause is IOException)
+
+    /**
+     * Tries the primary WebEtu API host first and falls back to the secondary PROGRES host
+     * ONLY when the primary host fails with a network IOException (never on HTTP 4xx/5xx).
+     */
+    private suspend fun executeWithWebetuFallback(
+        primaryUrl: String,
+        fallbackUrl: String?,
+        buildRequest: (String) -> Request
+    ): Triple<Response, Int, String> {
+        return try {
+            val (resp, attempts) = executeWithRetry(buildRequest(primaryUrl))
+            Triple(resp, attempts, primaryUrl)
+        } catch (e: Exception) {
+            if (!fallbackUrl.isNullOrBlank() && fallbackUrl != primaryUrl && isNetworkIoFailure(e)) {
+                val (resp, attempts) = executeWithRetry(buildRequest(fallbackUrl))
+                Triple(resp, attempts, fallbackUrl)
+            } else {
+                throw e
+            }
+        }
     }
 
     private class RetryExhaustedException(
@@ -311,8 +418,9 @@ class ProgresApiClient(
      */
     suspend fun login(username: String, password: String): ProgresResult<AuthResponse> =
         withContext(Dispatchers.IO) {
-            val fullUrl = "${ProgresEndpoints.PROGRES_BASE_URL}${ProgresEndpoints.login()}"
-            val host = "progres.mesrs.dz"
+            val primaryUrl = "${ProgresEndpoints.WEBETU_API_BASE_URL}${ProgresEndpoints.login()}"
+            val fallbackUrl = "${ProgresEndpoints.PROGRES_BASE_URL}${ProgresEndpoints.login()}"
+            var host = "api-webetu.mesrs.dz"
             val safePath = "/api/authentication/v1/"
             val method = "POST"
 
@@ -331,20 +439,24 @@ class ProgresApiClient(
 
             var attemptsUsed = 1
             try {
-                validateOfficialUrl(fullUrl)
+                validateOfficialUrl(primaryUrl)
+                validateOfficialUrl(fallbackUrl)
 
                 val payload = JSONObject().apply {
                     put("username", username.trim())
                     put("password", password)
                 }.toString()
 
-                val requestBuilder = Request.Builder()
-                    .url(fullUrl)
-                    .post(payload.toRequestBody("application/json".toMediaType()))
-                    .header("Content-Type", "application/json")
-                    .header("Accept", "application/json")
-
-                val (response, attempts) = executeWithRetry(requestBuilder.build())
+                val (response, attempts, usedUrl) = executeWithWebetuFallback(
+                    primaryUrl = primaryUrl,
+                    fallbackUrl = fallbackUrl
+                ) { url ->
+                    val builder = Request.Builder()
+                        .url(url)
+                        .post(payload.toRequestBody("application/json".toMediaType()))
+                    WebetuCrypto.applyTo(builder, payload).build()
+                }
+                host = usedUrl.toHttpUrlOrNull()?.host ?: host
                 attemptsUsed = attempts
 
                 response.use { resp ->
@@ -443,19 +555,28 @@ class ProgresApiClient(
      * and encrypted offline-first cache fallback.
      */
     private suspend fun <T> getWithEncryptedCache(
-        baseUrl: String = ProgresEndpoints.PROGRES_BASE_URL,
+        baseUrl: String = ProgresEndpoints.WEBETU_API_BASE_URL,
         path: String,
+        signRequest: Boolean = true,
+        fallbackBaseUrl: String? = if (baseUrl == ProgresEndpoints.WEBETU_API_BASE_URL) ProgresEndpoints.PROGRES_BASE_URL else null,
         parser: (String) -> T
     ): ProgresResult<T> = withContext(Dispatchers.IO) {
-        val fullUrl = "$baseUrl$path"
-        val cacheKey = "$baseUrl$path"
-        val (host, safePath) = try {
-            validateOfficialUrl(fullUrl)
+        val primaryUrl = "$baseUrl$path"
+        val fallbackUrl = fallbackBaseUrl?.let { "$it$path" }
+        val cacheKey = if (baseUrl == ProgresEndpoints.WEBETU_API_BASE_URL || baseUrl == ProgresEndpoints.PROGRES_BASE_URL) {
+            "webetu_$path"
+        } else {
+            "$baseUrl$path"
+        }
+        val (initialHost, safePath) = try {
+            validateOfficialUrl(primaryUrl).also {
+                if (!fallbackUrl.isNullOrBlank()) validateOfficialUrl(fallbackUrl)
+            }
         } catch (e: SecurityException) {
             return@withContext ProgresResult.Failure.CorsOrPreviewBlocked(
                 NetworkTechnicalDetails(
                     category = NetworkFailureCategory.CORS_OR_PREVIEW_BLOCKED,
-                    host = "progres.mesrs.dz",
+                    host = "api-webetu.mesrs.dz",
                     endpointPath = sanitizeEndpointPath(path),
                     httpMethod = "GET",
                     attemptCount = 0,
@@ -463,6 +584,7 @@ class ProgresApiClient(
                 )
             )
         }
+        var host = initialHost
 
         val token = encryptedCache.getToken()
         if (token.isNullOrBlank()) {
@@ -496,16 +618,45 @@ class ProgresApiClient(
             return@withContext readFromCacheOrFail(cacheKey, host, safePath, parser, offlineFailure)
         }
 
-        val requestBuilder = Request.Builder()
-            .url(fullUrl)
-            .get()
-            .header("Content-Type", "application/json")
-            .header("Accept", "application/json")
-            .header("authorization", token)
+        if (isInCooldown(host)) {
+            val secs = remainingCooldownSeconds(host)
+            val cooldownFailure = ProgresResult.Failure.HttpStatusError(
+                statusCode = 503,
+                statusText = "Service Cooling Down (${secs}s)",
+                technicalDetails = NetworkTechnicalDetails(
+                    category = NetworkFailureCategory.HTTP_STATUS_CODE,
+                    host = host,
+                    endpointPath = safePath,
+                    httpMethod = "GET",
+                    httpStatusCode = 503,
+                    httpStatusText = "Cooldown",
+                    attemptCount = 0,
+                    diagnosticSummary = "Server cooldown active for ${secs}s after 429/502/503/504"
+                )
+            )
+            return@withContext readFromCacheOrFail(cacheKey, host, safePath, parser, cooldownFailure)
+        }
 
         var attemptsUsed = 1
         try {
-            val (response, attempts) = executeWithRetry(requestBuilder.build())
+            val (response, attempts, usedUrl) = executeWithWebetuFallback(
+                primaryUrl = primaryUrl,
+                fallbackUrl = fallbackUrl
+            ) { url ->
+                val builder = Request.Builder()
+                    .url(url)
+                    .get()
+                    .header("authorization", token)
+                if (signRequest) {
+                    WebetuCrypto.applyTo(builder, "").build()
+                } else {
+                    builder
+                        .header("Content-Type", WebetuCrypto.CONTENT_TYPE)
+                        .header("Accept", WebetuCrypto.ACCEPT)
+                        .build()
+                }
+            }
+            host = usedUrl.toHttpUrlOrNull()?.host ?: host
             attemptsUsed = attempts
 
             response.use { resp ->
@@ -828,17 +979,745 @@ class ProgresApiClient(
             parser = ProgresSchemaValidator::parseAcademicYearDebts
         )
 
-    suspend fun getStudentDischarge(uuid: String): ProgresResult<List<StudentDischarge>> =
-        getWithEncryptedCache(
-            baseUrl = ProgresEndpoints.QUITTANCE_BASE_URL,
-            path = ProgresEndpoints.studentDischarge(uuid),
+    suspend fun getStudentDischarge(uuid: String): ProgresResult<List<StudentDischarge>> {
+        val primary = getWithEncryptedCache(
+            baseUrl = ProgresEndpoints.WEBETU_API_BASE_URL,
+            path = ProgresEndpoints.studentDischargeWebetu(uuid),
+            signRequest = true,
+            fallbackBaseUrl = ProgresEndpoints.PROGRES_BASE_URL,
             parser = ProgresSchemaValidator::parseStudentDischarges
         )
+        if (primary is ProgresResult.Success) {
+            return primary
+        }
+        return getWithEncryptedCache(
+            baseUrl = ProgresEndpoints.QUITTANCE_BASE_URL,
+            path = ProgresEndpoints.studentDischarge(uuid),
+            signRequest = true,
+            fallbackBaseUrl = null,
+            parser = ProgresSchemaValidator::parseStudentDischarges
+        )
+    }
+
+    // --- Dynamic Configuration (/infos/configuration, cached 24h) ---
+
+    suspend fun fetchConfiguration(forceRefresh: Boolean = false): ProgresResult<AppConfiguration> =
+        withContext(Dispatchers.IO) {
+            val ageMs = System.currentTimeMillis() - encryptedCache.getConfigFetchedAtMs()
+            val hasCachedUrls = !encryptedCache.getOnouBaseUrl().isNullOrBlank() &&
+                !encryptedCache.getBusBaseUrl().isNullOrBlank()
+            if (!forceRefresh && hasCachedUrls && ageMs in 0 until CONFIG_CACHE_TTL_MS) {
+                return@withContext ProgresResult.Success(
+                    AppConfiguration(resolvedOnouBaseUrl, resolvedBusBaseUrl),
+                    currentIsoTimestamp(),
+                    false
+                )
+            }
+
+            val fullUrl = ProgresEndpoints.WEBETU_CONFIGURATION_URL
+            val (host, _) = try {
+                validateOfficialUrl(fullUrl)
+            } catch (_: SecurityException) {
+                return@withContext ProgresResult.Success(
+                    AppConfiguration(resolvedOnouBaseUrl, resolvedBusBaseUrl),
+                    currentIsoTimestamp(),
+                    true
+                )
+            }
+            if (!isNetworkAvailable() || isInCooldown(host)) {
+                return@withContext ProgresResult.Success(
+                    AppConfiguration(resolvedOnouBaseUrl, resolvedBusBaseUrl),
+                    currentIsoTimestamp(),
+                    true
+                )
+            }
+            try {
+                val builder = Request.Builder()
+                    .url(fullUrl)
+                    .get()
+                val token = encryptedCache.getToken()
+                if (!token.isNullOrBlank()) {
+                    builder.header("authorization", token)
+                }
+                WebetuCrypto.applyTo(builder, "")
+                val (response, _) = executeWithRetry(builder.build())
+                response.use { resp ->
+                    if (!resp.isSuccessful) {
+                        return@withContext ProgresResult.Success(
+                            AppConfiguration(resolvedOnouBaseUrl, resolvedBusBaseUrl),
+                            currentIsoTimestamp(),
+                            true
+                        )
+                    }
+                    val rawBody = resp.body?.string().orEmpty()
+                    val config = ProgresSchemaValidator.parseAppConfiguration(rawBody)
+                    if (config.urlApiOnou.toHttpUrlOrNull()?.host?.let { ProgresEndpoints.isAllowedHost(it) } == true) {
+                        resolvedOnouBaseUrl = config.urlApiOnou
+                        encryptedCache.saveOnouBaseUrl(config.urlApiOnou)
+                    }
+                    if (config.urlApiTrans.toHttpUrlOrNull()?.host?.let { ProgresEndpoints.isAllowedHost(it) } == true) {
+                        resolvedBusBaseUrl = config.urlApiTrans
+                        encryptedCache.saveBusBaseUrl(config.urlApiTrans)
+                    }
+                    encryptedCache.saveConfigFetchedAtMs(System.currentTimeMillis())
+                    val synced = currentIsoTimestamp()
+                    encryptedCache.putCachedResponse(fullUrl, rawBody, synced)
+                    ProgresResult.Success(
+                        AppConfiguration(resolvedOnouBaseUrl, resolvedBusBaseUrl),
+                        synced,
+                        false
+                    )
+                }
+            } catch (_: Exception) {
+                ProgresResult.Success(
+                    AppConfiguration(resolvedOnouBaseUrl, resolvedBusBaseUrl),
+                    currentIsoTimestamp(),
+                    true
+                )
+            }
+        }
+
+    // --- Digital Card Support Endpoints ---
+
+    suspend fun getWilayaInscription(diaId: Int): ProgresResult<WilayaInscription?> =
+        getWithEncryptedCache(
+            path = ProgresEndpoints.wilayaInscription(diaId),
+            signRequest = true,
+            parser = ProgresSchemaValidator::parseWilayaInscription
+        )
+
+    suspend fun getAccommodationRequests(uuid: String): ProgresResult<List<AccommodationInfo>> =
+        getWithEncryptedCache(
+            path = ProgresEndpoints.accommodationRequests(uuid),
+            signRequest = true,
+            parser = ProgresSchemaValidator::parseAccommodations
+        )
+
+    suspend fun getTransportStatus(uuid: String, diaId: Int): ProgresResult<List<TransportStatus>> =
+        getWithEncryptedCache(
+            path = ProgresEndpoints.transportStatus(uuid, diaId),
+            signRequest = true,
+            parser = ProgresSchemaValidator::parseTransportStatusList
+        )
+
+    // --- Exam Schedule & Grade Appeals ---
+
+    suspend fun getExamSchedule(
+        ouvertureOffreFormationId: Int,
+        niveauId: Int
+    ): ProgresResult<List<ExamScheduleItem>> =
+        getWithEncryptedCache(
+            path = ProgresEndpoints.examSchedule(ouvertureOffreFormationId, niveauId),
+            parser = ProgresSchemaValidator::parseExamSchedule
+        )
+
+    suspend fun submitGradeAppeal(
+        category: String,
+        diaId: Int,
+        mcId: Int,
+        motif: String
+    ): ProgresResult<String> = withContext(Dispatchers.IO) {
+        val path = ProgresEndpoints.gradeAppeal(category, diaId, mcId, motif)
+        val fullUrl = "${ProgresEndpoints.PROGRES_BASE_URL}$path"
+        val (host, safePath) = try {
+            validateOfficialUrl(fullUrl)
+        } catch (e: SecurityException) {
+            return@withContext ProgresResult.Failure.CorsOrPreviewBlocked(
+                NetworkTechnicalDetails(
+                    category = NetworkFailureCategory.CORS_OR_PREVIEW_BLOCKED,
+                    host = "progres.mesrs.dz",
+                    endpointPath = sanitizeEndpointPath(path),
+                    httpMethod = "POST",
+                    attemptCount = 0,
+                    diagnosticSummary = sanitizeDiagnosticMessage(e.message ?: "Host policy rejection")
+                )
+            )
+        }
+        val token = encryptedCache.getToken()
+        if (token.isNullOrBlank()) {
+            return@withContext ProgresResult.Failure.SessionExpired(
+                statusCode = 401,
+                statusText = "Unauthorized",
+                technicalDetails = NetworkTechnicalDetails(
+                    category = NetworkFailureCategory.HTTP_STATUS_CODE,
+                    host = host,
+                    endpointPath = safePath,
+                    httpMethod = "POST",
+                    httpStatusCode = 401,
+                    httpStatusText = "Unauthorized",
+                    attemptCount = 0,
+                    diagnosticSummary = "Missing session token"
+                )
+            )
+        }
+        if (!isNetworkAvailable()) {
+            return@withContext ProgresResult.Failure.DnsOrNoInternet(
+                NetworkTechnicalDetails(
+                    category = NetworkFailureCategory.DNS_OR_NO_INTERNET,
+                    host = host,
+                    endpointPath = safePath,
+                    httpMethod = "POST",
+                    attemptCount = 0,
+                    diagnosticSummary = "Device offline"
+                )
+            )
+        }
+        if (isInCooldown(host)) {
+            return@withContext ProgresResult.Failure.HttpStatusError(
+                statusCode = 503,
+                statusText = "Cooldown",
+                technicalDetails = NetworkTechnicalDetails(
+                    category = NetworkFailureCategory.HTTP_STATUS_CODE,
+                    host = host,
+                    endpointPath = safePath,
+                    httpMethod = "POST",
+                    httpStatusCode = 503,
+                    httpStatusText = "Cooldown",
+                    attemptCount = 0,
+                    diagnosticSummary = "Server cooldown active"
+                )
+            )
+        }
+        try {
+            val emptyBody = ""
+            val fallbackUrl = "${ProgresEndpoints.PROGRES_BASE_URL}$path"
+            val primaryUrl = "${ProgresEndpoints.WEBETU_API_BASE_URL}$path"
+            val (response, attempts, _) = executeWithWebetuFallback(
+                primaryUrl = primaryUrl,
+                fallbackUrl = fallbackUrl
+            ) { url ->
+                val builder = Request.Builder()
+                    .url(url)
+                    .post(emptyBody.toRequestBody("application/json".toMediaType()))
+                    .header("authorization", token)
+                WebetuCrypto.applyTo(builder, emptyBody).build()
+            }
+            response.use { resp ->
+                val code = resp.code
+                val statusText = resolveHttpStatusText(code, resp.message)
+                val bodyStr = resp.body?.string().orEmpty()
+                if (code == 401 || code == 403) {
+                    return@withContext ProgresResult.Failure.SessionExpired(
+                        statusCode = code,
+                        statusText = statusText,
+                        technicalDetails = NetworkTechnicalDetails(
+                            category = NetworkFailureCategory.HTTP_STATUS_CODE,
+                            host = host,
+                            endpointPath = safePath,
+                            httpMethod = "POST",
+                            httpStatusCode = code,
+                            httpStatusText = statusText,
+                            attemptCount = attempts,
+                            diagnosticSummary = "HTTP $code $statusText"
+                        )
+                    )
+                }
+                if (!resp.isSuccessful) {
+                    return@withContext ProgresResult.Failure.HttpStatusError(
+                        statusCode = code,
+                        statusText = statusText,
+                        technicalDetails = NetworkTechnicalDetails(
+                            category = NetworkFailureCategory.HTTP_STATUS_CODE,
+                            host = host,
+                            endpointPath = safePath,
+                            httpMethod = "POST",
+                            httpStatusCode = code,
+                            httpStatusText = statusText,
+                            attemptCount = attempts,
+                            diagnosticSummary = "HTTP $code $statusText"
+                        )
+                    )
+                }
+                ProgresResult.Success(bodyStr, currentIsoTimestamp(), false)
+            }
+        } catch (e: RetryExhaustedException) {
+            classifyExceptionFailure(e.cause, host, safePath, "POST", e.attemptsMade)
+        } catch (e: Exception) {
+            classifyExceptionFailure(e, host, safePath, "POST", 1)
+        }
+    }
+
+    // --- ONOU Meals & Reservations (Bearer token + HMAC signed) ---
+
+    suspend fun loginOnou(
+        uuid: String,
+        wilaya: String,
+        residence: String,
+        progresToken: String
+    ): ProgresResult<String> = withContext(Dispatchers.IO) {
+        val base = resolvedOnouBaseUrl
+        val path = ProgresEndpoints.onouLogin()
+        val fullUrl = "$base$path"
+        val (host, safePath) = try {
+            validateOfficialUrl(fullUrl)
+        } catch (e: SecurityException) {
+            return@withContext ProgresResult.Failure.CorsOrPreviewBlocked(
+                NetworkTechnicalDetails(
+                    category = NetworkFailureCategory.CORS_OR_PREVIEW_BLOCKED,
+                    host = "gs-api.onou.dz",
+                    endpointPath = sanitizeEndpointPath(path),
+                    httpMethod = "POST",
+                    attemptCount = 0,
+                    diagnosticSummary = sanitizeDiagnosticMessage(e.message ?: "Host policy rejection")
+                )
+            )
+        }
+        if (!isNetworkAvailable()) {
+            return@withContext ProgresResult.Failure.DnsOrNoInternet(
+                NetworkTechnicalDetails(
+                    category = NetworkFailureCategory.DNS_OR_NO_INTERNET,
+                    host = host,
+                    endpointPath = safePath,
+                    httpMethod = "POST",
+                    attemptCount = 0,
+                    diagnosticSummary = "Device offline"
+                )
+            )
+        }
+        if (isInCooldown(host)) {
+            return@withContext ProgresResult.Failure.HttpStatusError(
+                statusCode = 503,
+                statusText = "Cooldown",
+                technicalDetails = NetworkTechnicalDetails(
+                    category = NetworkFailureCategory.HTTP_STATUS_CODE,
+                    host = host,
+                    endpointPath = safePath,
+                    httpMethod = "POST",
+                    httpStatusCode = 503,
+                    httpStatusText = "Cooldown",
+                    attemptCount = 0,
+                    diagnosticSummary = "ONOU cooldown active"
+                )
+            )
+        }
+        val payload = JSONObject().apply {
+            put("uuid", uuid)
+            put("wilaya", wilaya)
+            put("residence", residence)
+            put("token", progresToken)
+        }.toString()
+        try {
+            val builder = Request.Builder()
+                .url(fullUrl)
+                .post(payload.toRequestBody("application/json".toMediaType()))
+                .header("Content-Type", "application/json")
+                .header("Accept", "application/json")
+            WebetuCrypto.applyTo(builder, payload)
+            val (response, attempts) = executeWithRetry(builder.build())
+            response.use { resp ->
+                val code = resp.code
+                val statusText = resolveHttpStatusText(code, resp.message)
+                val bodyStr = resp.body?.string().orEmpty()
+                if (!resp.isSuccessful) {
+                    return@withContext ProgresResult.Failure.HttpStatusError(
+                        statusCode = code,
+                        statusText = statusText,
+                        technicalDetails = NetworkTechnicalDetails(
+                            category = NetworkFailureCategory.HTTP_STATUS_CODE,
+                            host = host,
+                            endpointPath = safePath,
+                            httpMethod = "POST",
+                            httpStatusCode = code,
+                            httpStatusText = statusText,
+                            attemptCount = attempts,
+                            diagnosticSummary = "HTTP $code $statusText"
+                        )
+                    )
+                }
+                val onouToken = ProgresSchemaValidator.parseOnouLoginToken(bodyStr)
+                if (onouToken.isNullOrBlank()) {
+                    return@withContext ProgresResult.Failure.InvalidOrUnreadableResponse(
+                        schemaName = "OnouLogin",
+                        reason = "Missing ONOU token in response",
+                        technicalDetails = NetworkTechnicalDetails(
+                            category = NetworkFailureCategory.INVALID_UNREADABLE_RESPONSE,
+                            host = host,
+                            endpointPath = safePath,
+                            httpMethod = "POST",
+                            httpStatusCode = code,
+                            httpStatusText = statusText,
+                            attemptCount = attempts,
+                            diagnosticSummary = "ONOU login did not return a token"
+                        )
+                    )
+                }
+                encryptedCache.saveOnouToken(onouToken)
+                ProgresResult.Success(onouToken, currentIsoTimestamp(), false)
+            }
+        } catch (e: RetryExhaustedException) {
+            classifyExceptionFailure(e.cause, host, safePath, "POST", e.attemptsMade)
+        } catch (e: Exception) {
+            classifyExceptionFailure(e, host, safePath, "POST", 1)
+        }
+    }
+
+    private suspend fun <T> executeOnouGet(
+        fullUrl: String,
+        bearerToken: String,
+        parser: (String) -> T
+    ): ProgresResult<T> = withContext(Dispatchers.IO) {
+        val (host, safePath) = try {
+            validateOfficialUrl(fullUrl)
+        } catch (e: SecurityException) {
+            return@withContext ProgresResult.Failure.CorsOrPreviewBlocked(
+                NetworkTechnicalDetails(
+                    category = NetworkFailureCategory.CORS_OR_PREVIEW_BLOCKED,
+                    host = "gs-api.onou.dz",
+                    endpointPath = sanitizeEndpointPath(fullUrl),
+                    httpMethod = "GET",
+                    attemptCount = 0,
+                    diagnosticSummary = sanitizeDiagnosticMessage(e.message ?: "Host policy rejection")
+                )
+            )
+        }
+        val cacheKey = fullUrl.substringBefore("?") + "_onou_" + fullUrl.hashCode()
+        if (!isNetworkAvailable() || isInCooldown(host)) {
+            val fallback = ProgresResult.Failure.DnsOrNoInternet(
+                NetworkTechnicalDetails(
+                    category = if (isInCooldown(host)) NetworkFailureCategory.HTTP_STATUS_CODE else NetworkFailureCategory.DNS_OR_NO_INTERNET,
+                    host = host,
+                    endpointPath = safePath,
+                    httpMethod = "GET",
+                    attemptCount = 0,
+                    diagnosticSummary = "Offline or ONOU cooldown active"
+                )
+            )
+            return@withContext readFromCacheOrFail(cacheKey, host, safePath, parser, fallback)
+        }
+        try {
+            val builder = Request.Builder()
+                .url(fullUrl)
+                .get()
+                .header("Accept", "application/json")
+                .header("Content-Type", "application/json")
+                .header("authorization", "Bearer $bearerToken")
+            WebetuCrypto.applyTo(builder, "")
+            val (response, attempts) = executeWithRetry(builder.build())
+            response.use { resp ->
+                val code = resp.code
+                val statusText = resolveHttpStatusText(code, resp.message)
+                if (!resp.isSuccessful) {
+                    val failure = ProgresResult.Failure.HttpStatusError(
+                        statusCode = code,
+                        statusText = statusText,
+                        technicalDetails = NetworkTechnicalDetails(
+                            category = NetworkFailureCategory.HTTP_STATUS_CODE,
+                            host = host,
+                            endpointPath = safePath,
+                            httpMethod = "GET",
+                            httpStatusCode = code,
+                            httpStatusText = statusText,
+                            attemptCount = attempts,
+                            diagnosticSummary = "HTTP $code $statusText"
+                        )
+                    )
+                    return@withContext if (code == 401 || code == 403) failure
+                    else readFromCacheOrFail(cacheKey, host, safePath, parser, failure)
+                }
+                val rawBody = resp.body?.string().orEmpty()
+                val parsed = parser(rawBody)
+                val synced = currentIsoTimestamp()
+                encryptedCache.putCachedResponse(cacheKey, rawBody, synced)
+                ProgresResult.Success(parsed, synced, false)
+            }
+        } catch (e: RetryExhaustedException) {
+            val f = classifyExceptionFailure(e.cause, host, safePath, "GET", e.attemptsMade)
+            readFromCacheOrFail(cacheKey, host, safePath, parser, f)
+        } catch (e: Exception) {
+            val f = classifyExceptionFailure(e, host, safePath, "GET", 1)
+            readFromCacheOrFail(cacheKey, host, safePath, parser, f)
+        }
+    }
+
+    suspend fun getOnouDepots(
+        uuid: String,
+        wilaya: String,
+        residence: String,
+        progresToken: String,
+        onouToken: String?
+    ): ProgresResult<List<OnouDepot>> {
+        val fullUrl = "$resolvedOnouBaseUrl${ProgresEndpoints.onouDepots(uuid, progresToken, wilaya, residence)}"
+        val firstAttempt = executeOnouGet(fullUrl, progresToken, ProgresSchemaValidator::parseOnouDepots)
+        if (firstAttempt is ProgresResult.Success || onouToken.isNullOrBlank() || onouToken == progresToken) {
+            return firstAttempt
+        }
+        return executeOnouGet(fullUrl, onouToken, ProgresSchemaValidator::parseOnouDepots)
+    }
+
+    suspend fun getOnouReservations(
+        uuid: String,
+        wilaya: String,
+        residence: String,
+        progresToken: String,
+        onouToken: String?
+    ): ProgresResult<List<MealReservation>> {
+        val fullUrl = "$resolvedOnouBaseUrl${ProgresEndpoints.onouReservations(uuid, progresToken, wilaya, residence)}"
+        val primaryBearer = onouToken?.takeIf { it.isNotBlank() } ?: progresToken
+        val first = executeOnouGet(fullUrl, primaryBearer, ProgresSchemaValidator::parseMealReservations)
+        if (first is ProgresResult.Success || primaryBearer == progresToken) {
+            return first
+        }
+        return executeOnouGet(fullUrl, progresToken, ProgresSchemaValidator::parseMealReservations)
+    }
+
+    /**
+     * Batch reserve ONOU meals.
+     * `meals`: list of Triple(dateReserve "YYYY-MM-DD", menuType 1|2|3, idDepot)
+     * Encodes `details` as a JSONArray of JSON-stringified strings as required by ONOU API.
+     */
+    suspend fun reserveMeals(
+        uuid: String,
+        wilaya: String,
+        residence: String,
+        progresToken: String,
+        onouToken: String,
+        meals: List<Triple<String, Int, Int>>
+    ): ProgresResult<String> = withContext(Dispatchers.IO) {
+        val fullUrl = "$resolvedOnouBaseUrl${ProgresEndpoints.onouReserveMeal()}"
+        val (host, safePath) = try {
+            validateOfficialUrl(fullUrl)
+        } catch (e: SecurityException) {
+            return@withContext ProgresResult.Failure.CorsOrPreviewBlocked(
+                NetworkTechnicalDetails(
+                    category = NetworkFailureCategory.CORS_OR_PREVIEW_BLOCKED,
+                    host = "gs-api.onou.dz",
+                    endpointPath = "/reservemeal",
+                    httpMethod = "POST",
+                    attemptCount = 0,
+                    diagnosticSummary = sanitizeDiagnosticMessage(e.message ?: "Host policy rejection")
+                )
+            )
+        }
+        if (!isNetworkAvailable()) {
+            return@withContext ProgresResult.Failure.DnsOrNoInternet(
+                NetworkTechnicalDetails(
+                    category = NetworkFailureCategory.DNS_OR_NO_INTERNET,
+                    host = host,
+                    endpointPath = safePath,
+                    httpMethod = "POST",
+                    attemptCount = 0,
+                    diagnosticSummary = "Device offline"
+                )
+            )
+        }
+        val detailsArray = JSONArray()
+        for ((dateReserve, menuType, idDepot) in meals) {
+            val itemJson = JSONObject().apply {
+                put("date_reserve", dateReserve)
+                put("menu_type", menuType)
+                put("idDepot", idDepot)
+            }.toString()
+            detailsArray.put(itemJson)
+        }
+        val payload = JSONObject().apply {
+            put("uuid", uuid)
+            put("wilaya", wilaya)
+            put("residence", residence)
+            put("token", progresToken)
+            put("details", detailsArray)
+        }.toString()
+        try {
+            val builder = Request.Builder()
+                .url(fullUrl)
+                .post(payload.toRequestBody("application/json".toMediaType()))
+                .header("Content-Type", "application/json")
+                .header("Accept", "application/json")
+                .header("authorization", "Bearer $onouToken")
+            WebetuCrypto.applyTo(builder, payload)
+            val (response, attempts) = executeWithRetry(builder.build())
+            response.use { resp ->
+                val code = resp.code
+                val statusText = resolveHttpStatusText(code, resp.message)
+                val bodyStr = resp.body?.string().orEmpty()
+                if (!resp.isSuccessful) {
+                    return@withContext ProgresResult.Failure.HttpStatusError(
+                        statusCode = code,
+                        statusText = statusText,
+                        technicalDetails = NetworkTechnicalDetails(
+                            category = NetworkFailureCategory.HTTP_STATUS_CODE,
+                            host = host,
+                            endpointPath = safePath,
+                            httpMethod = "POST",
+                            httpStatusCode = code,
+                            httpStatusText = statusText,
+                            attemptCount = attempts,
+                            diagnosticSummary = "HTTP $code $statusText"
+                        )
+                    )
+                }
+                ProgresResult.Success(bodyStr, currentIsoTimestamp(), false)
+            }
+        } catch (e: RetryExhaustedException) {
+            classifyExceptionFailure(e.cause, host, safePath, "POST", e.attemptsMade)
+        } catch (e: Exception) {
+            classifyExceptionFailure(e, host, safePath, "POST", 1)
+        }
+    }
+
+    suspend fun cancelMealReservation(
+        reservationId: String,
+        uuid: String,
+        wilaya: String,
+        residence: String,
+        progresToken: String,
+        onouToken: String
+    ): ProgresResult<String> = withContext(Dispatchers.IO) {
+        val path = ProgresEndpoints.onouCancelMeal(reservationId)
+        val fullUrl = "$resolvedOnouBaseUrl$path"
+        val (host, safePath) = try {
+            validateOfficialUrl(fullUrl)
+        } catch (e: SecurityException) {
+            return@withContext ProgresResult.Failure.CorsOrPreviewBlocked(
+                NetworkTechnicalDetails(
+                    category = NetworkFailureCategory.CORS_OR_PREVIEW_BLOCKED,
+                    host = "gs-api.onou.dz",
+                    endpointPath = sanitizeEndpointPath(path),
+                    httpMethod = "DELETE",
+                    attemptCount = 0,
+                    diagnosticSummary = sanitizeDiagnosticMessage(e.message ?: "Host policy rejection")
+                )
+            )
+        }
+        val payload = JSONObject().apply {
+            put("uuid", uuid)
+            put("wilaya", wilaya)
+            put("residence", residence)
+            put("token", progresToken)
+        }.toString()
+        try {
+            val builder = Request.Builder()
+                .url(fullUrl)
+                .delete(payload.toRequestBody("application/json".toMediaType()))
+                .header("Content-Type", "application/json")
+                .header("Accept", "application/json")
+                .header("authorization", "Bearer $onouToken")
+            WebetuCrypto.applyTo(builder, payload)
+            val (response, attempts) = executeWithRetry(builder.build())
+            response.use { resp ->
+                val code = resp.code
+                val statusText = resolveHttpStatusText(code, resp.message)
+                val bodyStr = resp.body?.string().orEmpty()
+                if (!resp.isSuccessful) {
+                    return@withContext ProgresResult.Failure.HttpStatusError(
+                        statusCode = code,
+                        statusText = statusText,
+                        technicalDetails = NetworkTechnicalDetails(
+                            category = NetworkFailureCategory.HTTP_STATUS_CODE,
+                            host = host,
+                            endpointPath = safePath,
+                            httpMethod = "DELETE",
+                            httpStatusCode = code,
+                            httpStatusText = statusText,
+                            attemptCount = attempts,
+                            diagnosticSummary = "HTTP $code $statusText"
+                        )
+                    )
+                }
+                ProgresResult.Success(bodyStr, currentIsoTimestamp(), false)
+            }
+        } catch (e: RetryExhaustedException) {
+            classifyExceptionFailure(e.cause, host, safePath, "DELETE", e.attemptsMade)
+        } catch (e: Exception) {
+            classifyExceptionFailure(e, host, safePath, "DELETE", 1)
+        }
+    }
+
+    // --- MyBus University Transport (strictly UNSIGNED) ---
+
+    private suspend fun <T> executeUnsignedBusGet(
+        fullUrl: String,
+        parser: (String) -> T
+    ): ProgresResult<T> = withContext(Dispatchers.IO) {
+        val (host, safePath) = try {
+            validateOfficialUrl(fullUrl)
+        } catch (e: SecurityException) {
+            return@withContext ProgresResult.Failure.CorsOrPreviewBlocked(
+                NetworkTechnicalDetails(
+                    category = NetworkFailureCategory.CORS_OR_PREVIEW_BLOCKED,
+                    host = "mybus.mesrs.dz",
+                    endpointPath = sanitizeEndpointPath(fullUrl),
+                    httpMethod = "GET",
+                    attemptCount = 0,
+                    diagnosticSummary = sanitizeDiagnosticMessage(e.message ?: "Host policy rejection")
+                )
+            )
+        }
+        val cacheKey = "bus_$fullUrl"
+        if (!isNetworkAvailable() || isInCooldown(host)) {
+            val fallback = ProgresResult.Failure.DnsOrNoInternet(
+                NetworkTechnicalDetails(
+                    category = if (isInCooldown(host)) NetworkFailureCategory.HTTP_STATUS_CODE else NetworkFailureCategory.DNS_OR_NO_INTERNET,
+                    host = host,
+                    endpointPath = safePath,
+                    httpMethod = "GET",
+                    attemptCount = 0,
+                    diagnosticSummary = "Offline or MyBus cooldown active"
+                )
+            )
+            return@withContext readFromCacheOrFail(cacheKey, host, safePath, parser, fallback)
+        }
+        try {
+            // Explicitly DO NOT call RequestSigner.applyTo for MyBus requests
+            val request = Request.Builder()
+                .url(fullUrl)
+                .get()
+                .header("Accept", "application/json")
+                .build()
+            val (response, attempts) = executeWithRetry(request)
+            response.use { resp ->
+                val code = resp.code
+                val statusText = resolveHttpStatusText(code, resp.message)
+                if (!resp.isSuccessful) {
+                    val failure = ProgresResult.Failure.HttpStatusError(
+                        statusCode = code,
+                        statusText = statusText,
+                        technicalDetails = NetworkTechnicalDetails(
+                            category = NetworkFailureCategory.HTTP_STATUS_CODE,
+                            host = host,
+                            endpointPath = safePath,
+                            httpMethod = "GET",
+                            httpStatusCode = code,
+                            httpStatusText = statusText,
+                            attemptCount = attempts,
+                            diagnosticSummary = "HTTP $code $statusText"
+                        )
+                    )
+                    return@withContext readFromCacheOrFail(cacheKey, host, safePath, parser, failure)
+                }
+                val rawBody = resp.body?.string().orEmpty()
+                val parsed = parser(rawBody)
+                val synced = currentIsoTimestamp()
+                encryptedCache.putCachedResponse(cacheKey, rawBody, synced)
+                ProgresResult.Success(parsed, synced, false)
+            }
+        } catch (e: RetryExhaustedException) {
+            val f = classifyExceptionFailure(e.cause, host, safePath, "GET", e.attemptsMade)
+            readFromCacheOrFail(cacheKey, host, safePath, parser, f)
+        } catch (e: Exception) {
+            val f = classifyExceptionFailure(e, host, safePath, "GET", 1)
+            readFromCacheOrFail(cacheKey, host, safePath, parser, f)
+        }
+    }
+
+    suspend fun searchBusLines(query: String): ProgresResult<List<BusLine>> {
+        val fullUrl = "$resolvedBusBaseUrl${ProgresEndpoints.busSearchLines(query.trim())}"
+        return executeUnsignedBusGet(fullUrl, ProgresSchemaValidator::parseBusLines)
+    }
+
+    suspend fun getBusStarts(lineId: String, page: Int = 1): ProgresResult<List<BusStartTime>> {
+        val fullUrl = "$resolvedBusBaseUrl${ProgresEndpoints.busStarts(lineId, page)}"
+        return executeUnsignedBusGet(fullUrl, ProgresSchemaValidator::parseBusStarts)
+    }
 
     companion object {
         const val TIMEOUT_SECONDS = 25L
         const val MAX_ATTEMPTS = 2 // 1 initial attempt + 1 automatic retry with exponential backoff
         const val INITIAL_RETRY_BACKOFF_MS = 1_500L
+        const val MAX_CONCURRENT_REQUESTS = 3
+        const val MIN_REQUEST_SPACING_MS = 120L
+        const val CONFIG_CACHE_TTL_MS = 24L * 60L * 60L * 1000L // 24 hours
+        const val SERVER_COOLDOWN_MS = 5 * 60 * 1000L // 5 minutes
+        val COOLDOWN_STATUS_CODES = setOf(429, 502, 503, 504)
 
         private val JWT_PATTERN = Regex("eyJ[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+")
         private val UUID_PATTERN = Regex("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")

@@ -3,32 +3,54 @@ package com.example.api
 import java.net.URLEncoder
 
 /**
- * Typed error thrown when an endpoint or server feature is not present
- * in the attached open-source reference client (github.com/AliAkrem/progres).
- * Per specification: never guess or invent endpoints.
+ * Typed error thrown when an endpoint or server feature is not configured.
  */
 class NotConfiguredError(
     val featureName: String,
-    override val message: String = "Endpoint for '$featureName' is not present in the attached PROGRES reference source code."
+    override val message: String = "Endpoint for '$featureName' is not configured."
 ) : Exception(message)
 
 /**
- * Official PROGRES / WebEtu (MESRS) endpoints extracted strictly from:
- * - lib/core/network/api_client.dart
- * - lib/features/discharge/data/services/discharge_api_client.dart
- * - lib/features/{feature}/data/repositories/{name}_repository_impl.dart
+ * Official PROGRES / WebEtu (MESRS), ONOU, and MyBus endpoints.
  */
 object ProgresEndpoints {
     const val PROGRES_BASE_URL = "https://progres.mesrs.dz/api"
+    const val WEBETU_API_BASE_URL = "https://api-webetu.mesrs.dz/api"
     const val QUITTANCE_BASE_URL = "https://quittance.mesrs.dz/api"
+    const val DEFAULT_ONOU_BASE_URL = "https://gs-api.onou.dz/api"
+    const val DEFAULT_BUS_BASE_URL = "https://mybus.mesrs.dz/api"
 
-    val ALLOWED_HOSTS = setOf("progres.mesrs.dz", "quittance.mesrs.dz")
+    const val WEBETU_CONFIGURATION_URL = "$WEBETU_API_BASE_URL/infos/configuration"
+
+    const val CHECK_INSCRIPTION_URL_PREFIX = "https://progres.mesrs.dz/checkInscription/"
+    const val CHECK_HEBERGEMENT_URL_PREFIX = "https://progres.mesrs.dz/checkHebergement/"
+    const val CHECK_TRANSPORT_URL_PREFIX = "https://progres.mesrs.dz/checkTransport/"
+
+    val ALLOWED_HOSTS = setOf(
+        "progres.mesrs.dz",
+        "api-webetu.mesrs.dz",
+        "quittance.mesrs.dz",
+        "gs-api.onou.dz",
+        "mybus.mesrs.dz"
+    )
+
+    fun isAllowedHost(host: String): Boolean {
+        val normalized = host.lowercase()
+        return normalized in ALLOWED_HOSTS ||
+            normalized == "mesrs.dz" ||
+            normalized == "onou.dz" ||
+            normalized.endsWith(".mesrs.dz") ||
+            normalized.endsWith(".onou.dz")
+    }
 
     private fun encodeSegment(segment: String): String =
         URLEncoder.encode(segment, Charsets.UTF_8.name()).replace("+", "%20")
 
+    private fun encodeQuery(value: String): String =
+        URLEncoder.encode(value, Charsets.UTF_8.name()).replace("+", "%20")
+
     /**
-     * Exact headers from lib/core/network/api_client.dart:
+     * Exact headers for PROGRES / WebEtu:
      * - Content-Type: application/json
      * - authorization: <raw token> (no Bearer prefix)
      */
@@ -40,8 +62,32 @@ object ProgresEndpoints {
         return headers
     }
 
+    /**
+     * Headers for ONOU endpoints:
+     * - Content-Type: application/json
+     * - authorization: Bearer <token>
+     */
+    fun buildOnouHeaders(bearerToken: String? = null): Map<String, String> {
+        val headers = mutableMapOf("Content-Type" to "application/json")
+        if (!bearerToken.isNullOrBlank()) {
+            headers["authorization"] = if (bearerToken.startsWith("Bearer ", ignoreCase = true)) {
+                bearerToken
+            } else {
+                "Bearer $bearerToken"
+            }
+        }
+        return headers
+    }
+
+    // --- Authentication & Configuration ---
+
     // POST /authentication/v1/
     fun login(): String = "/authentication/v1/"
+
+    // GET https://api-webetu.mesrs.dz/api/infos/configuration
+    fun appConfiguration(): String = "/infos/configuration"
+
+    // --- Student Profile & Enrollments ---
 
     // GET /infos/bac/$uuid/individu
     fun studentBasicInfo(uuid: String): String = "/infos/bac/${encodeSegment(uuid)}/individu"
@@ -63,6 +109,21 @@ object ProgresEndpoints {
     fun institutionLogo(etablissementId: Int): String =
         "/infos/logoEtablissement/$etablissementId"
 
+    // --- Digital Card Support (Wilaya, Accommodation, Transport) ---
+
+    // GET /infos/wilayaInscription/{diaId}
+    fun wilayaInscription(diaId: Int): String = "/infos/wilayaInscription/$diaId"
+
+    // GET /infos/bac/{uuid}/demandesHebregement
+    fun accommodationRequests(uuid: String): String =
+        "/infos/bac/${encodeSegment(uuid)}/demandesHebregement"
+
+    // GET /infos/demandeTransport/{uuid}/{diaId}
+    fun transportStatus(uuid: String, diaId: Int): String =
+        "/infos/demandeTransport/${encodeSegment(uuid)}/$diaId"
+
+    // --- Academics, Grades, Appeals & Schedules ---
+
     // GET /infos/niveau/$niveauId/periodes
     fun academicPeriods(niveauId: Int): String = "/infos/niveau/$niveauId/periodes"
 
@@ -72,6 +133,16 @@ object ProgresEndpoints {
     // GET /infos/controleContinue/dia/$cardId/notesCC
     fun continuousAssessments(cardId: Int): String =
         "/infos/controleContinue/dia/$cardId/notesCC"
+
+    // POST /infos/{noteCC|noteExamens}/dia/{diaId}/{mcId}/recours/{motif}
+    fun gradeAppeal(category: String, diaId: Int, mcId: Int, motif: String): String {
+        val safeCategory = if (category == "noteCC") "noteCC" else "noteExamens"
+        return "/infos/$safeCategory/dia/$diaId/$mcId/recours/${encodeSegment(motif)}"
+    }
+
+    // GET /infos/Examens/{ouvertureOffreFormationId}/niveau/{niveauId}/examens
+    fun examSchedule(ouvertureOffreFormationId: Int, niveauId: Int): String =
+        "/infos/Examens/$ouvertureOffreFormationId/niveau/$niveauId/examens"
 
     // GET /infos/bac/$uuid/dias/$enrollmentId/periode/bilans
     fun academicTranscripts(uuid: String, enrollmentId: Int): String =
@@ -95,34 +166,57 @@ object ProgresEndpoints {
     // GET /infos/dettes/$uuid
     fun studentDebts(uuid: String): String = "/infos/dettes/${encodeSegment(uuid)}"
 
-    // GET https://quittance.mesrs.dz/api/$uuid/qitus
+    // GET {webetuBase}/infos/bac/$uuid/quitus (primary)
+    fun studentDischargeWebetu(uuid: String): String =
+        "/infos/bac/${encodeSegment(uuid)}/quitus"
+
+    // GET https://quittance.mesrs.dz/api/$uuid/qitus (fallback)
     fun studentDischarge(uuid: String): String = "/${encodeSegment(uuid)}/qitus"
 
-    /**
-     * UNVERIFIED IN ATTACHED SOURCE CODE:
-     * Official PDF transcript download endpoint is not present in github.com/AliAkrem/progres.
-     */
+    // --- ONOU Meals & Reservations ---
+
+    // POST {onouBase}/loginpwebetu
+    fun onouLogin(): String = "/loginpwebetu"
+
+    // GET {onouBase}/getdepotres?uuid=&token=&wilaya=&residence=
+    fun onouDepots(uuid: String, token: String, wilaya: String, residence: String): String =
+        "/getdepotres?uuid=${encodeQuery(uuid)}&token=${encodeQuery(token)}&wilaya=${encodeQuery(wilaya)}&residence=${encodeQuery(residence)}"
+
+    // GET {onouBase}/meal-reservations/student?uuid=&token=&wilaya=&residence=
+    fun onouReservations(uuid: String, token: String, wilaya: String, residence: String): String =
+        "/meal-reservations/student?uuid=${encodeQuery(uuid)}&token=${encodeQuery(token)}&wilaya=${encodeQuery(wilaya)}&residence=${encodeQuery(residence)}"
+
+    // POST {onouBase}/reservemeal
+    fun onouReserveMeal(): String = "/reservemeal"
+
+    // DELETE {onouBase}/reservemeal/{id}
+    fun onouCancelMeal(reservationId: String): String =
+        "/reservemeal/${encodeSegment(reservationId)}"
+
+    // --- MyBus University Transport (unsigned) ---
+
+    // GET {busBase}/searchlines/{query}
+    fun busSearchLines(query: String): String = "/searchlines/${encodeSegment(query)}"
+
+    // GET {busBase}/starts/{lineId}?page=1
+    fun busStarts(lineId: String, page: Int = 1): String =
+        "/starts/${encodeSegment(lineId)}?page=$page"
+
+    // --- QR Code Verification URLs ---
+
+    fun inscriptionQrUrl(uuid: String): String = "$CHECK_INSCRIPTION_URL_PREFIX${encodeSegment(uuid)}"
+    fun hebergementQrUrl(uuid: String): String = "$CHECK_HEBERGEMENT_URL_PREFIX${encodeSegment(uuid)}"
+    fun transportQrUrl(uuid: String): String = "$CHECK_TRANSPORT_URL_PREFIX${encodeSegment(uuid)}"
+
+    // --- Still unverified ---
+
     val transcriptPdfDownload: String? = null
 
     @Throws(NotConfiguredError::class)
     fun requireTranscriptPdfEndpoint(): String {
         throw NotConfiguredError(
             featureName = "transcriptPdfDownload",
-            message = "Official PDF transcript download endpoint is not present in the attached PROGRES source code; only JSON transcript bilans (/infos/bac/{uuid}/dias/{enrollmentId}/periode/bilans) are verified."
-        )
-    }
-
-    /**
-     * UNVERIFIED IN ATTACHED SOURCE CODE:
-     * Dedicated exam room/date schedule endpoint is not present in github.com/AliAkrem/progres.
-     */
-    val examScheduleTimetable: String? = null
-
-    @Throws(NotConfiguredError::class)
-    fun requireExamScheduleTimetableEndpoint(): String {
-        throw NotConfiguredError(
-            featureName = "examScheduleTimetable",
-            message = "Dedicated exam date/room schedule endpoint is not present in the attached PROGRES source code; only weekly class schedule (/infos/seanceEmploi/inscription/{enrollmentId}) and exam results (/infos/planningSession/dia/{cardId}/noteExamens) are verified."
+            message = "Official PDF transcript download endpoint is not configured; only JSON transcript bilans are available."
         )
     }
 }

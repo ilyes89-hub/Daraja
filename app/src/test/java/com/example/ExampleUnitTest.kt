@@ -5,12 +5,16 @@ import com.example.api.NotConfiguredError
 import com.example.api.ProgresEndpoints
 import com.example.api.ProgresSchemaValidator
 import com.example.api.SchemaValidationException
+import com.example.i18n.AlgeriaWilayas
 import com.example.network.NetworkFailureCategory
 import com.example.network.NetworkTechnicalDetails
 import com.example.network.ProgresApiClient
 import com.example.network.ProgresResult
+import com.example.network.RequestSigner
+import com.example.network.WebetuCrypto
 import com.example.notifications.GradeChangeKind
 import com.example.notifications.GradeDiffEngine
+import com.example.ui.components.QrCodeGenerator
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -149,22 +153,18 @@ class ExampleUnitTest {
     }
 
     @Test
-    fun `unverified endpoints throw typed NotConfiguredError`() {
+    fun `unverified endpoints throw typed NotConfiguredError while exam schedule is configured`() {
         assertNull(ProgresEndpoints.transcriptPdfDownload)
-        assertNull(ProgresEndpoints.examScheduleTimetable)
+        assertEquals(
+            "/infos/Examens/123/niveau/45/examens",
+            ProgresEndpoints.examSchedule(123, 45)
+        )
 
         try {
             ProgresEndpoints.requireTranscriptPdfEndpoint()
             fail("Expected NotConfiguredError for transcriptPdfDownload")
         } catch (e: NotConfiguredError) {
             assertEquals("transcriptPdfDownload", e.featureName)
-        }
-
-        try {
-            ProgresEndpoints.requireExamScheduleTimetableEndpoint()
-            fail("Expected NotConfiguredError for examScheduleTimetable")
-        } catch (e: NotConfiguredError) {
-            assertEquals("examScheduleTimetable", e.featureName)
         }
     }
 
@@ -395,5 +395,119 @@ class ExampleUnitTest {
             )
         )
         assertTrue(http401.toUserFacingMessage().contains("HTTP 401 Unauthorized"))
+    }
+
+    @Test
+    fun `allowed hosts accept mesrs and onou subdomains and reject untrusted domains`() {
+        assertTrue(ProgresEndpoints.isAllowedHost("progres.mesrs.dz"))
+        assertTrue(ProgresEndpoints.isAllowedHost("api-webetu.mesrs.dz"))
+        assertTrue(ProgresEndpoints.isAllowedHost("quittance.mesrs.dz"))
+        assertTrue(ProgresEndpoints.isAllowedHost("gs-api.onou.dz"))
+        assertTrue(ProgresEndpoints.isAllowedHost("mybus.mesrs.dz"))
+        assertTrue(ProgresEndpoints.isAllowedHost("sub.service.onou.dz"))
+        assertFalse(ProgresEndpoints.isAllowedHost("evil.example.com"))
+        assertFalse(ProgresEndpoints.isAllowedHost("mesrs.dz.attacker.com"))
+    }
+
+    @Test
+    fun `hmac request signer produces deterministic lowercase 64-char sha256 hex signature`() {
+        val headers = RequestSigner.generateHeaders(
+            bodyString = """{"hello":"world"}""",
+            timestampSeconds = "1700000000",
+            nonce = "550e8400-e29b-41d4-a716-446655440000"
+        )
+        assertEquals("okhttp/4.12.0", headers.userAgent)
+        assertEquals("1700000000", headers.timestamp)
+        assertEquals(64, headers.signatureHex.length)
+        assertTrue(headers.signatureHex.all { it in '0'..'9' || it in 'a'..'f' })
+
+        val same = RequestSigner.computeHmacSha256Hex(
+            timestamp = "1700000000",
+            nonce = "550e8400-e29b-41d4-a716-446655440000",
+            bodyString = """{"hello":"world"}"""
+        )
+        assertEquals(headers.signatureHex, same)
+    }
+
+    @Test
+    fun `offline qr code generator builds valid square matrix with finder patterns`() {
+        val url = "https://progres.mesrs.dz/checkInscription/550e8400-e29b-41d4-a716-446655440000"
+        val matrix = QrCodeGenerator.encode(url)
+        val n = matrix.size
+        assertTrue(n >= 29)
+        assertEquals(n, matrix[0].size)
+        // Top-left finder pattern center (3,3) is dark, ring (1,1) is light, border (0,0) is dark
+        assertTrue(matrix[0][0])
+        assertFalse(matrix[1][1])
+        assertTrue(matrix[3][3])
+        // Top-right finder pattern border
+        assertTrue(matrix[0][n - 1])
+        assertTrue(matrix[3][n - 4])
+        // Bottom-left finder pattern border
+        assertTrue(matrix[n - 1][0])
+        assertTrue(matrix[n - 4][3])
+    }
+
+    @Test
+    fun `algerian wilayas map covers all 58 codes in arabic and french`() {
+        assertEquals(58, AlgeriaWilayas.ALL.size)
+        assertEquals("الجزائر", AlgeriaWilayas.resolveName("16", isArabic = true))
+        assertEquals("Alger", AlgeriaWilayas.resolveName("16", isArabic = false))
+        assertEquals("المنيعة", AlgeriaWilayas.resolveName("58", isArabic = true))
+        assertEquals("Oran", AlgeriaWilayas.resolveName("31", isArabic = false))
+    }
+
+    @Test
+    fun `new parsers handle config, exam schedule, onou meals, and mybus payloads`() {
+        val config = ProgresSchemaValidator.parseAppConfiguration(
+            """{"urlApiOnou":"https://gs-api.onou.dz/api","urlApiTrans":"https://mybus.mesrs.dz/api"}"""
+        )
+        assertEquals("https://gs-api.onou.dz/api", config.urlApiOnou)
+        assertEquals("https://mybus.mesrs.dz/api", config.urlApiTrans)
+
+        val exams = ProgresSchemaValidator.parseExamSchedule(
+            """[{"id":7,"mcLibelleFr":"Analyse","mcLibelleAr":"تحليل","dateExamen":"2026-06-01","heureDebut":"08:30","refLieuDesignation":"Amphi A"}]"""
+        )
+        assertEquals(1, exams.size)
+        assertEquals("Amphi A", exams[0].lieu)
+
+        val depots = ProgresSchemaValidator.parseOnouDepots(
+            """[{"idDepot":123,"nomDepot":"Resto Central"}]"""
+        )
+        assertEquals(1, depots.size)
+        assertEquals(123, depots[0].idDepot)
+
+        val reservations = ProgresSchemaValidator.parseMealReservations(
+            """[{"id":"r1","date_reserve":"2026-06-02","menu_type":2,"idDepot":123,"depot_name":"Resto Central"}]"""
+        )
+        assertEquals(1, reservations.size)
+        assertEquals(2, reservations[0].menuType)
+
+        val busLines = ProgresSchemaValidator.parseBusLines(
+            """[{"id":"line-1","name":"Bab Ezzouar - Alger","start":"USTHB","end":"Place du 1er Mai"}]"""
+        )
+        assertEquals(1, busLines.size)
+        assertEquals("line-1", busLines[0].id)
+
+        val starts = ProgresSchemaValidator.parseBusStarts("""["07:30","08:00","09:15"]""")
+        assertEquals(3, starts.size)
+        assertEquals("07:30", starts[0].time)
+    }
+
+    @Test
+    fun `webetu crypto produces required headers and matches quitus and throttling constants`() {
+        val headers = WebetuCrypto.generateHeaders(
+            bodyJson = """{"username":"u","password":"p"}""",
+            timestampSeconds = "1730000000",
+            nonce = "11111111-2222-3333-4444-555555555555"
+        )
+        assertEquals("okhttp/4.12.0", headers.userAgent)
+        assertEquals("application/json", headers.contentType)
+        assertEquals("application/json, text/plain, */*", headers.accept)
+        assertEquals(64, headers.signatureHex.length)
+        assertEquals("/infos/bac/abc-123/quitus", ProgresEndpoints.studentDischargeWebetu("abc-123"))
+        assertEquals(3, ProgresApiClient.MAX_CONCURRENT_REQUESTS)
+        assertEquals(120L, ProgresApiClient.MIN_REQUEST_SPACING_MS)
+        assertEquals(86_400_000L, ProgresApiClient.CONFIG_CACHE_TTL_MS)
     }
 }

@@ -27,10 +27,19 @@ val SpaceGroteskFamily = FontFamily(
  */
 val TabularGradeTextStyle = TextStyle(
     fontFamily = SpaceGroteskFamily,
-    fontWeight = FontWeight.Bold,
+    fontWeight = FontWeight.SemiBold,
+    fontSize = 15.sp,
+    lineHeight = 20.sp,
     fontFeatureSettings = "tnum"
 )
 
+/**
+ * Unified Design System Type Scale:
+ * - Title: 24.sp
+ * - Section: 18.sp
+ * - Body: 15.sp
+ * - Caption: 12.sp
+ */
 fun buildDarajaTypography(isArabic: Boolean): Typography {
     val primaryFamily = if (isArabic) IbmPlexSansArabicFamily else SpaceGroteskFamily
     val bodyFamily = IbmPlexSansArabicFamily
@@ -38,8 +47,8 @@ fun buildDarajaTypography(isArabic: Boolean): Typography {
         displayLarge = TextStyle(
             fontFamily = primaryFamily,
             fontWeight = FontWeight.Bold,
-            fontSize = 32.sp,
-            lineHeight = 40.sp,
+            fontSize = 24.sp,
+            lineHeight = 32.sp,
             fontFeatureSettings = "tnum"
         ),
         headlineMedium = TextStyle(
@@ -51,14 +60,14 @@ fun buildDarajaTypography(isArabic: Boolean): Typography {
         titleLarge = TextStyle(
             fontFamily = primaryFamily,
             fontWeight = FontWeight.Bold,
-            fontSize = 19.sp,
-            lineHeight = 26.sp
+            fontSize = 24.sp,
+            lineHeight = 32.sp
         ),
         titleMedium = TextStyle(
-            fontFamily = bodyFamily,
+            fontFamily = primaryFamily,
             fontWeight = FontWeight.SemiBold,
-            fontSize = 16.sp,
-            lineHeight = 22.sp
+            fontSize = 18.sp,
+            lineHeight = 24.sp
         ),
         bodyLarge = TextStyle(
             fontFamily = bodyFamily,
@@ -69,21 +78,28 @@ fun buildDarajaTypography(isArabic: Boolean): Typography {
         bodyMedium = TextStyle(
             fontFamily = bodyFamily,
             fontWeight = FontWeight.Normal,
-            fontSize = 13.sp,
-            lineHeight = 19.sp
+            fontSize = 15.sp,
+            lineHeight = 22.sp
+        ),
+        bodySmall = TextStyle(
+            fontFamily = bodyFamily,
+            fontWeight = FontWeight.Normal,
+            fontSize = 12.sp,
+            lineHeight = 16.sp,
+            fontFeatureSettings = "tnum"
         ),
         labelLarge = TextStyle(
             fontFamily = primaryFamily,
-            fontWeight = FontWeight.SemiBold,
-            fontSize = 13.sp,
-            lineHeight = 18.sp,
+            fontWeight = FontWeight.Medium,
+            fontSize = 12.sp,
+            lineHeight = 16.sp,
             fontFeatureSettings = "tnum"
         ),
         labelSmall = TextStyle(
             fontFamily = bodyFamily,
             fontWeight = FontWeight.Medium,
-            fontSize = 11.sp,
-            lineHeight = 15.sp,
+            fontSize = 12.sp,
+            lineHeight = 16.sp,
             fontFeatureSettings = "tnum"
         )
     )

@@ -18,15 +18,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Code
-import androidx.compose.material.icons.filled.DeleteForever
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.NotificationsActive
-import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.filled.Security
-import androidx.compose.material.icons.filled.WarningAmber
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -51,19 +50,20 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.example.api.EstimatedAverageCalculator
 import com.example.api.VerbatimNumber
 import com.example.i18n.AppLanguage
+import com.example.i18n.BidiText
 import com.example.ui.components.AuroraStateIllustration
+import com.example.ui.components.DarajaLoadingSkeleton
+import com.example.ui.components.DarajaScreenHeader
 import com.example.ui.components.GlassCard
 import com.example.ui.components.OfficialSourceHeader
 import com.example.ui.components.VerbatimCircularAverageRing
 import com.example.ui.components.VerbatimGradeBadge
 import com.example.ui.theme.AuroraCyan
-import com.example.ui.theme.AuroraMagenta
 import com.example.ui.theme.AuroraViolet
 import com.example.ui.theme.GradeAmber
 import com.example.ui.theme.GradeCoral
@@ -71,9 +71,9 @@ import com.example.ui.theme.GradeEmerald
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.LocalDarajaStrings
 import com.example.ui.theme.TabularGradeTextStyle
-import com.example.ui.theme.gradeColorFor
 import com.example.viewmodel.DarajaSubScreen
 import com.example.viewmodel.DarajaUiState
+import com.example.viewmodel.StepStatus
 import java.util.Locale
 
 @Composable
@@ -86,27 +86,29 @@ fun SettingsScreen(
     onToggleScreenshotProtection: (Boolean) -> Unit = {},
     onToggleNotifications: (Boolean) -> Unit,
     onCheckGradesNow: () -> Unit,
-    onOpenSubScreen: (DarajaSubScreen) -> Unit,
+    onOpenSubScreen: (DarajaSubScreen) -> Unit = {},
     onWipeAndLogout: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val strings = LocalDarajaStrings.current
     var showPinSetupInput by rememberSaveable { mutableStateOf(false) }
     var newPinValue by rememberSaveable { mutableStateOf("") }
+    // Settings -> About -> Diagnostics: collapsed and off by default
+    var showDiagnostics by rememberSaveable { mutableStateOf(false) }
 
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        Text(
-            text = strings.settingsScreenTitle,
-            style = MaterialTheme.typography.headlineMedium,
-            color = MaterialTheme.colorScheme.onSurface
+        DarajaScreenHeader(
+            title = strings.settingsScreenTitle,
+            lastSyncedIso = uiState.lastSyncedIso,
+            isStaleOffline = uiState.isStaleOffline
         )
 
-        // 1. Language & RTL/LTR Direction
-        GlassCard(glowColor = AuroraCyan, modifier = Modifier.fillMaxWidth()) {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        // 1. Language
+        GlassCard(modifier = Modifier.fillMaxWidth()) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(
                     text = strings.languageSection,
                     style = MaterialTheme.typography.titleMedium,
@@ -122,24 +124,26 @@ fun SettingsScreen(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier
                                 .weight(1f)
-                                .clip(RoundedCornerShape(14.dp))
+                                .clip(RoundedCornerShape(16.dp))
                                 .background(
-                                    if (selected) AuroraViolet.copy(alpha = 0.30f)
-                                    else Color.White.copy(alpha = 0.05f)
+                                    if (selected) AuroraViolet.copy(alpha = 0.24f)
+                                    else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f)
                                 )
                                 .border(
                                     1.dp,
-                                    if (selected) AuroraCyan else Color.White.copy(alpha = 0.12f),
-                                    RoundedCornerShape(14.dp)
+                                    if (selected) AuroraCyan else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f),
+                                    RoundedCornerShape(16.dp)
                                 )
                                 .clickable { onSelectLanguage(lang) }
-                                .padding(vertical = 10.dp)
+                                .padding(vertical = 12.dp, horizontal = 4.dp)
                                 .testTag("settings_lang_${lang.code}")
                         ) {
                             Text(
                                 text = lang.nativeLabel,
                                 style = MaterialTheme.typography.labelLarge,
-                                color = if (selected) AuroraCyan else MaterialTheme.colorScheme.onSurface
+                                color = if (selected) AuroraCyan else MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                     }
@@ -147,9 +151,9 @@ fun SettingsScreen(
             }
         }
 
-        // 2. Theme (Aurora Dark #0B0B1A / Pearl Light #F5F6FF)
-        GlassCard(glowColor = AuroraViolet, modifier = Modifier.fillMaxWidth()) {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        // 2. Theme
+        GlassCard(modifier = Modifier.fillMaxWidth()) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(
                     text = strings.themeSection,
                     style = MaterialTheme.typography.titleMedium,
@@ -157,22 +161,22 @@ fun SettingsScreen(
                 )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     val darkSelected = uiState.isDarkTheme
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(14.dp))
+                            .clip(RoundedCornerShape(16.dp))
                             .background(
-                                if (darkSelected) AuroraViolet.copy(alpha = 0.30f)
-                                else Color.White.copy(alpha = 0.05f)
+                                if (darkSelected) AuroraViolet.copy(alpha = 0.24f)
+                                else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f)
                             )
                             .border(
                                 1.dp,
-                                if (darkSelected) AuroraCyan else Color.White.copy(alpha = 0.12f),
-                                RoundedCornerShape(14.dp)
+                                if (darkSelected) AuroraCyan else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f),
+                                RoundedCornerShape(16.dp)
                             )
                             .clickable { onToggleTheme(true) }
                             .padding(vertical = 12.dp)
@@ -188,15 +192,15 @@ fun SettingsScreen(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(14.dp))
+                            .clip(RoundedCornerShape(16.dp))
                             .background(
-                                if (!darkSelected) AuroraViolet.copy(alpha = 0.30f)
-                                else Color.White.copy(alpha = 0.05f)
+                                if (!darkSelected) AuroraViolet.copy(alpha = 0.24f)
+                                else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f)
                             )
                             .border(
                                 1.dp,
-                                if (!darkSelected) AuroraCyan else Color.White.copy(alpha = 0.12f),
-                                RoundedCornerShape(14.dp)
+                                if (!darkSelected) AuroraCyan else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f),
+                                RoundedCornerShape(16.dp)
                             )
                             .clickable { onToggleTheme(false) }
                             .padding(vertical = 12.dp)
@@ -212,14 +216,14 @@ fun SettingsScreen(
             }
         }
 
-        // 3. Security & PIN Auto-Lock (60s) + FLAG_SECURE + AES-GCM
-        GlassCard(glowColor = GradeEmerald, modifier = Modifier.fillMaxWidth()) {
+        // 3. Security & Privacy
+        GlassCard(modifier = Modifier.fillMaxWidth()) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
-                        imageVector = Icons.Default.Security,
+                        imageVector = Icons.Outlined.Shield,
                         contentDescription = null,
-                        tint = GradeEmerald,
+                        tint = AuroraCyan,
                         modifier = Modifier.size(20.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
@@ -234,11 +238,11 @@ fun SettingsScreen(
                     text = strings.appLockPinTitle,
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurface,
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = FontWeight.Medium
                 )
                 Text(
                     text = strings.appLockPinSubtitle,
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
@@ -252,48 +256,49 @@ fun SettingsScreen(
                         modifier = Modifier.weight(1f)
                     ) {
                         Icon(
-                            imageVector = Icons.Default.CheckCircle,
+                            imageVector = Icons.Outlined.CheckCircle,
                             contentDescription = null,
                             tint = if (uiState.screenshotProtectionEnabled) GradeEmerald else AuroraCyan,
                             modifier = Modifier.size(16.dp)
                         )
-                        Spacer(modifier = Modifier.width(6.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = strings.screenshotProtectionActive,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (uiState.screenshotProtectionEnabled) GradeEmerald else MaterialTheme.colorScheme.onSurfaceVariant
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface
                         )
                     }
                     Switch(
                         checked = uiState.screenshotProtectionEnabled,
                         onCheckedChange = onToggleScreenshotProtection,
-                        colors = SwitchDefaults.colors(checkedThumbColor = GradeEmerald),
+                        colors = SwitchDefaults.colors(checkedThumbColor = AuroraCyan),
                         modifier = Modifier.testTag("flag_secure_toggle_switch")
                     )
                 }
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
-                        imageVector = Icons.Default.Lock,
+                        imageVector = Icons.Outlined.Lock,
                         contentDescription = null,
                         tint = AuroraCyan,
                         modifier = Modifier.size(16.dp)
                     )
-                    Spacer(modifier = Modifier.width(6.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = strings.aesGcmCacheActive,
                         style = MaterialTheme.typography.labelSmall,
-                        color = AuroraCyan
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
 
                 if (uiState.isPinConfigured) {
                     OutlinedButton(
                         onClick = onDisablePin,
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(16.dp),
                         border = BorderStroke(1.dp, GradeAmber.copy(alpha = 0.5f)),
                         modifier = Modifier
                             .fillMaxWidth()
+                            .height(48.dp)
                             .testTag("disable_pin_button")
                     ) {
                         Text(strings.disablePinButton, color = GradeAmber)
@@ -311,10 +316,11 @@ fun SettingsScreen(
                                     newPinValue = it
                                 }
                             },
-                            label = { Text("4-Digit PIN") },
+                            label = { Text(strings.pinDigitsLabel) },
                             visualTransformation = PasswordVisualTransformation(),
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
                             singleLine = true,
+                            shape = RoundedCornerShape(16.dp),
                             modifier = Modifier
                                 .weight(1f)
                                 .testTag("setup_pin_input")
@@ -328,19 +334,26 @@ fun SettingsScreen(
                                 }
                             },
                             enabled = newPinValue.length == 4,
-                            colors = ButtonDefaults.buttonColors(containerColor = AuroraViolet),
-                            modifier = Modifier.testTag("save_pin_button")
+                            shape = RoundedCornerShape(16.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = AuroraViolet,
+                                contentColor = Color.White
+                            ),
+                            modifier = Modifier
+                                .height(48.dp)
+                                .testTag("save_pin_button")
                         ) {
-                            Text("OK")
+                            Text(strings.confirmButton)
                         }
                     }
                 } else {
                     OutlinedButton(
                         onClick = { showPinSetupInput = true },
-                        shape = RoundedCornerShape(14.dp),
-                        border = BorderStroke(1.dp, AuroraCyan.copy(alpha = 0.5f)),
+                        shape = RoundedCornerShape(16.dp),
+                        border = BorderStroke(1.dp, AuroraCyan.copy(alpha = 0.45f)),
                         modifier = Modifier
                             .fillMaxWidth()
+                            .height(48.dp)
                             .testTag("enable_pin_button")
                     ) {
                         Text(strings.setPinButton, color = AuroraCyan)
@@ -349,9 +362,9 @@ fun SettingsScreen(
             }
         }
 
-        // 4. Periodic Background New-Grade Notifications (30-60m with jitter)
-        GlassCard(glowColor = AuroraCyan, modifier = Modifier.fillMaxWidth()) {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        // 4. Notifications
+        GlassCard(modifier = Modifier.fillMaxWidth()) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -362,7 +375,7 @@ fun SettingsScreen(
                         modifier = Modifier.weight(1f)
                     ) {
                         Icon(
-                            imageVector = Icons.Default.NotificationsActive,
+                            imageVector = Icons.Outlined.Notifications,
                             contentDescription = null,
                             tint = AuroraCyan,
                             modifier = Modifier.size(20.dp)
@@ -385,25 +398,27 @@ fun SettingsScreen(
                 Text(
                     text = strings.backgroundGradeCheckTitle,
                     style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurface
+                    color = MaterialTheme.colorScheme.onSurface,
+                    fontWeight = FontWeight.Medium
                 )
                 Text(
                     text = strings.backgroundGradeCheckSubtitle,
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Text(
-                    text = "${strings.nextScheduledCheckPrefix} ${uiState.nextBackgroundCheckMinutes} min",
-                    style = TabularGradeTextStyle.copy(fontSize = 13.sp),
+                    text = "${strings.nextScheduledCheckPrefix} ${BidiText.ltr(uiState.nextBackgroundCheckMinutes.toString())} ${strings.minutesUnit}",
+                    style = MaterialTheme.typography.labelSmall,
                     color = AuroraCyan
                 )
 
                 OutlinedButton(
                     onClick = onCheckGradesNow,
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(16.dp),
                     border = BorderStroke(1.dp, AuroraCyan.copy(alpha = 0.45f)),
                     modifier = Modifier
                         .fillMaxWidth()
+                        .height(48.dp)
                         .testTag("manual_check_grades_button")
                 ) {
                     Text(strings.checkGradesNowButton, color = AuroraCyan)
@@ -411,30 +426,123 @@ fun SettingsScreen(
             }
         }
 
-        // 5. Server Contract & Unverified Audit Sheet
-        GlassCard(glowColor = AuroraViolet, modifier = Modifier.fillMaxWidth()) {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(
-                    text = strings.contractAndAuditSection,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                OutlinedButton(
-                    onClick = { onOpenSubScreen(DarajaSubScreen.SERVER_CONTRACT_AUDIT) },
-                    shape = RoundedCornerShape(14.dp),
-                    border = BorderStroke(1.dp, AuroraViolet.copy(alpha = 0.5f)),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("settings_open_contract_audit_btn")
-                ) {
+        // 5. About (Unofficial Disclaimer appears ONCE here + Collapsed Diagnostics off by default)
+        GlassCard(modifier = Modifier.fillMaxWidth()) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
-                        imageVector = Icons.Default.Code,
+                        imageVector = Icons.Outlined.Info,
                         contentDescription = null,
                         tint = AuroraCyan,
-                        modifier = Modifier.size(18.dp)
+                        modifier = Modifier.size(20.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text(strings.viewServerContractButton, color = AuroraCyan)
+                    Text(
+                        text = strings.aboutSectionTitle,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+
+                Text(
+                    text = "${strings.appName} — ${strings.appSubtitle}",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    fontWeight = FontWeight.Medium
+                )
+
+                Text(
+                    text = strings.officialSource,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                // Mandatory Disclaimer (appears once, in Settings -> About)
+                Text(
+                    text = strings.unofficialDisclaimer,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("settings_unofficial_disclaimer")
+                )
+
+                // Diagnostics: collapsed and off by default
+                OutlinedButton(
+                    onClick = { showDiagnostics = !showDiagnostics },
+                    shape = RoundedCornerShape(16.dp),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.16f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("settings_diagnostics_toggle")
+                ) {
+                    Text(
+                        text = if (showDiagnostics) strings.hideDiagnosticsLabel else strings.showDiagnosticsLabel,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
+                if (showDiagnostics) {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.04f))
+                            .padding(12.dp)
+                            .testTag("settings_diagnostics_panel")
+                    ) {
+                        Text(
+                            text = strings.diagnosticsTitle,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = AuroraCyan
+                        )
+                        if (uiState.syncStepDiagnostics.isEmpty()) {
+                            Text(
+                                text = strings.noDiagnosticsRecorded,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        } else {
+                            uiState.syncStepDiagnostics.forEach { diag ->
+                                val statusColor = when (diag.status) {
+                                    StepStatus.SUCCESS -> GradeEmerald
+                                    StepStatus.CACHED_OFFLINE -> GradeAmber
+                                    StepStatus.LOADING -> AuroraCyan
+                                    StepStatus.FAILED -> GradeCoral
+                                }
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = BidiText.ltr(diag.stepName),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text(
+                                            text = BidiText.ltr(diag.detail),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = statusColor
+                                        )
+                                    }
+                                    if (diag.technicalDetails != null) {
+                                        Text(
+                                            text = BidiText.ltr(diag.technicalDetails.formatMultiLineReport()),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -444,31 +552,23 @@ fun SettingsScreen(
             onClick = onWipeAndLogout,
             shape = RoundedCornerShape(16.dp),
             colors = ButtonDefaults.buttonColors(
-                containerColor = GradeCoral.copy(alpha = 0.22f),
+                containerColor = GradeCoral.copy(alpha = 0.16f),
                 contentColor = GradeCoral
             ),
             modifier = Modifier
                 .fillMaxWidth()
-                .height(52.dp)
-                .border(1.dp, GradeCoral.copy(alpha = 0.5f), RoundedCornerShape(16.dp))
+                .height(48.dp)
+                .border(1.dp, GradeCoral.copy(alpha = 0.45f), RoundedCornerShape(16.dp))
                 .testTag("wipe_and_logout_button")
         ) {
-            Icon(imageVector = Icons.Default.DeleteForever, contentDescription = null)
+            Icon(
+                imageVector = Icons.Outlined.DeleteOutline,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp)
+            )
             Spacer(modifier = Modifier.width(8.dp))
-            Text(strings.wipeAndLogoutButton, fontWeight = FontWeight.Bold)
+            Text(strings.wipeAndLogoutButton, fontWeight = FontWeight.SemiBold)
         }
-
-        // 7. Mandatory Disclaimer
-        Text(
-            text = strings.unofficialDisclaimer,
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 8.dp)
-                .testTag("settings_unofficial_disclaimer")
-        )
     }
 }
 
@@ -508,20 +608,20 @@ fun EstimatedAverageSubScreen(
             onBack = onBack
         )
 
-        // Mandatory Prominent Badge: "Estimate – not official"
+        // Prominent Badge: "Estimate – not official"
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
-                .background(GradeAmber.copy(alpha = 0.16f))
-                .border(1.dp, GradeAmber.copy(alpha = 0.55f), RoundedCornerShape(16.dp))
-                .padding(14.dp)
+                .clip(RoundedCornerShape(20.dp))
+                .background(GradeAmber.copy(alpha = 0.14f))
+                .border(1.dp, GradeAmber.copy(alpha = 0.45f), RoundedCornerShape(20.dp))
+                .padding(16.dp)
                 .testTag("estimate_not_official_banner")
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
-                        imageVector = Icons.Default.WarningAmber,
+                        imageVector = Icons.Outlined.WarningAmber,
                         contentDescription = null,
                         tint = GradeAmber,
                         modifier = Modifier.size(20.dp)
@@ -530,8 +630,7 @@ fun EstimatedAverageSubScreen(
                     Text(
                         text = strings.estimateNotOfficialBadge,
                         style = MaterialTheme.typography.titleMedium,
-                        color = GradeAmber,
-                        fontWeight = FontWeight.Bold
+                        color = GradeAmber
                     )
                 }
                 Text(
@@ -542,10 +641,10 @@ fun EstimatedAverageSubScreen(
             }
         }
 
-        GlassCard(glowColor = AuroraViolet, modifier = Modifier.fillMaxWidth()) {
+        GlassCard(modifier = Modifier.fillMaxWidth()) {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 val estNumber = estimate.estimatedAverage?.let {
@@ -559,8 +658,8 @@ fun EstimatedAverageSubScreen(
                     label = strings.estimateNotOfficialBadge
                 )
                 Text(
-                    text = "${strings.publishedModulesCountLabel} ${estimate.completeModulesCount} / ${estimate.totalModulesCount}",
-                    style = TabularGradeTextStyle.copy(fontSize = 13.sp),
+                    text = "${strings.publishedModulesCountLabel} ${BidiText.ltr("${estimate.completeModulesCount} / ${estimate.totalModulesCount}")}",
+                    style = MaterialTheme.typography.labelSmall,
                     color = AuroraCyan
                 )
             }
@@ -568,38 +667,45 @@ fun EstimatedAverageSubScreen(
 
         if (estimate.items.isEmpty()) {
             AuroraStateIllustration(
-                title = strings.notPublishedYet,
-                subtitle = strings.estimateNotOfficialBadge,
-                accentColor = AuroraViolet
+                title = strings.notPublishedYet
             )
         } else {
-            estimate.items.forEach { item ->
-                GlassCard(modifier = Modifier.fillMaxWidth()) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = if (isArabic) item.subjectLabelAr else item.subjectLabelFr,
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            val coeffDisplay = item.subjectCoefficient?.toString() ?: strings.missingDash
-                            Text(
-                                text = "${strings.coefficientShort}: $coeffDisplay",
-                                style = TabularGradeTextStyle.copy(fontSize = 12.sp),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                estimate.items.forEach { item ->
+                    GlassCard(modifier = Modifier.fillMaxWidth()) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text(
+                                    text = BidiText.auto(if (isArabic) item.subjectLabelAr else item.subjectLabelFr),
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                val coeffDisplay = item.subjectCoefficient?.toString() ?: strings.missingDash
+                                Text(
+                                    text = "${strings.coefficientShort}: ${BidiText.ltr(coeffDisplay)}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(12.dp))
+                            val itemEst = item.estimatedModuleAverage?.let {
+                                VerbatimNumber(
+                                    rawText = String.format(Locale.US, "%.2f", it),
+                                    numericValue = it
+                                )
+                            }
+                            VerbatimGradeBadge(number = itemEst)
                         }
-                        val itemEst = item.estimatedModuleAverage?.let {
-                            VerbatimNumber(
-                                rawText = String.format(Locale.US, "%.2f", it),
-                                numericValue = it
-                            )
-                        }
-                        VerbatimGradeBadge(number = itemEst)
                     }
                 }
             }
@@ -627,39 +733,54 @@ fun AcademicDebtsSubScreen(
             isStaleOffline = uiState.isStaleOffline
         )
 
-        if (uiState.academicDebts.isEmpty()) {
+        if (uiState.isLoading && uiState.academicDebts.isEmpty()) {
+            DarajaLoadingSkeleton(cardCount = 2)
+        } else if (uiState.academicDebts.isEmpty()) {
             AuroraStateIllustration(
                 title = strings.noDebtsRecorded,
-                subtitle = "/infos/dettes/{uuid}",
                 accentColor = GradeEmerald
             )
         } else {
             uiState.academicDebts.forEach { yearDebt ->
                 Text(
-                    text = yearDebt.annee,
-                    style = MaterialTheme.typography.titleLarge,
+                    text = BidiText.ltr(yearDebt.annee),
+                    style = MaterialTheme.typography.titleMedium,
                     color = AuroraCyan
                 )
-                yearDebt.dette.forEach { course ->
-                    GlassCard(modifier = Modifier.fillMaxWidth()) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = if (isArabic) course.mcAr else course.mcFr,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Text(
-                                    text = if (isArabic) "${course.nar} • ${course.par}" else "${course.nfr} • ${course.pfr}",
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    yearDebt.dette.forEach { course ->
+                        GlassCard(modifier = Modifier.fillMaxWidth()) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Text(
+                                        text = BidiText.auto(if (isArabic) course.mcAr else course.mcFr),
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        fontWeight = FontWeight.Medium,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    val subText = if (isArabic) {
+                                        "${BidiText.auto(course.nar)} • ${BidiText.auto(course.par)}"
+                                    } else {
+                                        "${BidiText.auto(course.nfr)} • ${BidiText.auto(course.pfr)}"
+                                    }
+                                    Text(
+                                        text = subText,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(12.dp))
+                                VerbatimGradeBadge(number = course.md ?: course.m)
                             }
-                            VerbatimGradeBadge(number = course.md ?: course.m)
                         }
                     }
                 }
@@ -688,11 +809,11 @@ fun AcademicDischargeSubScreen(
             isStaleOffline = uiState.isStaleOffline
         )
 
-        if (discharge == null) {
+        if (uiState.isLoading && discharge == null) {
+            DarajaLoadingSkeleton(cardCount = 3)
+        } else if (discharge == null) {
             AuroraStateIllustration(
-                title = strings.notPublishedYet,
-                subtitle = "https://quittance.mesrs.dz/api/{uuid}/qitus",
-                accentColor = AuroraCyan
+                title = strings.notPublishedYet
             )
         } else {
             val rows = listOf(
@@ -702,31 +823,36 @@ fun AcademicDischargeSubScreen(
                 strings.residenceStatus to discharge.sitRu,
                 strings.scholarshipStatus to discharge.sitBrs
             )
-            rows.forEach { (label, cleared) ->
-                GlassCard(modifier = Modifier.fillMaxWidth()) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = label,
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        val color = if (cleared) GradeEmerald else GradeAmber
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(color.copy(alpha = 0.16f))
-                                .border(1.dp, color.copy(alpha = 0.5f), RoundedCornerShape(10.dp))
-                                .padding(horizontal = 10.dp, vertical = 5.dp)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                rows.forEach { (label, cleared) ->
+                    GlassCard(modifier = Modifier.fillMaxWidth()) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = if (cleared) strings.clearedBadge else strings.pendingBadge,
-                                style = MaterialTheme.typography.labelLarge,
-                                color = color
+                                text = label,
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                fontWeight = FontWeight.Medium,
+                                modifier = Modifier.weight(1f)
                             )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            val color = if (cleared) GradeEmerald else GradeAmber
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(color.copy(alpha = 0.14f))
+                                    .border(1.dp, color.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
+                                    .padding(horizontal = 12.dp, vertical = 6.dp)
+                            ) {
+                                Text(
+                                    text = if (cleared) strings.clearedBadge else strings.pendingBadge,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = color
+                                )
+                            }
                         }
                     }
                 }
@@ -741,9 +867,10 @@ fun ServerContractAuditSubScreen(
     modifier: Modifier = Modifier
 ) {
     BackHandler(onBack = onBack)
+    val strings = LocalDarajaStrings.current
 
     val verifiedEndpoints = listOf(
-        "POST https://progres.mesrs.dz/api/authentication/v1/",
+        "POST /authentication/v1/",
         "GET  /infos/bac/{uuid}/individu",
         "GET  /infos/bac/{uuid}/dias",
         "GET  /infos/AnneeAcademiqueEncours",
@@ -759,53 +886,26 @@ fun ServerContractAuditSubScreen(
         "GET  /infos/dia/{cardId}/groups",
         "GET  /infos/seanceEmploi/inscription/{enrollmentId}",
         "GET  /infos/dettes/{uuid}",
-        "GET  https://quittance.mesrs.dz/api/{uuid}/qitus"
-    )
-
-    val unverifiedItems = listOf(
-        "transcriptPdfDownload -> undefined (Throws NotConfiguredError: PDF file download endpoint is not present in attached github.com/AliAkrem/progres source; only JSON bilans are verified)",
-        "examScheduleTimetable -> undefined (Throws NotConfiguredError: Dedicated exam date/room schedule endpoint is not present in attached source; only weekly timetable /seanceEmploi and exam results /noteExamens are verified)"
+        "GET  /{uuid}/qitus"
     )
 
     Column(
         modifier = modifier
             .fillMaxWidth()
             .testTag("server_contract_audit_screen"),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         SubScreenTopBar(
-            title = "PROGRES Server Contract & Audit",
+            title = strings.diagnosticsTitle,
             onBack = onBack
         )
 
-        GlassCard(glowColor = GradeAmber, modifier = Modifier.fillMaxWidth()) {
+        GlassCard(modifier = Modifier.fillMaxWidth()) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    text = "Unverified in Attached Source (Throws NotConfiguredError)",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = GradeAmber
-                )
-                unverifiedItems.forEach { item ->
-                    Text(
-                        text = "• $item",
-                        style = TabularGradeTextStyle.copy(fontSize = 12.sp),
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                }
-            }
-        }
-
-        GlassCard(glowColor = AuroraCyan, modifier = Modifier.fillMaxWidth()) {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    text = "Verified Endpoints (github.com/AliAkrem/progres)",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = AuroraCyan
-                )
                 verifiedEndpoints.forEach { ep ->
                     Text(
-                        text = ep,
-                        style = TabularGradeTextStyle.copy(fontSize = 12.sp),
+                        text = BidiText.ltr(ep),
+                        style = TabularGradeTextStyle,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                 }
@@ -828,15 +928,15 @@ private fun SubScreenTopBar(
             modifier = Modifier.testTag("subscreen_back_button")
         ) {
             Icon(
-                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                contentDescription = "Back",
+                imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
+                contentDescription = title,
                 tint = AuroraCyan
             )
         }
-        Spacer(modifier = Modifier.width(6.dp))
+        Spacer(modifier = Modifier.width(8.dp))
         Text(
             text = title,
-            style = MaterialTheme.typography.titleLarge,
+            style = MaterialTheme.typography.headlineMedium,
             color = MaterialTheme.colorScheme.onSurface
         )
     }

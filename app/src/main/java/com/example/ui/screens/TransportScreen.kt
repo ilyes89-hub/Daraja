@@ -1,0 +1,491 @@
+package com.example.ui.screens
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.outlined.DirectionsBus
+import androidx.compose.material.icons.outlined.LocationSearching
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.StarBorder
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.delay
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.example.api.BusLine
+import com.example.api.BusStartTime
+import com.example.i18n.AlgeriaWilayas
+import com.example.i18n.AppLanguage
+import com.example.i18n.BidiText
+import com.example.ui.components.AuroraStateIllustration
+import com.example.ui.components.DarajaLoadingSkeleton
+import com.example.ui.components.GlassCard
+import com.example.ui.theme.AuroraCyan
+import com.example.ui.theme.AuroraViolet
+import com.example.ui.theme.GradeAmber
+import com.example.ui.theme.GradeEmerald
+import com.example.ui.theme.LocalAppLanguage
+import com.example.ui.theme.LocalDarajaStrings
+import com.example.ui.theme.TabularGradeTextStyle
+import com.example.viewmodel.DarajaUiState
+import java.util.Calendar
+import java.util.TimeZone
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun TransportScreen(
+    uiState: DarajaUiState,
+    onBack: () -> Unit,
+    onSearchLines: (String) -> Unit,
+    onAutoSuggestWilaya: () -> Unit,
+    onSelectLine: (BusLine) -> Unit,
+    onToggleFavorite: (BusLine) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    BackHandler(onBack = onBack)
+
+    val strings = LocalDarajaStrings.current
+    val isArabic = LocalAppLanguage.current == AppLanguage.ARABIC
+    var searchQuery by rememberSaveable { mutableStateOf("") }
+    var filterFavoritesOnly by rememberSaveable { mutableStateOf(false) }
+
+    val wilayaDisplay = remember(uiState.wilayaInscription, uiState.accommodations, isArabic) {
+        val code = uiState.wilayaInscription?.wilayaCode
+            ?: uiState.accommodations.firstOrNull()?.wilayaCode
+        AlgeriaWilayas.resolveName(code, isArabic)
+            ?: uiState.wilayaInscription?.let { if (isArabic) it.wilayaLabelAr else it.wilayaLabelFr }
+    }
+
+    val favoriteIds = remember(uiState.favoriteBusLines) {
+        uiState.favoriteBusLines.map { it.id }.toSet()
+    }
+
+    // Live Algeria time (UTC+1) in minutes since midnight, refreshed every 30s
+    var nowMinutes by remember {
+        mutableIntStateOf(currentAlgeriaMinutesSinceMidnight())
+    }
+    LaunchedEffect(Unit) {
+        while (true) {
+            nowMinutes = currentAlgeriaMinutesSinceMidnight()
+            delay(30_000L)
+        }
+    }
+
+    val nextDeparture = remember(uiState.busStartTimes, nowMinutes) {
+        uiState.busStartTimes
+            .mapNotNull { start ->
+                val mins = parseTimeToMinutes(start.time) ?: return@mapNotNull null
+                val diff = mins - nowMinutes
+                if (diff >= 0) start to diff else null
+            }
+            .minByOrNull { it.second }
+    }
+
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        // Header
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            IconButton(
+                onClick = onBack,
+                modifier = Modifier.testTag("transport_back_button")
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
+                    contentDescription = strings.backButtonLabel,
+                    tint = MaterialTheme.colorScheme.onSurface
+                )
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = strings.transportTitle,
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = strings.transportSubtitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+
+        // Search + Auto-suggest card
+        GlassCard(modifier = Modifier.fillMaxWidth()) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    placeholder = { Text(strings.searchBusPlaceholder) },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Outlined.Search,
+                            contentDescription = null,
+                            tint = AuroraCyan
+                        )
+                    },
+                    singleLine = true,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("bus_search_input")
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Button(
+                        onClick = { onSearchLines(searchQuery) },
+                        enabled = searchQuery.isNotBlank(),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = AuroraViolet,
+                            contentColor = Color.White
+                        ),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .testTag("bus_search_button")
+                    ) {
+                        Text(strings.searchButton)
+                    }
+
+                    OutlinedButton(
+                        onClick = onAutoSuggestWilaya,
+                        shape = RoundedCornerShape(16.dp),
+                        border = BorderStroke(1.dp, AuroraCyan.copy(alpha = 0.55f)),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .testTag("bus_autosuggest_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.LocationSearching,
+                            contentDescription = null,
+                            tint = AuroraCyan,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = wilayaDisplay ?: strings.autoSuggestWilayaButton,
+                            color = AuroraCyan,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+        }
+
+        // All / Favorites Segmented Filter
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f))
+                .border(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f), RoundedCornerShape(16.dp))
+                .padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            listOf(
+                false to strings.transportFilterAll,
+                true to "${strings.transportFilterFavorites} (${uiState.favoriteBusLines.size})"
+            ).forEach { (isFavTab, label) ->
+                val active = filterFavoritesOnly == isFavTab
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (active) AuroraViolet.copy(alpha = 0.28f) else Color.Transparent)
+                        .clickable { filterFavoritesOnly = isFavTab }
+                        .testTag(if (isFavTab) "transport_filter_favorites" else "transport_filter_all")
+                ) {
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = if (active) AuroraCyan else MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+
+        // Favorite lines (shown in Favorites tab or above results in All tab)
+        if (uiState.favoriteBusLines.isNotEmpty() && (filterFavoritesOnly || uiState.busSearchResults.isEmpty())) {
+            Text(
+                text = strings.favoriteLinesTitle,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                uiState.favoriteBusLines.forEach { fav ->
+                    val asBusLine = BusLine(fav.id, fav.name, fav.startStation, fav.endStation, null)
+                    BusLineCard(
+                        line = asBusLine,
+                        isSelected = uiState.selectedBusLine?.id == fav.id,
+                        isFavorite = true,
+                        onSelect = { onSelectLine(asBusLine) },
+                        onToggleFavorite = { onToggleFavorite(asBusLine) }
+                    )
+                }
+            }
+        }
+
+        // Departure Times for Selected Line
+        val selectedLine = uiState.selectedBusLine
+        if (selectedLine != null) {
+            GlassCard(modifier = Modifier.fillMaxWidth()) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = strings.busDeparturesTitle,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                text = BidiText.auto(selectedLine.name),
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        if (nextDeparture != null) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(GradeEmerald.copy(alpha = 0.16f))
+                                    .border(1.dp, GradeEmerald.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
+                                    .padding(horizontal = 10.dp, vertical = 6.dp)
+                            ) {
+                                Text(
+                                    text = "${strings.nextBusLabel}: ${BidiText.ltr("${nextDeparture.first.time} (${nextDeparture.second} ${strings.minutesUnit})")}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = GradeEmerald,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
+                    }
+
+                    when {
+                        uiState.isBusLoading && uiState.busStartTimes.isEmpty() -> {
+                            DarajaLoadingSkeleton(cardCount = 1)
+                        }
+                        uiState.busStartTimes.isEmpty() -> {
+                            Text(
+                                text = strings.noBusDepartures,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        else -> {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                uiState.busStartTimes.forEach { start ->
+                                    val isNext = nextDeparture?.first == start
+                                    val chipColor = if (isNext) GradeEmerald else AuroraCyan
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(chipColor.copy(alpha = if (isNext) 0.22f else 0.10f))
+                                            .border(
+                                                1.dp,
+                                                chipColor.copy(alpha = if (isNext) 0.7f else 0.25f),
+                                                RoundedCornerShape(12.dp)
+                                            )
+                                            .padding(horizontal = 12.dp, vertical = 8.dp)
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Outlined.Schedule,
+                                                contentDescription = null,
+                                                tint = chipColor,
+                                                modifier = Modifier.size(14.dp)
+                                            )
+                                            Text(
+                                                text = BidiText.ltr(start.time),
+                                                style = TabularGradeTextStyle.copy(color = chipColor)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Search Results (hidden when filtering Favorites only)
+        if (!filterFavoritesOnly) {
+            when {
+                uiState.isBusLoading && uiState.busSearchResults.isEmpty() && selectedLine == null -> {
+                    DarajaLoadingSkeleton(cardCount = 2)
+                }
+                uiState.busSearchResults.isNotEmpty() -> {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        uiState.busSearchResults.forEach { line ->
+                            BusLineCard(
+                                line = line,
+                                isSelected = uiState.selectedBusLine?.id == line.id,
+                                isFavorite = line.id in favoriteIds,
+                                onSelect = { onSelectLine(line) },
+                                onToggleFavorite = { onToggleFavorite(line) }
+                            )
+                        }
+                    }
+                }
+                uiState.favoriteBusLines.isEmpty() -> {
+                    AuroraStateIllustration(
+                        title = strings.noBusLinesFound
+                    )
+                }
+            }
+        } else if (uiState.favoriteBusLines.isEmpty()) {
+            AuroraStateIllustration(
+                title = strings.noBusLinesFound
+            )
+        }
+    }
+}
+
+@Composable
+private fun BusLineCard(
+    line: BusLine,
+    isSelected: Boolean,
+    isFavorite: Boolean,
+    onSelect: () -> Unit,
+    onToggleFavorite: () -> Unit
+) {
+    val strings = LocalDarajaStrings.current
+    GlassCard(
+        glowColor = if (isSelected) AuroraCyan else null,
+        onClick = onSelect,
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("bus_line_${line.id}")
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.weight(1f)
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.DirectionsBus,
+                    contentDescription = null,
+                    tint = if (isSelected) AuroraCyan else AuroraViolet,
+                    modifier = Modifier.size(22.dp)
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = BidiText.auto(line.name),
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    val route = listOfNotNull(line.startStation, line.endStation).joinToString(" → ")
+                    if (route.isNotBlank()) {
+                        Text(
+                            text = BidiText.auto(route),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+            IconButton(
+                onClick = onToggleFavorite,
+                modifier = Modifier.testTag("bus_fav_${line.id}")
+            ) {
+                Icon(
+                    imageVector = if (isFavorite) Icons.Filled.Star else Icons.Outlined.StarBorder,
+                    contentDescription = if (isFavorite) strings.removeFavoriteLabel else strings.saveFavoriteLabel,
+                    tint = if (isFavorite) GradeAmber else MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+}
+
+private fun currentAlgeriaMinutesSinceMidnight(): Int {
+    val cal = Calendar.getInstance(TimeZone.getTimeZone("GMT+1"))
+    return cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
+}
+
+private fun parseTimeToMinutes(raw: String): Int? {
+    val match = Regex("(\\d{1,2}):(\\d{2})").find(raw) ?: return null
+    val h = match.groupValues[1].toIntOrNull() ?: return null
+    val m = match.groupValues[2].toIntOrNull() ?: return null
+    if (h !in 0..23 || m !in 0..59) return null
+    return h * 60 + m
+}

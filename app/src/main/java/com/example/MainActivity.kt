@@ -26,12 +26,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.WarningAmber
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -64,9 +65,12 @@ import com.example.ui.screens.ExamsScreen
 import com.example.ui.screens.GradesScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.LoginScreen
+import com.example.ui.screens.MealsScreen
 import com.example.ui.screens.ServerContractAuditSubScreen
 import com.example.ui.screens.SettingsScreen
+import com.example.ui.screens.StudentCardScreen
 import com.example.ui.screens.TranscriptsScreen
+import com.example.ui.screens.TransportScreen
 import com.example.ui.theme.AuroraCyan
 import com.example.ui.theme.DarajaAuroraTheme
 import com.example.ui.theme.GradeAmber
@@ -191,7 +195,7 @@ fun DarajaRootApp(
                         .fillMaxSize()
                         .windowInsetsPadding(WindowInsets.safeDrawing)
                         .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 18.dp, vertical = 14.dp)
+                        .padding(16.dp)
                 ) {
                     ServerContractAuditSubScreen(
                         onBack = viewModel::closeSubScreen,
@@ -220,7 +224,7 @@ fun DarajaRootApp(
                             .fillMaxSize()
                             .windowInsetsPadding(WindowInsets.safeDrawing)
                             .verticalScroll(scrollState)
-                            .padding(horizontal = 18.dp, vertical = 12.dp)
+                            .padding(horizontal = 16.dp, vertical = 16.dp)
                     ) {
                         Column(
                             modifier = Modifier
@@ -232,23 +236,54 @@ fun DarajaRootApp(
                                     color = AuroraCyan,
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(bottom = 10.dp)
+                                        .padding(bottom = 12.dp)
                                         .testTag("sync_progress_indicator")
                                 )
                             }
 
-                            // Active Banner Notice (StepFailure, SchemaMismatch, ServerDown, UnverifiedFeature, etc.)
                             val activeNotice = uiState.activeBannerNotice
                             if (activeNotice != null) {
                                 ActiveNoticeBanner(
                                     notice = activeNotice,
+                                    onRetry = {
+                                        viewModel.dismissBannerNotice()
+                                        viewModel.refreshAllOfficialData(false)
+                                    },
                                     onDismiss = viewModel::dismissBannerNotice
                                 )
                                 Spacer(modifier = Modifier.height(12.dp))
                             }
 
-                            // Direct deterministic screen rendering (never relies on initial opacity 0 animations)
                             when (uiState.activeSubScreen) {
+                                DarajaSubScreen.STUDENT_CARD -> {
+                                    StudentCardScreen(
+                                        uiState = uiState,
+                                        onBack = viewModel::closeSubScreen
+                                    )
+                                }
+
+                                DarajaSubScreen.MEALS -> {
+                                    MealsScreen(
+                                        uiState = uiState,
+                                        onBack = viewModel::closeSubScreen,
+                                        onLoadMeals = viewModel::loadMealsData,
+                                        onReserveMeals = viewModel::reserveMeals,
+                                        onCancelMeal = viewModel::cancelMealReservation,
+                                        onClearFeedback = viewModel::clearMealFeedback
+                                    )
+                                }
+
+                                DarajaSubScreen.TRANSPORT -> {
+                                    TransportScreen(
+                                        uiState = uiState,
+                                        onBack = viewModel::closeSubScreen,
+                                        onSearchLines = viewModel::searchBusLines,
+                                        onAutoSuggestWilaya = viewModel::autoSuggestBusByWilaya,
+                                        onSelectLine = viewModel::selectBusLine,
+                                        onToggleFavorite = viewModel::toggleFavoriteBusLine
+                                    )
+                                }
+
                                 DarajaSubScreen.ESTIMATED_AVERAGE -> {
                                     EstimatedAverageSubScreen(
                                         uiState = uiState,
@@ -289,19 +324,22 @@ fun DarajaRootApp(
                                         DarajaTab.GRADES -> GradesScreen(
                                             uiState = uiState,
                                             onRefresh = { viewModel.refreshAllOfficialData(false) },
-                                            onOpenSubScreen = viewModel::openSubScreen
+                                            onOpenSubScreen = viewModel::openSubScreen,
+                                            onSubmitAppeal = viewModel::submitGradeAppeal,
+                                            onClearAppealFeedback = viewModel::clearAppealFeedback
                                         )
 
                                         DarajaTab.EXAMS -> ExamsScreen(
                                             uiState = uiState,
                                             onRefresh = { viewModel.refreshAllOfficialData(false) },
-                                            onTriggerUnverifiedExamSchedule = viewModel::attemptExamRoomScheduleFetch
+                                            onTriggerUnverifiedExamSchedule = viewModel::refreshExamSchedule
                                         )
 
                                         DarajaTab.TRANSCRIPTS -> TranscriptsScreen(
                                             uiState = uiState,
                                             onRefresh = { viewModel.refreshAllOfficialData(false) },
-                                            onAttemptPdfDownload = viewModel::attemptTranscriptPdfDownload
+                                            onAttemptPdfDownload = viewModel::attemptTranscriptPdfDownload,
+                                            onOpenSubScreen = viewModel::openSubScreen
                                         )
 
                                         DarajaTab.SETTINGS -> SettingsScreen(
@@ -321,11 +359,11 @@ fun DarajaRootApp(
                             }
 
                             // Generous bottom padding so nothing is hidden behind the Floating Glass Bottom Nav
-                            Spacer(modifier = Modifier.height(112.dp))
+                            Spacer(modifier = Modifier.height(120.dp))
                         }
                     }
 
-                    // Detached Floating Glass Bottom Nav
+                    // Detached Floating Glass Bottom Nav (kept as is)
                     FloatingGlassBottomNav(
                         selectedTab = selectedTab,
                         onSelectTab = { newTab ->
@@ -344,99 +382,69 @@ fun DarajaRootApp(
 @Composable
 private fun ActiveNoticeBanner(
     notice: BannerNotice,
+    onRetry: () -> Unit,
     onDismiss: () -> Unit
 ) {
     val strings = LocalDarajaStrings.current
-    var showTechDetails by rememberSaveable(notice.hashCode()) { mutableStateOf(false) }
 
     val (text, color) = when (notice) {
-        is BannerNotice.ClassifiedFailure -> notice.userMessage to GradeCoral
-        is BannerNotice.StepFailure -> "Login OK → ${notice.stepSummary}" to GradeCoral
-        is BannerNotice.SchemaMismatch ->
-            "Login OK → loading ${notice.endpoint} failed: ${strings.schemaValidationError}" to GradeCoral
-        is BannerNotice.UnverifiedFeature -> "NotConfiguredError (${notice.featureName}): ${notice.message}" to GradeAmber
-        is BannerNotice.ServerDown -> "Login OK → ${strings.serverDownError}" to GradeAmber
-        is BannerNotice.NoNetwork -> "Login OK → ${strings.noNetworkError}" to GradeAmber
+        is BannerNotice.ClassifiedFailure -> strings.serverDownError to GradeCoral
+        is BannerNotice.StepFailure -> strings.serverDownError to GradeCoral
+        is BannerNotice.SchemaMismatch -> strings.schemaValidationError to GradeCoral
+        is BannerNotice.UnverifiedFeature -> strings.notPublishedYet to GradeAmber
+        is BannerNotice.ServerDown -> strings.serverDownError to GradeAmber
+        is BannerNotice.NoNetwork -> strings.noNetworkError to GradeAmber
         is BannerNotice.SessionExpired -> strings.sessionExpiredError to GradeCoral
         is BannerNotice.WrongCredentials -> strings.wrongCredentialsError to GradeCoral
     }
 
-    val techDetails = when (notice) {
-        is BannerNotice.ClassifiedFailure -> notice.technicalDetails
-        is BannerNotice.StepFailure -> notice.technicalDetails
-        else -> null
-    }
-
     Surface(
-        color = color.copy(alpha = 0.16f),
-        shape = RoundedCornerShape(16.dp),
-        border = BorderStroke(1.dp, color.copy(alpha = 0.55f)),
+        color = color.copy(alpha = 0.14f),
+        shape = RoundedCornerShape(20.dp),
+        border = BorderStroke(1.dp, color.copy(alpha = 0.45f)),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("active_notice_banner")
     ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    imageVector = Icons.Default.WarningAmber,
-                    contentDescription = null,
-                    tint = color,
-                    modifier = Modifier.size(20.dp)
-                )
-                Spacer(modifier = Modifier.width(10.dp))
+            Icon(
+                imageVector = Icons.Outlined.WarningAmber,
+                contentDescription = null,
+                tint = color,
+                modifier = Modifier.size(20.dp)
+            )
+            Text(
+                text = text,
+                style = MaterialTheme.typography.bodyMedium,
+                color = color,
+                modifier = Modifier.weight(1f)
+            )
+            OutlinedButton(
+                onClick = onRetry,
+                shape = RoundedCornerShape(16.dp),
+                border = BorderStroke(1.dp, color.copy(alpha = 0.5f)),
+                modifier = Modifier.testTag("banner_retry_button")
+            ) {
                 Text(
-                    text = text,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = color,
-                    modifier = Modifier.weight(1f)
+                    text = strings.retryButton,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = color
                 )
-                IconButton(
-                    onClick = onDismiss,
-                    modifier = Modifier.size(28.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Close,
-                        contentDescription = "Dismiss",
-                        tint = color,
-                        modifier = Modifier.size(16.dp)
-                    )
-                }
             }
-
-            if (techDetails != null) {
-                androidx.compose.material3.OutlinedButton(
-                    onClick = { showTechDetails = !showTechDetails },
-                    shape = RoundedCornerShape(10.dp),
-                    border = BorderStroke(1.dp, AuroraCyan.copy(alpha = 0.5f)),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("banner_technical_details_button")
-                ) {
-                    Text(
-                        text = if (showTechDetails) "Hide Technical details" else "Technical details",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = AuroraCyan
-                    )
-                }
-
-                if (showTechDetails) {
-                    Surface(
-                        color = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.35f),
-                        shape = RoundedCornerShape(10.dp),
-                        border = BorderStroke(1.dp, AuroraCyan.copy(alpha = 0.35f)),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(
-                            text = techDetails.formatMultiLineReport(),
-                            style = com.example.ui.theme.TabularGradeTextStyle,
-                            color = AuroraCyan,
-                            modifier = Modifier.padding(10.dp)
-                        )
-                    }
-                }
+            IconButton(
+                onClick = onDismiss,
+                modifier = Modifier.size(32.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Close,
+                    contentDescription = strings.retryButton,
+                    tint = color,
+                    modifier = Modifier.size(16.dp)
+                )
             }
         }
     }

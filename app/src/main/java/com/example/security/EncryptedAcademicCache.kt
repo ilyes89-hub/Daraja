@@ -239,6 +239,44 @@ class EncryptedAcademicCache(
     fun isScreenshotProtectionEnabled(): Boolean =
         prefs.getBoolean(KEY_SCREENSHOT_PROTECT, false)
 
+    // --- ONOU Token & Dynamic Endpoint Configuration ---
+
+    fun saveOnouToken(token: String) {
+        prefs.edit().putString(KEY_ONOU_TOKEN, cryptoBox.encrypt(token)).apply()
+    }
+
+    fun getOnouToken(): String? = readDecrypted(KEY_ONOU_TOKEN)
+
+    fun clearOnouToken() {
+        prefs.edit().remove(KEY_ONOU_TOKEN).apply()
+    }
+
+    fun saveOnouBaseUrl(url: String) {
+        prefs.edit().putString(KEY_ONOU_BASE_URL, url.trimEnd('/')).apply()
+    }
+
+    fun getOnouBaseUrl(): String? = prefs.getString(KEY_ONOU_BASE_URL, null)
+
+    fun saveBusBaseUrl(url: String) {
+        prefs.edit().putString(KEY_BUS_BASE_URL, url.trimEnd('/')).apply()
+    }
+
+    fun getBusBaseUrl(): String? = prefs.getString(KEY_BUS_BASE_URL, null)
+
+    fun saveConfigFetchedAtMs(timestampMs: Long) {
+        prefs.edit().putLong(KEY_CONFIG_FETCHED_AT, timestampMs).apply()
+    }
+
+    fun getConfigFetchedAtMs(): Long = prefs.getLong(KEY_CONFIG_FETCHED_AT, 0L)
+
+    // --- Favorite MyBus Lines ---
+
+    fun saveFavoriteBusLinesJson(json: String) {
+        prefs.edit().putString(KEY_FAVORITE_BUS_LINES, cryptoBox.encrypt(json)).apply()
+    }
+
+    fun getFavoriteBusLinesJson(): String? = readDecrypted(KEY_FAVORITE_BUS_LINES)
+
     /**
      * Logout / Wipe Data:
      * Wipes session token, UUID, all AES-GCM encrypted academic cache entries,
@@ -290,6 +328,11 @@ class EncryptedAcademicCache(
         private const val KEY_DARK_THEME = "pref_dark_theme"
         private const val KEY_NOTIFICATIONS_ENABLED = "pref_notif_enabled"
         private const val KEY_SCREENSHOT_PROTECT = "pref_screenshot_protect"
+        private const val KEY_ONOU_TOKEN = "onou_token"
+        private const val KEY_ONOU_BASE_URL = "onou_base_url"
+        private const val KEY_BUS_BASE_URL = "bus_base_url"
+        private const val KEY_CONFIG_FETCHED_AT = "config_fetched_at_ms"
+        private const val KEY_FAVORITE_BUS_LINES = "favorite_bus_lines"
         private const val CACHE_PREFIX = "enc_cache_"
 
         const val AUTO_LOCK_BACKGROUND_MS = 60_000L

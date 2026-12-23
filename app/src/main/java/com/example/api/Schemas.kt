@@ -259,3 +259,101 @@ data class StudentDischarge(
     val sitRu: Boolean,
     val sitBrs: Boolean
 )
+
+// 16. Dynamic API Configuration (/infos/configuration)
+data class AppConfiguration(
+    val urlApiOnou: String,
+    val urlApiTrans: String
+)
+
+// 17. Wilaya Inscription (/infos/wilayaInscription/{diaId})
+data class WilayaInscription(
+    val wilayaCode: String,
+    val wilayaLabelFr: String?,
+    val wilayaLabelAr: String?
+)
+
+// 18. Student Accommodation / Residence (/infos/bac/{uuid}/demandesHebregement)
+data class AccommodationInfo(
+    val id: Int?,
+    val douLabelFr: String?,
+    val douLabelAr: String?,
+    val residenceCode: String?,
+    val residenceLabelFr: String?,
+    val residenceLabelAr: String?,
+    val pavillon: String?,
+    val chambre: String?,
+    val wilayaCode: String?,
+    val wilayaLabelFr: String?,
+    val wilayaLabelAr: String?,
+    val anneeAcademiqueCode: String?,
+    val accepted: Boolean?
+)
+
+// 19. Student Transport Demand Status (/infos/demandeTransport/{uuid}/{diaId})
+data class TransportStatus(
+    val id: Int?,
+    val paid: Boolean?,
+    val accepted: Boolean?,
+    val anneeAcademiqueCode: String?,
+    val refLibelleFr: String?,
+    val refLibelleAr: String?,
+    val wilayaLabelFr: String?,
+    val wilayaLabelAr: String?
+)
+
+// 20. Exam Schedule (/infos/Examens/{ouvertureOffreFormationId}/niveau/{niveauId}/examens)
+data class ExamScheduleItem(
+    val id: Int,
+    val mcLibelleFr: String,
+    val mcLibelleAr: String,
+    val dateExamen: String?,
+    val heureDebut: String?,
+    val heureFin: String?,
+    val lieu: String?,
+    val groupe: String?,
+    val section: String?,
+    val periodeLibelleFr: String?,
+    val periodeLibelleAr: String?,
+    val sessionLabel: String?
+)
+
+// 21. ONOU Restaurant / Depot ({onouBase}/getdepotres)
+data class OnouDepot(
+    val idDepot: Int,
+    val name: String,
+    val code: String?
+)
+
+// 22. ONOU Meal Reservation ({onouBase}/meal-reservations/student)
+data class MealReservation(
+    val id: String,
+    val dateReserve: String,
+    val menuType: Int, // 1=Breakfast, 2=Lunch, 3=Dinner
+    val idDepot: Int?,
+    val depotName: String?,
+    val status: String?
+)
+
+// 23. MyBus Line & Departure Times
+data class BusLine(
+    val id: String,
+    val name: String,
+    val startStation: String?,
+    val endStation: String?,
+    val code: String?
+)
+
+data class BusStartTime(
+    val id: String?,
+    val time: String,
+    val direction: String?
+)
+
+data class FavoriteBusLine(
+    val id: String,
+    val name: String,
+    val startStation: String?,
+    val endStation: String?
+)
+

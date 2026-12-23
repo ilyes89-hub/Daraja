@@ -4,19 +4,30 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.api.AcademicTranscript
+import com.example.api.AcademicYear
 import com.example.api.AcademicYearDebt
+import com.example.api.AccommodationInfo
 import com.example.api.AnnualTranscriptSummary
+import com.example.api.BusLine
+import com.example.api.BusStartTime
 import com.example.api.ContinuousAssessment
 import com.example.api.CourseCoefficient
 import com.example.api.CourseSession
 import com.example.api.Enrollment
 import com.example.api.ExamResult
+import com.example.api.ExamScheduleItem
+import com.example.api.FavoriteBusLine
+import com.example.api.MealReservation
 import com.example.api.NotConfiguredError
+import com.example.api.OnouDepot
 import com.example.api.ProgresEndpoints
 import com.example.api.StudentBasicInfo
 import com.example.api.StudentDetailedInfo
 import com.example.api.StudentDischarge
 import com.example.api.StudentGroup
+import com.example.api.TransportStatus
+import com.example.api.WilayaInscription
+import com.example.i18n.AlgeriaWilayas
 import com.example.i18n.AppLanguage
 import com.example.network.NetworkFailureCategory
 import com.example.network.NetworkTechnicalDetails
@@ -35,9 +46,14 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
+import org.json.JSONArray
+import org.json.JSONObject
 
 enum class DarajaSubScreen {
     NONE,
+    STUDENT_CARD,
+    MEALS,
+    TRANSPORT,
     ESTIMATED_AVERAGE,
     ACADEMIC_DEBTS,
     ACADEMIC_DISCHARGE,
@@ -119,6 +135,36 @@ data class DarajaUiState(
     val academicDebts: List<AcademicYearDebt> = emptyList(),
     val studentDischarge: StudentDischarge? = null,
 
+    // Digital Cards (Student / Residence / Transport)
+    val studentUuid: String? = null,
+    val currentAcademicYear: AcademicYear? = null,
+    val wilayaInscription: WilayaInscription? = null,
+    val accommodations: List<AccommodationInfo> = emptyList(),
+    val transportStatusList: List<TransportStatus> = emptyList(),
+
+    // Official Exam Schedule
+    val examSchedule: List<ExamScheduleItem> = emptyList(),
+
+    // ONOU Meals & Reservations
+    val onouDepots: List<OnouDepot> = emptyList(),
+    val mealReservations: List<MealReservation> = emptyList(),
+    val isMealsLoading: Boolean = false,
+    val isMealSubmitting: Boolean = false,
+    val mealFeedbackMessage: String? = null,
+    val mealFeedbackIsError: Boolean = false,
+
+    // MyBus University Transport
+    val busSearchResults: List<BusLine> = emptyList(),
+    val selectedBusLine: BusLine? = null,
+    val busStartTimes: List<BusStartTime> = emptyList(),
+    val favoriteBusLines: List<FavoriteBusLine> = emptyList(),
+    val isBusLoading: Boolean = false,
+
+    // Grade Appeals
+    val isAppealSubmitting: Boolean = false,
+    val appealFeedbackMessage: String? = null,
+    val appealFeedbackIsError: Boolean = false,
+
     // Navigation & Background Check Info
     val activeSubScreen: DarajaSubScreen = DarajaSubScreen.NONE,
     val nextBackgroundCheckMinutes: Int = 45,
@@ -135,12 +181,14 @@ class DarajaViewModel(application: Application) : AndroidViewModel(application) 
     private val _uiState = MutableStateFlow(
         DarajaUiState(
             isLoggedIn = encryptedCache.isLoggedIn(),
+            studentUuid = encryptedCache.getUuid(),
             language = AppLanguage.fromCode(encryptedCache.getLanguage()),
             isDarkTheme = encryptedCache.isDarkTheme(),
             isPinConfigured = encryptedCache.isLockEnabled(),
             isAppLocked = encryptedCache.isLockEnabled(),
             screenshotProtectionEnabled = encryptedCache.isScreenshotProtectionEnabled(),
-            notificationsEnabled = encryptedCache.isNotificationsEnabled()
+            notificationsEnabled = encryptedCache.isNotificationsEnabled(),
+            favoriteBusLines = loadFavoriteBusLinesFromCache()
         )
     )
     val uiState: StateFlow<DarajaUiState> = _uiState.asStateFlow()
@@ -290,6 +338,7 @@ class DarajaViewModel(application: Application) : AndroidViewModel(application) 
                         it.copy(
                             isSigningIn = false,
                             isLoggedIn = true,
+                            studentUuid = res.data.uuid,
                             isLoading = true,
                             currentLoadingStep = "Login OK → loading student profile & enrollments...",
                             failedLoginAttempts = 0,
@@ -500,6 +549,24 @@ class DarajaViewModel(application: Application) : AndroidViewModel(application) 
                     }
                 }
 
+                launch {
+                    apiClient.fetchConfiguration()
+                }
+
+                launch {
+                    when (val yrRes = apiClient.getCurrentAcademicYear()) {
+                        is ProgresResult.Success -> _uiState.update { it.copy(currentAcademicYear = yrRes.data) }
+                        is ProgresResult.Failure -> Unit
+                    }
+                }
+
+                launch {
+                    when (val accRes = apiClient.getAccommodationRequests(uuid)) {
+                        is ProgresResult.Success -> _uiState.update { it.copy(accommodations = accRes.data) }
+                        is ProgresResult.Failure -> Unit
+                    }
+                }
+
                 // Primary flow: Enrollments -> Grades, CC, Transcripts, Groups, Timetable
                 launch {
                     val step = "enrollments (/infos/bac/{uuid}/dias)"
@@ -693,9 +760,38 @@ class DarajaViewModel(application: Application) : AndroidViewModel(application) 
                 }
             }
         }
+
+        launch {
+            when (val wRes = apiClient.getWilayaInscription(cardId)) {
+                is ProgresResult.Success -> _uiState.update { it.copy(wilayaInscription = wRes.data) }
+                is ProgresResult.Failure -> Unit
+            }
+        }
+
+        launch {
+            when (val tRes = apiClient.getTransportStatus(uuid, cardId)) {
+                is ProgresResult.Success -> _uiState.update { it.copy(transportStatusList = tRes.data) }
+                is ProgresResult.Failure -> Unit
+            }
+        }
+
+        launch {
+            if (enrollment.ouvertureOffreFormationId > 0 && enrollment.niveauId > 0) {
+                val step = "exam schedule (/infos/Examens)"
+                when (val schedRes = apiClient.getExamSchedule(enrollment.ouvertureOffreFormationId, enrollment.niveauId)) {
+                    is ProgresResult.Success -> {
+                        _uiState.update { it.copy(examSchedule = schedRes.data) }
+                        recordStepOutcome(step, StepStatus.SUCCESS, "${schedRes.data.size} exam(s)", isPrimaryDataStep = false)
+                    }
+                    is ProgresResult.Failure -> {
+                        recordStepOutcome(step, StepStatus.FAILED, schedRes.toDiagnosticReason(), schedRes.technicalDetails, isPrimaryDataStep = false)
+                    }
+                }
+            }
+        }
     }
 
-    // --- Unverified Endpoint Invocations (Strictly Throw & Surface NotConfiguredError) ---
+    // --- Unverified Endpoint Invocations ---
 
     fun attemptTranscriptPdfDownload() {
         try {
@@ -712,18 +808,298 @@ class DarajaViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun attemptExamRoomScheduleFetch() {
-        try {
-            ProgresEndpoints.requireExamScheduleTimetableEndpoint()
-        } catch (e: NotConfiguredError) {
-            _uiState.update {
-                it.copy(
-                    activeBannerNotice = BannerNotice.UnverifiedFeature(
-                        featureName = e.featureName,
-                        message = e.message
-                    )
-                )
+    fun refreshExamSchedule() {
+        val enrollment = _uiState.value.selectedEnrollment ?: return
+        if (enrollment.ouvertureOffreFormationId <= 0 || enrollment.niveauId <= 0) return
+        viewModelScope.launch(safeExceptionHandler) {
+            _uiState.update { it.copy(isLoading = true) }
+            when (val schedRes = apiClient.getExamSchedule(enrollment.ouvertureOffreFormationId, enrollment.niveauId)) {
+                is ProgresResult.Success -> _uiState.update { it.copy(examSchedule = schedRes.data) }
+                is ProgresResult.Failure -> Unit
             }
+            _uiState.update { it.copy(isLoading = false) }
+        }
+    }
+
+    // --- Grade Appeals ---
+
+    fun submitGradeAppeal(category: String, diaId: Int, mcId: Int, motif: String) {
+        val cleanMotif = motif.trim()
+        if (cleanMotif.isEmpty() || _uiState.value.isAppealSubmitting) return
+        viewModelScope.launch(safeExceptionHandler) {
+            _uiState.update {
+                it.copy(isAppealSubmitting = true, appealFeedbackMessage = null, appealFeedbackIsError = false)
+            }
+            when (apiClient.submitGradeAppeal(category, diaId, mcId, cleanMotif)) {
+                is ProgresResult.Success -> {
+                    _uiState.update {
+                        it.copy(
+                            isAppealSubmitting = false,
+                            appealFeedbackMessage = "appeal_ok",
+                            appealFeedbackIsError = false
+                        )
+                    }
+                    val uuid = encryptedCache.getUuid()
+                    val enroll = _uiState.value.selectedEnrollment
+                    if (!uuid.isNullOrBlank() && enroll != null) {
+                        loadEnrollmentScopedData(uuid, enroll, notifyOnDiff = false)
+                    }
+                }
+                is ProgresResult.Failure -> {
+                    _uiState.update {
+                        it.copy(
+                            isAppealSubmitting = false,
+                            appealFeedbackMessage = "appeal_err",
+                            appealFeedbackIsError = true
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    fun clearAppealFeedback() {
+        _uiState.update { it.copy(appealFeedbackMessage = null, appealFeedbackIsError = false) }
+    }
+
+    // --- ONOU Meals & Reservations ---
+
+    private fun resolveOnouContext(): Triple<String, String, String>? {
+        val uuid = encryptedCache.getUuid() ?: return null
+        val acc = _uiState.value.accommodations.firstOrNull { it.accepted == true }
+            ?: _uiState.value.accommodations.firstOrNull()
+        val wilaya = acc?.wilayaCode
+            ?: _uiState.value.wilayaInscription?.wilayaCode
+            ?: return null
+        val residence = acc?.residenceCode
+            ?: acc?.id?.toString()
+            ?: return null
+        return Triple(uuid, wilaya, residence)
+    }
+
+    private fun isOnouAuthFailure(result: ProgresResult.Failure): Boolean {
+        return result is ProgresResult.Failure.SessionExpired ||
+            (result is ProgresResult.Failure.HttpStatusError && (result.statusCode == 401 || result.statusCode == 403))
+    }
+
+    private suspend fun ensureOnouToken(
+        uuid: String,
+        wilaya: String,
+        residence: String,
+        progresToken: String,
+        forceRefresh: Boolean = false
+    ): String? {
+        if (forceRefresh) {
+            encryptedCache.clearOnouToken()
+        } else {
+            encryptedCache.getOnouToken()?.takeIf { it.isNotBlank() }?.let { return it }
+        }
+        return when (val loginRes = apiClient.loginOnou(uuid, wilaya, residence, progresToken)) {
+            is ProgresResult.Success -> loginRes.data
+            is ProgresResult.Failure -> null
+        }
+    }
+
+    fun loadMealsData() {
+        val progresToken = encryptedCache.getToken() ?: return
+        val ctx = resolveOnouContext() ?: return
+        val (uuid, wilaya, residence) = ctx
+        viewModelScope.launch(safeExceptionHandler) {
+            _uiState.update { it.copy(isMealsLoading = true) }
+            var onouToken = ensureOnouToken(uuid, wilaya, residence, progresToken)
+            coroutineScope {
+                launch {
+                    var dRes = apiClient.getOnouDepots(uuid, wilaya, residence, progresToken, onouToken)
+                    if (dRes is ProgresResult.Failure && isOnouAuthFailure(dRes)) {
+                        val refreshed = ensureOnouToken(uuid, wilaya, residence, progresToken, forceRefresh = true)
+                        if (!refreshed.isNullOrBlank()) {
+                            onouToken = refreshed
+                            dRes = apiClient.getOnouDepots(uuid, wilaya, residence, progresToken, refreshed)
+                        }
+                    }
+                    if (dRes is ProgresResult.Success) {
+                        _uiState.update { it.copy(onouDepots = dRes.data) }
+                    }
+                }
+                launch {
+                    var rRes = apiClient.getOnouReservations(uuid, wilaya, residence, progresToken, onouToken)
+                    if (rRes is ProgresResult.Failure && isOnouAuthFailure(rRes)) {
+                        val refreshed = ensureOnouToken(uuid, wilaya, residence, progresToken, forceRefresh = true)
+                        if (!refreshed.isNullOrBlank()) {
+                            onouToken = refreshed
+                            rRes = apiClient.getOnouReservations(uuid, wilaya, residence, progresToken, refreshed)
+                        }
+                    }
+                    if (rRes is ProgresResult.Success) {
+                        _uiState.update { it.copy(mealReservations = rRes.data) }
+                    }
+                }
+            }
+            _uiState.update { it.copy(isMealsLoading = false) }
+        }
+    }
+
+    fun reserveMeals(meals: List<Triple<String, Int, Int>>) {
+        if (meals.isEmpty() || _uiState.value.isMealSubmitting) return
+        val progresToken = encryptedCache.getToken() ?: return
+        val ctx = resolveOnouContext() ?: return
+        val (uuid, wilaya, residence) = ctx
+        viewModelScope.launch(safeExceptionHandler) {
+            _uiState.update { it.copy(isMealSubmitting = true, mealFeedbackMessage = null, mealFeedbackIsError = false) }
+            val onouToken = ensureOnouToken(uuid, wilaya, residence, progresToken)
+            if (onouToken.isNullOrBlank()) {
+                _uiState.update {
+                    it.copy(isMealSubmitting = false, mealFeedbackMessage = "meal_err", mealFeedbackIsError = true)
+                }
+                return@launch
+            }
+            var res = apiClient.reserveMeals(uuid, wilaya, residence, progresToken, onouToken, meals)
+            if (res is ProgresResult.Failure && isOnouAuthFailure(res)) {
+                val refreshed = ensureOnouToken(uuid, wilaya, residence, progresToken, forceRefresh = true)
+                if (!refreshed.isNullOrBlank()) {
+                    res = apiClient.reserveMeals(uuid, wilaya, residence, progresToken, refreshed, meals)
+                }
+            }
+            when (res) {
+                is ProgresResult.Success -> {
+                    _uiState.update {
+                        it.copy(isMealSubmitting = false, mealFeedbackMessage = "meal_reserved", mealFeedbackIsError = false)
+                    }
+                    loadMealsData()
+                }
+                is ProgresResult.Failure -> {
+                    _uiState.update {
+                        it.copy(isMealSubmitting = false, mealFeedbackMessage = "meal_err", mealFeedbackIsError = true)
+                    }
+                }
+            }
+        }
+    }
+
+    fun cancelMealReservation(reservationId: String) {
+        if (_uiState.value.isMealSubmitting) return
+        val progresToken = encryptedCache.getToken() ?: return
+        val ctx = resolveOnouContext() ?: return
+        val (uuid, wilaya, residence) = ctx
+        viewModelScope.launch(safeExceptionHandler) {
+            _uiState.update { it.copy(isMealSubmitting = true, mealFeedbackMessage = null, mealFeedbackIsError = false) }
+            val onouToken = ensureOnouToken(uuid, wilaya, residence, progresToken)
+            if (onouToken.isNullOrBlank()) {
+                _uiState.update {
+                    it.copy(isMealSubmitting = false, mealFeedbackMessage = "meal_err", mealFeedbackIsError = true)
+                }
+                return@launch
+            }
+            var res = apiClient.cancelMealReservation(reservationId, uuid, wilaya, residence, progresToken, onouToken)
+            if (res is ProgresResult.Failure && isOnouAuthFailure(res)) {
+                val refreshed = ensureOnouToken(uuid, wilaya, residence, progresToken, forceRefresh = true)
+                if (!refreshed.isNullOrBlank()) {
+                    res = apiClient.cancelMealReservation(reservationId, uuid, wilaya, residence, progresToken, refreshed)
+                }
+            }
+            when (res) {
+                is ProgresResult.Success -> {
+                    _uiState.update {
+                        it.copy(isMealSubmitting = false, mealFeedbackMessage = "meal_cancelled", mealFeedbackIsError = false)
+                    }
+                    loadMealsData()
+                }
+                is ProgresResult.Failure -> {
+                    _uiState.update {
+                        it.copy(isMealSubmitting = false, mealFeedbackMessage = "meal_err", mealFeedbackIsError = true)
+                    }
+                }
+            }
+        }
+    }
+
+    fun clearMealFeedback() {
+        _uiState.update { it.copy(mealFeedbackMessage = null, mealFeedbackIsError = false) }
+    }
+
+    // --- MyBus University Transport ---
+
+    fun searchBusLines(query: String) {
+        val clean = query.trim()
+        if (clean.isEmpty()) return
+        viewModelScope.launch(safeExceptionHandler) {
+            _uiState.update { it.copy(isBusLoading = true) }
+            when (val res = apiClient.searchBusLines(clean)) {
+                is ProgresResult.Success -> _uiState.update { it.copy(busSearchResults = res.data) }
+                is ProgresResult.Failure -> _uiState.update { it.copy(busSearchResults = emptyList()) }
+            }
+            _uiState.update { it.copy(isBusLoading = false) }
+        }
+    }
+
+    fun autoSuggestBusByWilaya() {
+        val isAr = _uiState.value.language == AppLanguage.ARABIC
+        val wCode = _uiState.value.wilayaInscription?.wilayaCode
+            ?: _uiState.value.accommodations.firstOrNull()?.wilayaCode
+        val query = AlgeriaWilayas.resolveName(wCode, isArabic = false)
+            ?: _uiState.value.wilayaInscription?.let { if (isAr) it.wilayaLabelAr else it.wilayaLabelFr }
+            ?: _uiState.value.selectedEnrollment?.llEtablissementLatin
+            ?: "Alger"
+        searchBusLines(query)
+    }
+
+    fun selectBusLine(line: BusLine) {
+        _uiState.update { it.copy(selectedBusLine = line, isBusLoading = true, busStartTimes = emptyList()) }
+        viewModelScope.launch(safeExceptionHandler) {
+            when (val res = apiClient.getBusStarts(line.id, page = 1)) {
+                is ProgresResult.Success -> _uiState.update { it.copy(busStartTimes = res.data) }
+                is ProgresResult.Failure -> _uiState.update { it.copy(busStartTimes = emptyList()) }
+            }
+            _uiState.update { it.copy(isBusLoading = false) }
+        }
+    }
+
+    fun toggleFavoriteBusLine(line: BusLine) {
+        val current = _uiState.value.favoriteBusLines.toMutableList()
+        val existingIdx = current.indexOfFirst { it.id == line.id }
+        if (existingIdx >= 0) {
+            current.removeAt(existingIdx)
+        } else {
+            current.add(FavoriteBusLine(line.id, line.name, line.startStation, line.endStation))
+        }
+        saveFavoriteBusLinesToCache(current)
+        _uiState.update { it.copy(favoriteBusLines = current) }
+    }
+
+    private fun saveFavoriteBusLinesToCache(list: List<FavoriteBusLine>) {
+        val arr = JSONArray()
+        for (fav in list) {
+            arr.put(
+                JSONObject().apply {
+                    put("id", fav.id)
+                    put("name", fav.name)
+                    if (!fav.startStation.isNullOrBlank()) put("start", fav.startStation)
+                    if (!fav.endStation.isNullOrBlank()) put("end", fav.endStation)
+                }
+            )
+        }
+        encryptedCache.saveFavoriteBusLinesJson(arr.toString())
+    }
+
+    private fun loadFavoriteBusLinesFromCache(): List<FavoriteBusLine> {
+        val raw = encryptedCache.getFavoriteBusLinesJson() ?: return emptyList()
+        return try {
+            val arr = JSONArray(raw)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val o = arr.optJSONObject(i) ?: continue
+                    add(
+                        FavoriteBusLine(
+                            id = o.optString("id"),
+                            name = o.optString("name"),
+                            startStation = o.optString("start").takeIf { it.isNotBlank() },
+                            endStation = o.optString("end").takeIf { it.isNotBlank() }
+                        )
+                    )
+                }
+            }
+        } catch (_: Exception) {
+            emptyList()
         }
     }
 

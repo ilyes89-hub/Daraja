@@ -29,19 +29,16 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.CloudOff
-import androidx.compose.material.icons.filled.ErrorOutline
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.VerifiedUser
+import androidx.compose.material.icons.outlined.CloudOff
+import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.Inbox
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -55,33 +52,30 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.example.api.VerbatimNumber
+import com.example.i18n.BidiText
 import com.example.ui.theme.AuroraCyan
 import com.example.ui.theme.AuroraDarkBackground
 import com.example.ui.theme.AuroraLightBackground
-import com.example.ui.theme.AuroraMagenta
 import com.example.ui.theme.AuroraViolet
 import com.example.ui.theme.GradeAmber
 import com.example.ui.theme.GradeCoral
-import com.example.ui.theme.GradeEmerald
 import com.example.ui.theme.GradeUnpublished
 import com.example.ui.theme.LocalDarajaStrings
 import com.example.ui.theme.LocalIsDarkTheme
 import com.example.ui.theme.TabularGradeTextStyle
 import com.example.ui.theme.gradeColorFor
-import com.example.viewmodel.StepStatus
-import com.example.viewmodel.SyncStepDiagnostic
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -106,15 +100,10 @@ fun rememberReducedMotion(): Boolean {
 }
 
 /**
- * Full-screen Aurora Glass background (#0B0B1A dark / #F5F6FF pearl light).
- *
- * Layout Safety Guarantees:
- * - Solid fallback background color on the root Box (#0B0B1A dark / #F5F6FF light).
- * - Decorative Aurora Canvas layer is explicitly fixed at `zIndex(-1f)` with zero pointer/touch
- *   consumption (`pointer-events: none` equivalent).
- * - Foreground content is placed in a `zIndex(1f)` Box above the aurora layer.
- * - All radialGradient radii are clamped with `maxOf(..., 1f)` so zero-dimension layout passes
- *   can never throw an IllegalArgumentException.
+ * Calm Aurora background (#0B0B1A dark / #F5F6FF pearl light).
+ * - Fixed at `zIndex(-1f)` with zero touch interception.
+ * - Foreground content sits in a `zIndex(1f)` Box above a solid fallback background.
+ * - Uses at most 2 calm accent colors (AuroraViolet & AuroraCyan) at low opacity for AA contrast.
  */
 @Composable
 fun AuroraBackground(
@@ -132,7 +121,7 @@ fun AuroraBackground(
             initialValue = 0f,
             targetValue = (2 * Math.PI).toFloat(),
             animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 22000, easing = LinearEasing),
+                animation = tween(durationMillis = 28000, easing = LinearEasing),
                 repeatMode = RepeatMode.Restart
             ),
             label = "aurora_phase"
@@ -140,14 +129,13 @@ fun AuroraBackground(
     }
 
     val baseBg = if (isDark) AuroraDarkBackground else AuroraLightBackground
-    val blobAlphaMultiplier = if (isDark) 0.22f else 0.14f
+    val blobAlphaMultiplier = if (isDark) 0.10f else 0.06f
 
     Box(
         modifier = modifier
             .fillMaxSize()
             .background(baseBg)
     ) {
-        // Fixed background canvas layer at zIndex(-1f), non-interactive (pointer-events: none)
         Canvas(
             modifier = Modifier
                 .fillMaxSize()
@@ -159,8 +147,8 @@ fun AuroraBackground(
                 val r = maxOf(maxOf(w, h) * 0.55f, 10f)
 
                 val vCenter = Offset(
-                    x = w * (0.22f + 0.12f * cos(phase)),
-                    y = h * (0.18f + 0.08f * sin(phase))
+                    x = w * (0.20f + 0.08f * cos(phase)),
+                    y = h * (0.16f + 0.06f * sin(phase))
                 )
                 drawCircle(
                     brush = Brush.radialGradient(
@@ -175,15 +163,15 @@ fun AuroraBackground(
                     center = vCenter
                 )
 
-                val cRadius = maxOf(r * 0.95f, 10f)
+                val cRadius = maxOf(r * 0.90f, 10f)
                 val cCenter = Offset(
-                    x = w * (0.82f + 0.10f * sin(phase * 0.8f)),
-                    y = h * (0.46f + 0.10f * cos(phase * 0.8f))
+                    x = w * (0.80f + 0.08f * sin(phase * 0.8f)),
+                    y = h * (0.55f + 0.06f * cos(phase * 0.8f))
                 )
                 drawCircle(
                     brush = Brush.radialGradient(
                         colors = listOf(
-                            AuroraCyan.copy(alpha = blobAlphaMultiplier * 0.9f),
+                            AuroraCyan.copy(alpha = blobAlphaMultiplier * 0.85f),
                             Color.Transparent
                         ),
                         center = cCenter,
@@ -192,28 +180,9 @@ fun AuroraBackground(
                     radius = cRadius,
                     center = cCenter
                 )
-
-                val mRadius = maxOf(r * 0.9f, 10f)
-                val mCenter = Offset(
-                    x = w * (0.35f + 0.14f * sin(phase + 1.4f)),
-                    y = h * (0.82f + 0.08f * cos(phase + 1.4f))
-                )
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            AuroraMagenta.copy(alpha = blobAlphaMultiplier * 0.8f),
-                            Color.Transparent
-                        ),
-                        center = mCenter,
-                        radius = mRadius
-                    ),
-                    radius = mRadius,
-                    center = mCenter
-                )
             }
         }
 
-        // Foreground content strictly above the background at zIndex(1f)
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -224,12 +193,11 @@ fun AuroraBackground(
 }
 
 /**
- * Glass surface card:
- * - 24.dp corner radius
- * - 1.dp white 10% hairline border
- * - subtle inner top highlight
- * - optional soft colored glow (with safe >1f radius check)
- * - press-scale 0.97 when interactive
+ * Unified Design System Card:
+ * - 20.dp corner radius
+ * - 16.dp internal padding
+ * - Subtle calm border & high-contrast surface
+ * - Single subtle press scale animation when clickable
  */
 @Composable
 fun GlassCard(
@@ -242,34 +210,27 @@ fun GlassCard(
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (onClick != null && isPressed) 0.97f else 1f,
+        targetValue = if (onClick != null && isPressed) 0.98f else 1f,
         animationSpec = tween(durationMillis = 120),
         label = "press_scale"
     )
 
-    val shape = RoundedCornerShape(24.dp)
+    val shape = RoundedCornerShape(20.dp)
     val surfaceColor = if (isDark) {
-        Color(0xFF15162E).copy(alpha = 0.88f)
+        Color(0xFF14162B).copy(alpha = 0.94f)
     } else {
-        Color.White.copy(alpha = 0.90f)
+        Color.White.copy(alpha = 0.96f)
     }
     val borderColor = if (isDark) {
-        Color.White.copy(alpha = 0.12f)
+        Color.White.copy(alpha = 0.10f)
     } else {
-        AuroraViolet.copy(alpha = 0.18f)
+        Color(0xFFCBD5E1).copy(alpha = 0.75f)
     }
 
     val baseMod = modifier
-        .scale(scale.coerceIn(0.95f, 1.0f))
+        .scale(scale.coerceIn(0.96f, 1.0f))
         .clip(shape)
-        .background(
-            brush = Brush.verticalGradient(
-                colors = listOf(
-                    if (isDark) Color(0xFF1D1F3E).copy(alpha = 0.92f) else Color.White.copy(alpha = 0.96f),
-                    surfaceColor
-                )
-            )
-        )
+        .background(surfaceColor)
         .let { m ->
             if (glowColor != null) {
                 m.drawBehind {
@@ -278,7 +239,7 @@ fun GlassCard(
                         drawRect(
                             brush = Brush.radialGradient(
                                 colors = listOf(
-                                    glowColor.copy(alpha = if (isDark) 0.15f else 0.10f),
+                                    glowColor.copy(alpha = if (isDark) 0.06f else 0.04f),
                                     Color.Transparent
                                 ),
                                 center = Offset(size.width * 0.85f, size.height * 0.2f),
@@ -289,18 +250,7 @@ fun GlassCard(
                 }
             } else m
         }
-        .border(
-            BorderStroke(
-                width = 1.dp,
-                brush = Brush.verticalGradient(
-                    colors = listOf(
-                        if (isDark) Color.White.copy(alpha = 0.22f) else AuroraViolet.copy(alpha = 0.24f),
-                        borderColor
-                    )
-                )
-            ),
-            shape = shape
-        )
+        .border(BorderStroke(1.dp, borderColor), shape = shape)
         .let { m ->
             if (onClick != null) {
                 m.clickable(
@@ -312,16 +262,79 @@ fun GlassCard(
         }
 
     Box(
-        modifier = baseMod.padding(18.dp),
+        modifier = baseMod.padding(16.dp),
         content = content
     )
 }
 
 /**
- * Mandatory provenance bar shown at the top of every data screen:
- * - "Official source: PROGRES"
- * - "Last synced: <time>"
- * - Visible "Stale – offline" badge when cached/offline data is shown.
+ * Unified Screen Header Pattern:
+ * - Screen title (24.sp) + optional subtitle (15.sp)
+ * - Small, discreet "Last synced: <time>" line and "Stale – offline" badge
+ */
+@Composable
+fun DarajaScreenHeader(
+    title: String,
+    subtitle: String? = null,
+    lastSyncedIso: String? = null,
+    isStaleOffline: Boolean = false,
+    onRefresh: (() -> Unit)? = null,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.headlineMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f)
+            )
+            if (onRefresh != null) {
+                val strings = LocalDarajaStrings.current
+                IconButton(
+                    onClick = onRefresh,
+                    modifier = Modifier
+                        .size(40.dp)
+                        .testTag("refresh_progres_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Refresh,
+                        contentDescription = strings.refreshData,
+                        tint = AuroraCyan,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+        }
+
+        if (!subtitle.isNullOrBlank()) {
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+
+        if (lastSyncedIso != null || isStaleOffline) {
+            OfficialSourceHeader(
+                lastSyncedIso = lastSyncedIso,
+                isStaleOffline = isStaleOffline,
+                onRefresh = null
+            )
+        }
+    }
+}
+
+/**
+ * Small, discreet "Last synced: <time>" line and "Stale – offline" badge
+ * to protect academic accuracy without visual clutter.
  */
 @Composable
 fun OfficialSourceHeader(
@@ -331,99 +344,79 @@ fun OfficialSourceHeader(
     modifier: Modifier = Modifier
 ) {
     val strings = LocalDarajaStrings.current
-    val isDark = LocalIsDarkTheme.current
+    val formattedSync = remember(lastSyncedIso, strings.missingDash) {
+        if (lastSyncedIso.isNullOrBlank()) {
+            strings.missingDash
+        } else {
+            BidiText.ltr(
+                lastSyncedIso
+                    .replace("T", " ")
+                    .removeSuffix("Z")
+                    .take(16)
+            )
+        }
+    }
 
-    Surface(
+    Row(
         modifier = modifier
             .fillMaxWidth()
             .testTag("official_source_banner"),
-        shape = RoundedCornerShape(16.dp),
-        color = if (isDark) Color(0xFF171934) else AuroraViolet.copy(alpha = 0.08f),
-        border = BorderStroke(
-            1.dp,
-            if (isStaleOffline) GradeAmber.copy(alpha = 0.55f)
-            else Color.White.copy(alpha = 0.14f)
-        )
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.weight(1f)
+        ) {
+            Text(
+                text = "${strings.lastSyncedPrefix} $formattedSync",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+
+            if (isStaleOffline) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(GradeAmber.copy(alpha = 0.16f))
+                        .border(1.dp, GradeAmber.copy(alpha = 0.45f), RoundedCornerShape(8.dp))
+                        .padding(horizontal = 8.dp, vertical = 2.dp)
+                        .testTag("stale_offline_badge")
                 ) {
                     Icon(
-                        imageVector = Icons.Default.VerifiedUser,
-                        contentDescription = strings.officialSource,
-                        tint = AuroraCyan,
-                        modifier = Modifier.size(16.dp)
+                        imageVector = Icons.Outlined.CloudOff,
+                        contentDescription = strings.staleOfflineBadge,
+                        tint = GradeAmber,
+                        modifier = Modifier.size(12.dp)
                     )
-                    Spacer(modifier = Modifier.width(6.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
                     Text(
-                        text = strings.officialSource,
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurface
+                        text = strings.staleOfflineBadge,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = GradeAmber,
+                        fontWeight = FontWeight.SemiBold
                     )
-                }
-
-                if (onRefresh != null) {
-                    IconButton(
-                        onClick = onRefresh,
-                        modifier = Modifier
-                            .size(36.dp)
-                            .testTag("refresh_progres_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Refresh,
-                            contentDescription = strings.refreshData,
-                            tint = AuroraCyan,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
                 }
             }
+        }
 
-            Spacer(modifier = Modifier.height(4.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+        if (onRefresh != null) {
+            IconButton(
+                onClick = onRefresh,
+                modifier = Modifier
+                    .size(36.dp)
+                    .testTag("refresh_progres_button")
             ) {
-                Text(
-                    text = "${strings.lastSyncedPrefix} ${lastSyncedIso ?: strings.missingDash}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                Icon(
+                    imageVector = Icons.Outlined.Refresh,
+                    contentDescription = strings.refreshData,
+                    tint = AuroraCyan,
+                    modifier = Modifier.size(18.dp)
                 )
-
-                if (isStaleOffline) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(GradeAmber.copy(alpha = 0.18f))
-                            .border(1.dp, GradeAmber.copy(alpha = 0.5f), RoundedCornerShape(50))
-                            .padding(horizontal = 8.dp, vertical = 3.dp)
-                            .testTag("stale_offline_badge")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.CloudOff,
-                            contentDescription = strings.staleOfflineBadge,
-                            tint = GradeAmber,
-                            modifier = Modifier.size(12.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = strings.staleOfflineBadge,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = GradeAmber,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                }
             }
         }
     }
@@ -432,15 +425,14 @@ fun OfficialSourceHeader(
 /**
  * Verbatim grade badge:
  * - If `number == null`: renders "—" and "Not published yet" (NEVER shows 0).
- * - If `number != null`: renders `number.rawText` verbatim from the server immediately
- *   with guaranteed 100% visibility (never stuck at 0 or opacity 0).
- * - Applies visual-only color cues on the /20 scale: >=16 emerald #34D399, 12-16 cyan, 10-12 amber #FBBF24, <10 coral #FB7185.
+ * - If `number != null`: renders `number.rawText` verbatim from the server with Bidi LTR isolation
+ *   and tabular numerals (`tnum`).
  */
 @Composable
 fun VerbatimGradeBadge(
     number: VerbatimNumber?,
     modifier: Modifier = Modifier,
-    showScaleSuffix: Boolean = true
+    showScaleSuffix: Boolean = false
 ) {
     val strings = LocalDarajaStrings.current
     val badgeColor = gradeColorFor(number?.numericValue)
@@ -452,7 +444,7 @@ fun VerbatimGradeBadge(
         ) {
             Text(
                 text = strings.missingDash,
-                style = TabularGradeTextStyle.copy(fontSize = 20.sp),
+                style = TabularGradeTextStyle,
                 color = GradeUnpublished
             )
             Text(
@@ -464,40 +456,37 @@ fun VerbatimGradeBadge(
         return
     }
 
+    val displayValue = if (showScaleSuffix) {
+        BidiText.ltr("${number.rawText} / 20")
+    } else {
+        BidiText.ltr(number.rawText)
+    }
+
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
-            .background(badgeColor.copy(alpha = 0.16f))
-            .border(1.dp, badgeColor.copy(alpha = 0.50f), RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(12.dp))
+            .background(badgeColor.copy(alpha = 0.14f))
+            .border(1.dp, badgeColor.copy(alpha = 0.40f), RoundedCornerShape(12.dp))
             .padding(horizontal = 12.dp, vertical = 6.dp)
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = number.rawText,
-                style = TabularGradeTextStyle.copy(fontSize = 18.sp),
-                color = badgeColor
-            )
-            if (showScaleSuffix) {
-                Text(
-                    text = " /20",
-                    style = TabularGradeTextStyle.copy(fontSize = 11.sp),
-                    color = badgeColor.copy(alpha = 0.80f)
-                )
-            }
-        }
+        Text(
+            text = displayValue,
+            style = TabularGradeTextStyle,
+            color = badgeColor
+        )
     }
 }
 
 /**
  * Circular progress ring for official semester/annual averages.
- * Displays the exact verbatim server value `average.rawText` immediately with safe fallback.
+ * Displays the exact verbatim server value `average.rawText` with Bidi LTR isolation.
  * If `average == null`, displays "—" and "Not published yet".
  */
 @Composable
 fun VerbatimCircularAverageRing(
     average: VerbatimNumber?,
     label: String,
-    size: Dp = 116.dp,
+    size: Dp = 96.dp,
     modifier: Modifier = Modifier
 ) {
     val strings = LocalDarajaStrings.current
@@ -512,14 +501,14 @@ fun VerbatimCircularAverageRing(
             modifier = Modifier.size(size)
         ) {
             Canvas(modifier = Modifier.fillMaxSize()) {
-                val strokeWidth = 10.dp.toPx()
+                val strokeWidth = 8.dp.toPx()
                 val arcW = maxOf(this.size.width - strokeWidth, 4f)
                 val arcH = maxOf(this.size.height - strokeWidth, 4f)
                 val arcSize = Size(arcW, arcH)
                 val topLeft = Offset(strokeWidth / 2f, strokeWidth / 2f)
 
                 drawArc(
-                    color = ringColor.copy(alpha = 0.18f),
+                    color = ringColor.copy(alpha = 0.16f),
                     startAngle = -90f,
                     sweepAngle = 360f,
                     useCenter = false,
@@ -531,9 +520,7 @@ fun VerbatimCircularAverageRing(
                 if (average != null) {
                     val fraction = ((average.numericValue / 20.0).coerceIn(0.0, 1.0)).toFloat()
                     drawArc(
-                        brush = Brush.sweepGradient(
-                            colors = listOf(AuroraViolet, ringColor, AuroraCyan, AuroraViolet)
-                        ),
+                        color = ringColor,
                         startAngle = -90f,
                         sweepAngle = 360f * fraction,
                         useCenter = false,
@@ -548,7 +535,7 @@ fun VerbatimCircularAverageRing(
                 if (average == null) {
                     Text(
                         text = strings.missingDash,
-                        style = TabularGradeTextStyle.copy(fontSize = 24.sp),
+                        style = TabularGradeTextStyle.copy(fontSize = 18.sp),
                         color = GradeUnpublished
                     )
                     Text(
@@ -560,113 +547,83 @@ fun VerbatimCircularAverageRing(
                     )
                 } else {
                     Text(
-                        text = average.rawText,
-                        style = TabularGradeTextStyle.copy(fontSize = 22.sp),
+                        text = BidiText.ltr(average.rawText),
+                        style = TabularGradeTextStyle.copy(fontSize = 18.sp),
                         color = ringColor
                     )
                     Text(
-                        text = "/ 20",
-                        style = TabularGradeTextStyle.copy(fontSize = 11.sp),
+                        text = BidiText.ltr("/ 20"),
+                        style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
         }
-        Spacer(modifier = Modifier.height(6.dp))
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onSurface,
-            textAlign = TextAlign.Center
-        )
+        if (label.isNotBlank()) {
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center
+            )
+        }
     }
 }
 
 /**
- * Post-Login Loading & Sync Pipeline Card:
- * Shows immediate visual progress right after login ("Login OK → loading student profile & enrollments...")
- * and lists each endpoint's status so the screen is never empty or ambiguous.
+ * Clean loading skeleton cards shown while official data is loading.
  */
 @Composable
-fun PostLoginSyncPipelineCard(
-    isLoading: Boolean,
-    currentLoadingStep: String?,
-    diagnostics: List<SyncStepDiagnostic>,
-    onRetry: () -> Unit,
+fun DarajaLoadingSkeleton(
+    cardCount: Int = 3,
     modifier: Modifier = Modifier
 ) {
-    GlassCard(
-        glowColor = if (diagnostics.any { it.status == StepStatus.FAILED }) GradeAmber else AuroraCyan,
+    val isDark = LocalIsDarkTheme.current
+    val reducedMotion = rememberReducedMotion()
+    val transition = rememberInfiniteTransition(label = "skeleton_pulse")
+    val alpha by if (reducedMotion) {
+        remember { androidx.compose.runtime.mutableFloatStateOf(0.5f) }
+    } else {
+        transition.animateFloat(
+            initialValue = 0.35f,
+            targetValue = 0.75f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 900, easing = LinearEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "skeleton_alpha"
+        )
+    }
+
+    val barColor = if (isDark) {
+        Color.White.copy(alpha = 0.12f * alpha)
+    } else {
+        Color(0xFF94A3B8).copy(alpha = 0.35f * alpha)
+    }
+
+    Column(
         modifier = modifier
             .fillMaxWidth()
-            .testTag("post_login_sync_pipeline_card")
+            .testTag("loading_skeleton"),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.weight(1f)
-                ) {
-                    if (isLoading) {
-                        CircularProgressIndicator(
-                            color = AuroraCyan,
-                            strokeWidth = 2.5.dp,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    } else {
-                        Icon(
-                            imageVector = Icons.Default.CheckCircle,
-                            contentDescription = null,
-                            tint = GradeEmerald,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = currentLoadingStep ?: "Login OK → PROGRES Sync Status",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface
+        repeat(cardCount) {
+            GlassCard(modifier = Modifier.fillMaxWidth()) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(0.55f)
+                            .height(16.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(barColor)
                     )
-                }
-
-                if (!isLoading) {
-                    OutlinedButton(
-                        onClick = onRetry,
-                        shape = RoundedCornerShape(10.dp),
-                        border = BorderStroke(1.dp, AuroraCyan.copy(alpha = 0.5f))
-                    ) {
-                        Text("Retry", color = AuroraCyan, style = MaterialTheme.typography.labelSmall)
-                    }
-                }
-            }
-
-            diagnostics.forEach { diag ->
-                val statusColor = when (diag.status) {
-                    StepStatus.SUCCESS -> GradeEmerald
-                    StepStatus.CACHED_OFFLINE -> GradeAmber
-                    StepStatus.LOADING -> AuroraCyan
-                    StepStatus.FAILED -> GradeCoral
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "• ${diag.stepName}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = diag.detail,
-                        style = TabularGradeTextStyle.copy(fontSize = 11.sp),
-                        color = statusColor
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(0.35f)
+                            .height(12.dp)
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(barColor)
                     )
                 }
             }
@@ -675,9 +632,59 @@ fun PostLoginSyncPipelineCard(
 }
 
 /**
- * Visible Global ErrorBoundary Screen:
- * Rendered if any fatal or unhandled error occurs, showing the exact failing step and error type
- * without ever exposing passwords, tokens, or personal data.
+ * Clean, calm empty state card without technical clutter or endpoint strings.
+ */
+@Composable
+fun AuroraStateIllustration(
+    title: String,
+    subtitle: String? = null,
+    accentColor: Color = AuroraCyan,
+    actionButton: (@Composable () -> Unit)? = null,
+    modifier: Modifier = Modifier
+) {
+    GlassCard(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("empty_or_error_state_card")
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 8.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.Inbox,
+                contentDescription = null,
+                tint = accentColor.copy(alpha = 0.85f),
+                modifier = Modifier.size(32.dp)
+            )
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                textAlign = TextAlign.Center
+            )
+            if (!subtitle.isNullOrBlank()) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center
+                )
+            }
+            if (actionButton != null) {
+                Spacer(modifier = Modifier.height(4.dp))
+                actionButton()
+            }
+        }
+    }
+}
+
+/**
+ * Clean Global ErrorBoundary Screen:
+ * Shows one short, clear sentence in the user's selected language plus a "Retry" button.
  */
 @Composable
 fun GlobalErrorBoundaryScreen(
@@ -692,142 +699,55 @@ fun GlobalErrorBoundaryScreen(
         contentAlignment = Alignment.Center,
         modifier = modifier
             .fillMaxSize()
-            .background(AuroraDarkBackground)
-            .padding(24.dp)
+            .padding(16.dp)
             .testTag("global_error_boundary_screen")
     ) {
-        GlassCard(
-            glowColor = GradeCoral,
-            modifier = Modifier.fillMaxWidth()
-        ) {
+        GlassCard(modifier = Modifier.fillMaxWidth()) {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(14.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Icon(
-                    imageVector = Icons.Default.ErrorOutline,
-                    contentDescription = "Error Boundary",
+                    imageVector = Icons.Outlined.ErrorOutline,
+                    contentDescription = null,
                     tint = GradeCoral,
-                    modifier = Modifier.size(48.dp)
+                    modifier = Modifier.size(36.dp)
                 )
                 Text(
-                    text = "Error Boundary — Diagnostic Report",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = Color.White,
-                    textAlign = TextAlign.Center
-                )
-                Text(
-                    text = diagnosticMessage,
-                    style = TabularGradeTextStyle.copy(fontSize = 13.sp),
-                    color = GradeCoral,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(GradeCoral.copy(alpha = 0.14f))
-                        .padding(12.dp)
-                )
-                Text(
-                    text = "No passwords, session tokens, or personal student identifiers are included in this message.",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = Color(0xFFB4B9D6),
+                    text = strings.serverDownError,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
                     textAlign = TextAlign.Center
                 )
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Button(
                         onClick = onRetrySync,
-                        colors = ButtonDefaults.buttonColors(containerColor = AuroraViolet),
-                        modifier = Modifier.weight(1f)
+                        shape = RoundedCornerShape(16.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = AuroraViolet,
+                            contentColor = Color.White
+                        ),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
                     ) {
-                        Text(strings.refreshData, color = Color.White)
+                        Text(strings.retryButton)
                     }
                     OutlinedButton(
                         onClick = onSignOutAndReset,
-                        border = BorderStroke(1.dp, GradeCoral),
-                        modifier = Modifier.weight(1f)
+                        shape = RoundedCornerShape(16.dp),
+                        border = BorderStroke(1.dp, GradeCoral.copy(alpha = 0.5f)),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
                     ) {
                         Text(strings.wipeAndLogoutButton, color = GradeCoral)
                     }
                 }
-            }
-        }
-    }
-}
-
-/**
- * Custom inline vector/canvas illustration for empty, error, or unverified states.
- */
-@Composable
-fun AuroraStateIllustration(
-    title: String,
-    subtitle: String,
-    accentColor: Color = AuroraCyan,
-    actionButton: (@Composable () -> Unit)? = null,
-    modifier: Modifier = Modifier
-) {
-    GlassCard(
-        glowColor = accentColor,
-        modifier = modifier
-            .fillMaxWidth()
-            .testTag("empty_or_error_state_card")
-    ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = 12.dp)
-        ) {
-            Canvas(modifier = Modifier.size(72.dp)) {
-                val w = size.width
-                val h = size.height
-                if (w > 1f && h > 1f) {
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = listOf(accentColor.copy(alpha = 0.32f), Color.Transparent),
-                            radius = maxOf(w * 0.5f, 4f)
-                        ),
-                        radius = maxOf(w * 0.5f, 4f)
-                    )
-                    val diamond = Path().apply {
-                        moveTo(w * 0.5f, h * 0.12f)
-                        lineTo(w * 0.86f, h * 0.5f)
-                        lineTo(w * 0.5f, h * 0.88f)
-                        lineTo(w * 0.14f, h * 0.5f)
-                        close()
-                    }
-                    drawPath(
-                        path = diamond,
-                        color = accentColor,
-                        style = Stroke(width = 2.5.dp.toPx(), cap = StrokeCap.Round)
-                    )
-                    drawCircle(
-                        color = AuroraViolet,
-                        radius = 5.dp.toPx(),
-                        center = Offset(w * 0.5f, h * 0.5f)
-                    )
-                }
-            }
-            Spacer(modifier = Modifier.height(12.dp))
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-                textAlign = TextAlign.Center
-            )
-            Spacer(modifier = Modifier.height(6.dp))
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center
-            )
-            if (actionButton != null) {
-                Spacer(modifier = Modifier.height(14.dp))
-                actionButton()
             }
         }
     }
