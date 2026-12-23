@@ -1,7 +1,6 @@
 package com.example.ui.components
 
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -27,16 +26,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CalendarMonth
-import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.Grade
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.outlined.CalendarMonth
-import androidx.compose.material.icons.outlined.Description
-import androidx.compose.material.icons.outlined.Grade
-import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.Grade
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -46,9 +40,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -58,34 +49,33 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.ui.theme.EmeraldDeep
 import com.example.ui.theme.LocalDarajaStrings
 import com.example.ui.theme.LocalIsDarkTheme
-import com.example.ui.theme.MintAccent
-import com.example.ui.theme.MintNavActiveBorder
-import com.example.ui.theme.MintNavActiveStart
-import com.example.ui.theme.MintNavInactive
-import com.example.ui.theme.MintNavShadow
+import com.example.ui.theme.MatteCardBorder
+import com.example.ui.theme.MatteCardSurface
+import com.example.ui.theme.MatteDarkBorder
+import com.example.ui.theme.MatteDarkSurface
+import com.example.ui.theme.MatteDarkTextMuted
+import com.example.ui.theme.MatteHeroSurface
+import com.example.ui.theme.MatteTextMuted
 
 enum class DarajaTab(
     val testTagId: String,
     val activeIcon: ImageVector,
     val inactiveIcon: ImageVector
 ) {
-    HOME("nav_tab_home", Icons.Filled.Home, Icons.Outlined.Home),
-    GRADES("nav_tab_grades", Icons.Filled.Grade, Icons.Outlined.Grade),
-    EXAMS("nav_tab_exams", Icons.Filled.CalendarMonth, Icons.Outlined.CalendarMonth),
-    TRANSCRIPTS("nav_tab_transcripts", Icons.Filled.Description, Icons.Outlined.Description),
-    SETTINGS("nav_tab_settings", Icons.Filled.Settings, Icons.Outlined.Settings)
+    HOME("nav_tab_home", Icons.Rounded.Home, Icons.Rounded.Home),
+    GRADES("nav_tab_grades", Icons.Rounded.Grade, Icons.Rounded.Grade),
+    EXAMS("nav_tab_exams", Icons.Rounded.CalendarMonth, Icons.Rounded.CalendarMonth),
+    TRANSCRIPTS("nav_tab_transcripts", Icons.Rounded.Description, Icons.Rounded.Description),
+    SETTINGS("nav_tab_settings", Icons.Rounded.Settings, Icons.Rounded.Settings)
 }
 
 /**
- * Light Glass / Mint Edition Floating Bottom Nav:
- * - Detached capsule: 12.dp horizontal margin, navigationBars + 10.dp bottom margin, 26.dp radius
- * - Surface: White 72%, 1.dp white border, soft shadow #266943 at 15%
- * - Active tab pill: gradient #E0F9E9 -> #FFFFFF with 1.dp border #7DCC97 (42%) and #299864 icon/text
- * - Inactive tabs: #6B8275
- * - RTL-aware with clean single-line labels
+ * Matte Floating Bottom Navigation Bar:
+ * - Solid matte white #FFFFFF bar, 1.dp #DCE1DA border, 22.dp radius, zero blur or transparency
+ * - Active tab: solid matte pine #1B4D3E pill with crisp #FFFFFF icon and bold #FFFFFF label
+ * - Inactive tabs: clear matte slate #596B63 Rounded icons (24.dp) + clean readable labels
  */
 @Composable
 fun FloatingGlassBottomNav(
@@ -100,55 +90,18 @@ fun FloatingGlassBottomNav(
     val tabs = DarajaTab.entries
 
     val verticalOffset by animateDpAsState(
-        targetValue = if (isScrollingDown) 14.dp else 0.dp,
-        animationSpec = spring(stiffness = 380f, dampingRatio = 0.82f),
-        label = "nav_scroll_offset"
-    )
-    val navAlpha by animateFloatAsState(
-        targetValue = if (isScrollingDown) 0.88f else 1f,
-        animationSpec = spring(stiffness = 380f, dampingRatio = 0.82f),
-        label = "nav_scroll_alpha"
+        targetValue = if (isScrollingDown) 12.dp else 0.dp,
+        animationSpec = spring(stiffness = 380f, dampingRatio = 0.85f),
+        label = "matte_nav_offset"
     )
 
-    val capsuleShape = RoundedCornerShape(26.dp)
-    val pillShape = RoundedCornerShape(20.dp)
+    val barShape = RoundedCornerShape(22.dp)
+    val pillShape = RoundedCornerShape(16.dp)
 
-    val containerShadow = if (isDark) {
-        Color.Black.copy(alpha = 0.45f)
-    } else {
-        MintNavShadow.copy(alpha = 0.15f)
-    }
-
-    val containerBg = if (isDark) {
-        Color(0xFF13221C).copy(alpha = 0.88f * navAlpha)
-    } else {
-        Color.White.copy(alpha = 0.72f * navAlpha)
-    }
-
-    val containerBorder = if (isDark) {
-        Color.White.copy(alpha = 0.14f)
-    } else {
-        Color.White.copy(alpha = 0.96f)
-    }
-
-    val activeBrush = if (isDark) {
-        Brush.verticalGradient(
-            colors = listOf(
-                MintAccent.copy(alpha = 0.24f),
-                MintAccent.copy(alpha = 0.12f)
-            )
-        )
-    } else {
-        Brush.verticalGradient(
-            colors = listOf(MintNavActiveStart, Color.White)
-        )
-    }
-
-    val activeBorder = if (isDark) {
-        MintAccent.copy(alpha = 0.35f)
-    } else {
-        MintNavActiveBorder.copy(alpha = 0.42f)
-    }
+    val barSurface = if (isDark) MatteDarkSurface else MatteCardSurface
+    val barBorder = if (isDark) MatteDarkBorder else MatteCardBorder
+    val activePillBg = MatteHeroSurface
+    val inactiveTint = if (isDark) MatteDarkTextMuted else MatteTextMuted
 
     Box(
         modifier = modifier
@@ -162,35 +115,28 @@ fun FloatingGlassBottomNav(
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(66.dp)
-                .shadow(
-                    elevation = 16.dp,
-                    shape = capsuleShape,
-                    ambientColor = containerShadow,
-                    spotColor = containerShadow
-                )
-                .clip(capsuleShape)
-                .background(containerBg)
-                .border(BorderStroke(1.dp, containerBorder), shape = capsuleShape)
+                .height(68.dp)
+                .clip(barShape)
+                .background(barSurface)
+                .border(BorderStroke(1.dp, barBorder), shape = barShape)
                 .padding(horizontal = 6.dp, vertical = 6.dp)
         ) {
             val tabWidth = maxWidth / tabs.size
             val selectedIndex = tabs.indexOf(selectedTab).coerceAtLeast(0)
 
-            val lensOffset by animateDpAsState(
+            val pillOffset by animateDpAsState(
                 targetValue = tabWidth * selectedIndex,
-                animationSpec = spring(stiffness = 380f, dampingRatio = 0.80f),
-                label = "sliding_mint_pill"
+                animationSpec = spring(stiffness = 420f, dampingRatio = 0.84f),
+                label = "matte_nav_active_pill"
             )
 
             Box(
                 modifier = Modifier
-                    .offset(x = lensOffset)
+                    .offset(x = pillOffset)
                     .width(tabWidth)
                     .fillMaxHeight()
                     .clip(pillShape)
-                    .background(activeBrush)
-                    .border(BorderStroke(1.dp, activeBorder), shape = pillShape)
+                    .background(activePillBg)
             )
 
             Row(
@@ -200,12 +146,6 @@ fun FloatingGlassBottomNav(
             ) {
                 tabs.forEach { tab ->
                     val isSelected = tab == selectedTab
-                    val iconScale by animateFloatAsState(
-                        targetValue = if (isSelected) 1.06f else 1.0f,
-                        animationSpec = spring(stiffness = 380f, dampingRatio = 0.78f),
-                        label = "tab_icon_scale"
-                    )
-
                     val tabLabel = when (tab) {
                         DarajaTab.HOME -> strings.tabHome
                         DarajaTab.GRADES -> strings.tabGrades
@@ -213,13 +153,7 @@ fun FloatingGlassBottomNav(
                         DarajaTab.TRANSCRIPTS -> strings.tabTranscripts
                         DarajaTab.SETTINGS -> strings.tabSettings
                     }
-
-                    val tint = when {
-                        isSelected && isDark -> MintAccent
-                        isSelected -> EmeraldDeep
-                        isDark -> Color(0xFF9BB4A6)
-                        else -> MintNavInactive
-                    }
+                    val tint = if (isSelected) Color.White else inactiveTint
 
                     Box(
                         contentAlignment = Alignment.Center,
@@ -247,9 +181,7 @@ fun FloatingGlassBottomNav(
                                 imageVector = if (isSelected) tab.activeIcon else tab.inactiveIcon,
                                 contentDescription = tabLabel,
                                 tint = tint,
-                                modifier = Modifier
-                                    .size(21.dp)
-                                    .scale(iconScale)
+                                modifier = Modifier.size(24.dp)
                             )
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(

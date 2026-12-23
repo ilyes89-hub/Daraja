@@ -26,8 +26,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.WarningAmber
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.WarningAmber
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -74,11 +75,18 @@ import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.StudentCardScreen
 import com.example.ui.screens.TranscriptsScreen
 import com.example.ui.screens.TransportScreen
-import com.example.ui.theme.AuroraCyan
+import androidx.compose.ui.graphics.Color
 import com.example.ui.theme.DarajaAuroraTheme
-import com.example.ui.theme.GradeAmber
-import com.example.ui.theme.GradeCoral
 import com.example.ui.theme.LocalDarajaStrings
+import com.example.ui.theme.LocalIsDarkTheme
+import com.example.ui.theme.MatteCardBorder
+import com.example.ui.theme.MatteDarkBorder
+import com.example.ui.theme.MatteDarkTinted
+import com.example.ui.theme.MatteTintedSurface
+import com.example.ui.theme.StatusErrorBg
+import com.example.ui.theme.StatusErrorFg
+import com.example.ui.theme.StatusWarningBg
+import com.example.ui.theme.StatusWarningFg
 import com.example.viewmodel.BannerNotice
 import com.example.viewmodel.DarajaSubScreen
 import com.example.viewmodel.DarajaUiState
@@ -244,7 +252,7 @@ fun DarajaRootApp(
                             if (uiState.isLoading) {
                                 LinearProgressIndicator(
                                     color = MaterialTheme.colorScheme.primary,
-                                    trackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
+                                    trackColor = if (uiState.isDarkTheme) MatteDarkTinted else MatteTintedSurface,
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .padding(bottom = 12.dp)
@@ -401,22 +409,35 @@ private fun ActiveNoticeBanner(
     onDismiss: () -> Unit
 ) {
     val strings = LocalDarajaStrings.current
+    val isDark = LocalIsDarkTheme.current
+    val borderColor = if (isDark) MatteDarkBorder else MatteCardBorder
 
-    val (text, color) = when (notice) {
-        is BannerNotice.ClassifiedFailure -> strings.serverDownError to GradeCoral
-        is BannerNotice.StepFailure -> strings.serverDownError to GradeCoral
-        is BannerNotice.SchemaMismatch -> strings.schemaValidationError to GradeCoral
-        is BannerNotice.UnverifiedFeature -> strings.notPublishedYet to GradeAmber
-        is BannerNotice.ServerDown -> strings.serverDownError to GradeAmber
-        is BannerNotice.NoNetwork -> strings.noNetworkError to GradeAmber
-        is BannerNotice.SessionExpired -> strings.sessionExpiredError to GradeCoral
-        is BannerNotice.WrongCredentials -> strings.wrongCredentialsError to GradeCoral
+    val (text, isError) = when (notice) {
+        is BannerNotice.ClassifiedFailure -> strings.serverDownError to true
+        is BannerNotice.StepFailure -> strings.serverDownError to true
+        is BannerNotice.SchemaMismatch -> strings.schemaValidationError to true
+        is BannerNotice.UnverifiedFeature -> strings.notPublishedYet to false
+        is BannerNotice.ServerDown -> strings.serverDownError to false
+        is BannerNotice.NoNetwork -> strings.noNetworkError to false
+        is BannerNotice.SessionExpired -> strings.sessionExpiredError to true
+        is BannerNotice.WrongCredentials -> strings.wrongCredentialsError to true
+    }
+
+    val fgColor = if (isError) {
+        if (isDark) Color(0xFFE58288) else StatusErrorFg
+    } else {
+        if (isDark) Color(0xFFE8A472) else StatusWarningFg
+    }
+    val bgColor = if (isError) {
+        if (isDark) Color(0xFF3C1A1E) else StatusErrorBg
+    } else {
+        if (isDark) Color(0xFF3A281A) else StatusWarningBg
     }
 
     Surface(
-        color = color.copy(alpha = 0.14f),
-        shape = RoundedCornerShape(20.dp),
-        border = BorderStroke(1.dp, color.copy(alpha = 0.45f)),
+        color = bgColor,
+        shape = RoundedCornerShape(16.dp),
+        border = BorderStroke(1.dp, borderColor),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("active_notice_banner")
@@ -424,40 +445,41 @@ private fun ActiveNoticeBanner(
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
         ) {
             Icon(
-                imageVector = Icons.Outlined.WarningAmber,
+                imageVector = Icons.Rounded.WarningAmber,
                 contentDescription = null,
-                tint = color,
-                modifier = Modifier.size(20.dp)
+                tint = fgColor,
+                modifier = Modifier.size(22.dp)
             )
             Text(
                 text = text,
                 style = MaterialTheme.typography.bodyMedium,
-                color = color,
+                color = fgColor,
                 modifier = Modifier.weight(1f)
             )
             OutlinedButton(
                 onClick = onRetry,
-                shape = RoundedCornerShape(18.dp),
-                border = BorderStroke(1.dp, color.copy(alpha = 0.5f)),
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(1.dp, fgColor),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = fgColor),
                 modifier = Modifier.testTag("banner_retry_button")
             ) {
                 Text(
                     text = strings.retryButton,
                     style = MaterialTheme.typography.bodySmall,
-                    color = color
+                    color = fgColor
                 )
             }
             IconButton(
                 onClick = onDismiss
             ) {
                 Icon(
-                    imageVector = Icons.Outlined.Close,
+                    imageVector = Icons.Rounded.Close,
                     contentDescription = strings.retryButton,
-                    tint = color,
-                    modifier = Modifier.size(18.dp)
+                    tint = fgColor,
+                    modifier = Modifier.size(20.dp)
                 )
             }
         }

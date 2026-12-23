@@ -19,11 +19,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.ArrowDropDown
-import androidx.compose.material.icons.outlined.AutoAwesome
-import androidx.compose.material.icons.outlined.PlayArrow
-import androidx.compose.material.icons.outlined.Restaurant
-import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.rounded.ArrowDropDown
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Restaurant
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -56,14 +56,25 @@ import com.example.i18n.AppLanguage
 import com.example.i18n.BidiText
 import com.example.meals.DayMealPlan
 import com.example.meals.MealAutoBookConfig
-import com.example.ui.theme.EmeraldDeep
-import com.example.ui.theme.GradeCoral
-import com.example.ui.theme.GradeEmerald
+import com.example.ui.theme.BadgeMealsBg
+import com.example.ui.theme.BadgeMealsFg
+import com.example.ui.theme.BadgeSettingsBg
+import com.example.ui.theme.BadgeSettingsFg
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.LocalDarajaStrings
 import com.example.ui.theme.LocalIsDarkTheme
-import com.example.ui.theme.MintAccent
-import com.example.ui.theme.MintNavActiveStart
+import com.example.ui.theme.MatteCardBorder
+import com.example.ui.theme.MatteDarkBorder
+import com.example.ui.theme.MatteDarkPrimary
+import com.example.ui.theme.MatteDarkTinted
+import com.example.ui.theme.MatteHeroSurface
+import com.example.ui.theme.MattePrimary
+import com.example.ui.theme.MatteSecondary
+import com.example.ui.theme.MatteTintedSurface
+import com.example.ui.theme.StatusErrorBg
+import com.example.ui.theme.StatusErrorFg
+import com.example.ui.theme.StatusSuccessBg
+import com.example.ui.theme.StatusSuccessFg
 import java.util.Calendar
 import java.util.Locale
 
@@ -165,20 +176,21 @@ fun MealAutoBookSection(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier.weight(1f)
                 ) {
                     MintIconBadge(
-                        icon = Icons.Outlined.AutoAwesome,
-                        containerSize = 38.dp,
-                        iconSize = 19.dp,
-                        cornerRadius = 15.dp
+                        icon = Icons.Rounded.AutoAwesome,
+                        containerSize = 44.dp,
+                        iconSize = 24.dp,
+                        cornerRadius = 14.dp,
+                        tint = if (isDark) MatteDarkPrimary else BadgeSettingsFg,
+                        backgroundColor = if (isDark) MatteDarkTinted else BadgeSettingsBg
                     )
                     Column {
                         Text(
                             text = titleText,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
@@ -200,7 +212,7 @@ fun MealAutoBookSection(
                     },
                     colors = SwitchDefaults.colors(
                         checkedThumbColor = Color.White,
-                        checkedTrackColor = if (isDark) MintAccent else EmeraldDeep
+                        checkedTrackColor = MatteHeroSurface
                     ),
                     modifier = Modifier.testTag("autobook_enabled_switch")
                 )
@@ -224,23 +236,24 @@ fun MealAutoBookSection(
                             true
                         ).show()
                     },
-                    shape = RoundedCornerShape(18.dp),
-                    border = BorderStroke(1.dp, (if (isDark) MintAccent else EmeraldDeep).copy(alpha = 0.45f)),
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, if (isDark) MatteDarkBorder else MatteCardBorder),
                     modifier = Modifier
                         .weight(1f)
                         .height(48.dp)
                         .testTag("autobook_time_picker")
                 ) {
                     Icon(
-                        imageVector = Icons.Outlined.Schedule,
+                        imageVector = Icons.Rounded.Schedule,
                         contentDescription = null,
-                        tint = if (isDark) MintAccent else EmeraldDeep,
-                        modifier = Modifier.size(16.dp)
+                        tint = if (isDark) MatteDarkPrimary else MattePrimary,
+                        modifier = Modifier.size(20.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = BidiText.ltr(timeLabel),
-                        color = if (isDark) MintAccent else EmeraldDeep,
+                        color = if (isDark) MatteDarkPrimary else MattePrimary,
+                        fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -249,9 +262,9 @@ fun MealAutoBookSection(
                 Button(
                     onClick = onRunNow,
                     enabled = !isRunning,
-                    shape = RoundedCornerShape(18.dp),
+                    shape = RoundedCornerShape(14.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = EmeraldDeep,
+                        containerColor = MatteHeroSurface,
                         contentColor = Color.White
                     ),
                     modifier = Modifier
@@ -267,9 +280,9 @@ fun MealAutoBookSection(
                         )
                     } else {
                         Icon(
-                            imageVector = Icons.Outlined.PlayArrow,
+                            imageVector = Icons.Rounded.PlayArrow,
                             contentDescription = null,
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(22.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(runNowLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -291,24 +304,23 @@ fun MealAutoBookSection(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
                             .height(48.dp)
-                            .clip(RoundedCornerShape(15.dp))
+                            .clip(RoundedCornerShape(14.dp))
                             .background(
                                 when {
-                                    enabledDay && isDark -> MintAccent.copy(alpha = 0.22f)
-                                    enabledDay -> MintNavActiveStart
-                                    isDark -> Color.White.copy(alpha = 0.05f)
-                                    else -> Color.White.copy(alpha = 0.72f)
+                                    enabledDay -> MatteSecondary
+                                    isDark -> MatteDarkTinted
+                                    else -> MatteTintedSurface
                                 }
                             )
                             .border(
                                 width = if (isEditing) 2.dp else 1.dp,
                                 color = when {
-                                    isEditing -> if (isDark) MintAccent else EmeraldDeep
-                                    enabledDay -> MintAccent.copy(alpha = 0.65f)
-                                    isDark -> Color.White.copy(alpha = 0.14f)
-                                    else -> Color.White.copy(alpha = 0.95f)
+                                    isEditing -> MatteHeroSurface
+                                    enabledDay -> MatteSecondary
+                                    isDark -> MatteDarkBorder
+                                    else -> MatteCardBorder
                                 },
-                                shape = RoundedCornerShape(15.dp)
+                                shape = RoundedCornerShape(14.dp)
                             )
                             .clickable {
                                 if (isEditing) {
@@ -325,7 +337,7 @@ fun MealAutoBookSection(
                             text = dayLabels[dow].orEmpty(),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = if (enabledDay || isEditing) FontWeight.Bold else FontWeight.Medium,
-                            color = if (enabledDay) (if (isDark) MintAccent else EmeraldDeep) else MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = if (enabledDay) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1
                         )
                     }
@@ -345,12 +357,12 @@ fun MealAutoBookSection(
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Surface(
-                    color = (if (isEditingDayEnabled) GradeEmerald else GradeCoral).copy(alpha = 0.15f),
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(
-                        1.dp,
-                        (if (isEditingDayEnabled) GradeEmerald else GradeCoral).copy(alpha = 0.45f)
-                    ),
+                    color = if (isEditingDayEnabled) {
+                        if (isDark) Color(0xFF19382A) else StatusSuccessBg
+                    } else {
+                        if (isDark) Color(0xFF3C1A1E) else StatusErrorBg
+                    },
+                    shape = RoundedCornerShape(14.dp),
                     modifier = Modifier
                         .height(48.dp)
                         .clickable {
@@ -363,7 +375,7 @@ fun MealAutoBookSection(
                         }
                         .testTag("autobook_toggle_active_day")
                 ) {
-                    Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 12.dp)) {
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 14.dp)) {
                         Text(
                             text = if (isEditingDayEnabled) {
                                 when (lang) {
@@ -379,8 +391,12 @@ fun MealAutoBookSection(
                                 }
                             },
                             style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = if (isEditingDayEnabled) GradeEmerald else GradeCoral
+                            fontWeight = FontWeight.Bold,
+                            color = if (isEditingDayEnabled) {
+                                if (isDark) Color(0xFF6CD3A4) else StatusSuccessFg
+                            } else {
+                                if (isDark) Color(0xFFE58288) else StatusErrorFg
+                            }
                         )
                     }
                 }
@@ -402,23 +418,22 @@ fun MealAutoBookSection(
                         modifier = Modifier
                             .weight(1f)
                             .height(48.dp)
-                            .clip(RoundedCornerShape(18.dp))
+                            .clip(RoundedCornerShape(14.dp))
                             .background(
                                 when {
-                                    active && isDark -> MintAccent.copy(alpha = 0.24f)
-                                    active -> EmeraldDeep
-                                    isDark -> Color.White.copy(alpha = 0.05f)
-                                    else -> Color.White.copy(alpha = 0.72f)
+                                    active -> MatteHeroSurface
+                                    isDark -> MatteDarkTinted
+                                    else -> MatteTintedSurface
                                 }
                             )
                             .border(
                                 1.dp,
                                 when {
-                                    active -> if (isDark) MintAccent else EmeraldDeep
-                                    isDark -> Color.White.copy(alpha = 0.14f)
-                                    else -> Color.White.copy(alpha = 0.95f)
+                                    active -> MatteHeroSurface
+                                    isDark -> MatteDarkBorder
+                                    else -> MatteCardBorder
                                 },
-                                RoundedCornerShape(18.dp)
+                                RoundedCornerShape(14.dp)
                             )
                             .clickable {
                                 val nextMeals = if (active) currentPlan.menuTypes - mt else currentPlan.menuTypes + mt
@@ -430,12 +445,8 @@ fun MealAutoBookSection(
                         Text(
                             text = label,
                             style = MaterialTheme.typography.labelSmall,
-                            color = when {
-                                active && !isDark -> Color.White
-                                active -> MintAccent
-                                else -> MaterialTheme.colorScheme.onSurface
-                            },
-                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                            color = if (active) Color.White else MaterialTheme.colorScheme.onSurface,
+                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -446,12 +457,9 @@ fun MealAutoBookSection(
             // Restaurant dropdown for the day / default
             Box(modifier = Modifier.fillMaxWidth()) {
                 Surface(
-                    color = if (isDark) Color.White.copy(alpha = 0.06f) else Color.White.copy(alpha = 0.78f),
-                    shape = RoundedCornerShape(18.dp),
-                    border = BorderStroke(
-                        1.dp,
-                        if (isDark) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.95f)
-                    ),
+                    color = if (isDark) MatteDarkTinted else MatteTintedSurface,
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, if (isDark) MatteDarkBorder else MatteCardBorder),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(48.dp)
@@ -459,20 +467,20 @@ fun MealAutoBookSection(
                         .testTag("autobook_depot_dropdown")
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 12.dp),
+                        modifier = Modifier.padding(horizontal = 14.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
                             modifier = Modifier.weight(1f)
                         ) {
                             Icon(
-                                imageVector = Icons.Outlined.Restaurant,
+                                imageVector = Icons.Rounded.Restaurant,
                                 contentDescription = null,
-                                tint = if (isDark) MintAccent else EmeraldDeep,
-                                modifier = Modifier.size(16.dp)
+                                tint = if (isDark) Color(0xFFE8A472) else BadgeMealsFg,
+                                modifier = Modifier.size(20.dp)
                             )
                             val label = selectedDepot?.let {
                                 if (isArabic) it.nameAr ?: it.nameFr ?: it.name
@@ -480,16 +488,17 @@ fun MealAutoBookSection(
                             } ?: strings.selectRestaurantLabel
                             Text(
                                 text = BidiText.auto(label),
-                                style = MaterialTheme.typography.bodySmall,
+                                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
                                 color = MaterialTheme.colorScheme.onSurface,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                         }
                         Icon(
-                            imageVector = Icons.Outlined.ArrowDropDown,
+                            imageVector = Icons.Rounded.ArrowDropDown,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(24.dp)
                         )
                     }
                 }
@@ -536,8 +545,8 @@ fun MealAutoBookSection(
                         )
                     )
                 },
-                shape = RoundedCornerShape(18.dp),
-                border = BorderStroke(1.dp, (if (isDark) MintAccent else EmeraldDeep).copy(alpha = 0.45f)),
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(1.dp, if (isDark) MatteDarkBorder else MatteCardBorder),
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(48.dp)
@@ -545,7 +554,8 @@ fun MealAutoBookSection(
             ) {
                 Text(
                     applyAllLabel,
-                    color = if (isDark) MintAccent else EmeraldDeep,
+                    color = if (isDark) MatteDarkPrimary else MattePrimary,
+                    fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -554,20 +564,29 @@ fun MealAutoBookSection(
             // Status / Feedback
             val shownSummary = feedbackMessage ?: config.lastRunSummary
             if (!shownSummary.isNullOrBlank()) {
-                val tint = if (feedbackMessage != null && feedbackIsError) GradeCoral else GradeEmerald
+                val isErr = feedbackMessage != null && feedbackIsError
+                val fg = if (isErr) {
+                    if (isDark) Color(0xFFE58288) else StatusErrorFg
+                } else {
+                    if (isDark) Color(0xFF6CD3A4) else StatusSuccessFg
+                }
+                val bg = if (isErr) {
+                    if (isDark) Color(0xFF3C1A1E) else StatusErrorBg
+                } else {
+                    if (isDark) Color(0xFF19382A) else StatusSuccessBg
+                }
                 Surface(
-                    color = tint.copy(alpha = 0.12f),
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, tint.copy(alpha = 0.40f)),
+                    color = bg,
+                    shape = RoundedCornerShape(14.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("autobook_status_banner")
                 ) {
-                    Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
                             text = shownSummary,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = tint
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+                            color = fg
                         )
                         if (!config.lastAutoBookDate.isNullOrBlank()) {
                             Text(

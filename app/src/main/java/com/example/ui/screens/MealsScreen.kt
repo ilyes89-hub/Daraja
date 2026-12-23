@@ -17,12 +17,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.outlined.ArrowDropDown
-import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.QrCode2
-import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material.icons.outlined.Restaurant
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.ArrowDropDown
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.QrCode2
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Restaurant
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -61,16 +61,25 @@ import com.example.ui.components.GlassCard
 import com.example.ui.components.MealAutoBookSection
 import com.example.ui.components.MintIconBadge
 import com.example.ui.components.QrCodeCanvas
-import com.example.ui.theme.EmeraldDeep
-import com.example.ui.theme.GradeCoral
-import com.example.ui.theme.GradeEmerald
+import com.example.ui.theme.BadgeMealsBg
+import com.example.ui.theme.BadgeMealsFg
+import com.example.ui.theme.BadgeSettingsBg
+import com.example.ui.theme.BadgeSettingsFg
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.LocalDarajaStrings
 import com.example.ui.theme.LocalIsDarkTheme
-import com.example.ui.theme.MintAccent
-import com.example.ui.theme.MintIconBg
-import com.example.ui.theme.MintNavActiveStart
-import com.example.ui.theme.MintTextStrong
+import com.example.ui.theme.MatteCardBorder
+import com.example.ui.theme.MatteDarkBorder
+import com.example.ui.theme.MatteDarkPrimary
+import com.example.ui.theme.MatteDarkTinted
+import com.example.ui.theme.MatteHeroSurface
+import com.example.ui.theme.MattePrimary
+import com.example.ui.theme.MatteSecondary
+import com.example.ui.theme.MatteTintedSurface
+import com.example.ui.theme.StatusErrorBg
+import com.example.ui.theme.StatusErrorFg
+import com.example.ui.theme.StatusSuccessBg
+import com.example.ui.theme.StatusSuccessFg
 import com.example.viewmodel.DarajaUiState
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -160,15 +169,16 @@ fun MealsScreen(
                     modifier = Modifier.testTag("meals_back_button")
                 ) {
                     Icon(
-                        imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
+                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                         contentDescription = strings.backButtonLabel,
-                        tint = MaterialTheme.colorScheme.onSurface
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(24.dp)
                     )
                 }
                 Column {
                     Text(
                         text = strings.mealsTitle,
-                        style = MaterialTheme.typography.headlineMedium,
+                        style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
@@ -185,15 +195,19 @@ fun MealsScreen(
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .size(38.dp)
-                        .clip(RoundedCornerShape(15.dp))
-                        .background(if (isDark) MintAccent.copy(alpha = 0.14f) else MintIconBg)
+                        .size(44.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(if (isDark) MatteDarkTinted else BadgeSettingsBg)
+                        .border(
+                            BorderStroke(1.dp, if (isDark) MatteDarkBorder else MatteCardBorder),
+                            RoundedCornerShape(14.dp)
+                        )
                 ) {
                     Icon(
-                        imageVector = Icons.Outlined.Refresh,
+                        imageVector = Icons.Rounded.Refresh,
                         contentDescription = strings.refreshData,
-                        tint = if (isDark) MintAccent else EmeraldDeep,
-                        modifier = Modifier.size(19.dp)
+                        tint = if (isDark) MatteDarkPrimary else BadgeSettingsFg,
+                        modifier = Modifier.size(24.dp)
                     )
                 }
             }
@@ -203,9 +217,9 @@ fun MealsScreen(
         val mealsError = uiState.mealsErrorMessage
         if (!mealsError.isNullOrBlank()) {
             Surface(
-                color = GradeCoral.copy(alpha = 0.14f),
-                shape = RoundedCornerShape(16.dp),
-                border = BorderStroke(1.dp, GradeCoral.copy(alpha = 0.50f)),
+                color = if (isDark) Color(0xFF3C1A1E) else StatusErrorBg,
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(1.dp, if (isDark) Color(0xFF6B2A31) else StatusErrorFg),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("meals_error_banner")
@@ -213,7 +227,7 @@ fun MealsScreen(
                 Text(
                     text = BidiText.ltr(mealsError),
                     style = MaterialTheme.typography.labelSmall,
-                    color = GradeCoral,
+                    color = if (isDark) Color(0xFFE58288) else StatusErrorFg,
                     modifier = Modifier.padding(14.dp)
                 )
             }
@@ -223,24 +237,33 @@ fun MealsScreen(
         val feedbackKey = uiState.mealFeedbackMessage
         if (feedbackKey != null) {
             val isErr = uiState.mealFeedbackIsError
-            val tint = if (isErr) GradeCoral else GradeEmerald
+            val fg = if (isErr) {
+                if (isDark) Color(0xFFE58288) else StatusErrorFg
+            } else {
+                if (isDark) Color(0xFF6CD3A4) else StatusSuccessFg
+            }
+            val bg = if (isErr) {
+                if (isDark) Color(0xFF3C1A1E) else StatusErrorBg
+            } else {
+                if (isDark) Color(0xFF19382A) else StatusSuccessBg
+            }
             val msg = when (feedbackKey) {
                 "meal_reserved" -> strings.mealReservedSuccess
                 "meal_cancelled" -> strings.mealCancelledSuccess
                 else -> strings.mealActionFailed
             }
             Surface(
-                color = tint.copy(alpha = 0.14f),
-                shape = RoundedCornerShape(16.dp),
-                border = BorderStroke(1.dp, tint.copy(alpha = 0.45f)),
+                color = bg,
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(1.dp, fg),
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable { onClearFeedback() }
             ) {
                 Text(
                     text = msg,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = tint,
+                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                    color = fg,
                     modifier = Modifier.padding(14.dp)
                 )
             }
@@ -260,16 +283,17 @@ fun MealsScreen(
         if (!hasWilayaOrResidence) {
             AuroraStateIllustration(
                 title = strings.noResidenceForMeals,
-                accentColor = if (isDark) MintAccent else EmeraldDeep
+                accentColor = BadgeMealsFg,
+                badgeBgColor = BadgeMealsBg
             )
         } else {
             // Booking Card
             GlassCard(modifier = Modifier.fillMaxWidth()) {
                 Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                    // Date selection (next 3 days Algeria UTC+1)
+                    // Date selection (strictly tomorrow to today + 3, Algeria GMT+1)
                     Text(
                         text = strings.selectDateLabel,
-                        style = MaterialTheme.typography.labelLarge,
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Row(
@@ -283,23 +307,22 @@ fun MealsScreen(
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(48.dp)
-                                    .clip(RoundedCornerShape(18.dp))
+                                    .clip(RoundedCornerShape(14.dp))
                                     .background(
                                         when {
-                                            active && isDark -> MintAccent.copy(alpha = 0.24f)
-                                            active -> MintNavActiveStart
-                                            isDark -> Color.White.copy(alpha = 0.05f)
-                                            else -> Color.White.copy(alpha = 0.72f)
+                                            active -> MatteSecondary
+                                            isDark -> MatteDarkTinted
+                                            else -> MatteTintedSurface
                                         }
                                     )
                                     .border(
                                         1.dp,
                                         when {
-                                            active -> if (isDark) MintAccent else EmeraldDeep
-                                            isDark -> Color.White.copy(alpha = 0.12f)
-                                            else -> Color.White.copy(alpha = 0.95f)
+                                            active -> MatteSecondary
+                                            isDark -> MatteDarkBorder
+                                            else -> MatteCardBorder
                                         },
-                                        RoundedCornerShape(18.dp)
+                                        RoundedCornerShape(14.dp)
                                     )
                                     .clickable {
                                         selectedDates = if (active && selectedDates.size > 1) {
@@ -313,7 +336,7 @@ fun MealsScreen(
                                 Text(
                                     text = BidiText.ltr(display),
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = if (active) (if (isDark) MintAccent else EmeraldDeep) else MaterialTheme.colorScheme.onSurface,
+                                    color = if (active) Color.White else MaterialTheme.colorScheme.onSurface,
                                     fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                                     maxLines = 1
                                 )
@@ -333,23 +356,22 @@ fun MealsScreen(
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(48.dp)
-                                    .clip(RoundedCornerShape(18.dp))
+                                    .clip(RoundedCornerShape(14.dp))
                                     .background(
                                         when {
-                                            active && isDark -> MintAccent.copy(alpha = 0.24f)
-                                            active -> EmeraldDeep
-                                            isDark -> Color.White.copy(alpha = 0.05f)
-                                            else -> Color.White.copy(alpha = 0.72f)
+                                            active -> MatteHeroSurface
+                                            isDark -> MatteDarkTinted
+                                            else -> MatteTintedSurface
                                         }
                                     )
                                     .border(
                                         1.dp,
                                         when {
-                                            active -> if (isDark) MintAccent else EmeraldDeep
-                                            isDark -> Color.White.copy(alpha = 0.12f)
-                                            else -> Color.White.copy(alpha = 0.95f)
+                                            active -> MatteHeroSurface
+                                            isDark -> MatteDarkBorder
+                                            else -> MatteCardBorder
                                         },
-                                        RoundedCornerShape(18.dp)
+                                        RoundedCornerShape(14.dp)
                                     )
                                     .clickable {
                                         selectedMealTypes = if (active && selectedMealTypes.size > 1) {
@@ -363,12 +385,8 @@ fun MealsScreen(
                                 Text(
                                     text = mealTypeLabel(menuType),
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = when {
-                                        active && !isDark -> Color.White
-                                        active -> MintAccent
-                                        else -> MaterialTheme.colorScheme.onSurface
-                                    },
-                                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                                    color = if (active) Color.White else MaterialTheme.colorScheme.onSurface,
+                                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -379,12 +397,9 @@ fun MealsScreen(
                     // Restaurant dropdown
                     Box(modifier = Modifier.fillMaxWidth()) {
                         Surface(
-                            color = if (isDark) Color.White.copy(alpha = 0.06f) else Color.White.copy(alpha = 0.78f),
-                            shape = RoundedCornerShape(18.dp),
-                            border = BorderStroke(
-                                1.dp,
-                                if (isDark) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.95f)
-                            ),
+                            color = if (isDark) MatteDarkTinted else MatteTintedSurface,
+                            shape = RoundedCornerShape(14.dp),
+                            border = BorderStroke(1.dp, if (isDark) MatteDarkBorder else MatteCardBorder),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(48.dp)
@@ -400,14 +415,14 @@ fun MealsScreen(
                             ) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                                     modifier = Modifier.weight(1f)
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Outlined.Restaurant,
+                                        imageVector = Icons.Rounded.Restaurant,
                                         contentDescription = null,
-                                        tint = if (isDark) MintAccent else EmeraldDeep,
-                                        modifier = Modifier.size(18.dp)
+                                        tint = if (isDark) Color(0xFFE8A472) else BadgeMealsFg,
+                                        modifier = Modifier.size(22.dp)
                                     )
                                     val selectedDepotLabel = selectedDepot?.let {
                                         if (isArabic) it.nameAr ?: it.nameFr ?: it.name
@@ -415,16 +430,17 @@ fun MealsScreen(
                                     } ?: strings.selectRestaurantLabel
                                     Text(
                                         text = BidiText.auto(selectedDepotLabel),
-                                        style = MaterialTheme.typography.bodyMedium,
+                                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
                                         color = MaterialTheme.colorScheme.onSurface,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
                                 }
                                 Icon(
-                                    imageVector = Icons.Outlined.ArrowDropDown,
+                                    imageVector = Icons.Rounded.ArrowDropDown,
                                     contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(24.dp)
                                 )
                             }
                         }
@@ -460,14 +476,14 @@ fun MealsScreen(
                             onReserveMeals(batch)
                         },
                         enabled = !uiState.isMealSubmitting && selectedDepot != null,
-                        shape = RoundedCornerShape(18.dp),
+                        shape = RoundedCornerShape(14.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = EmeraldDeep,
+                            containerColor = MatteHeroSurface,
                             contentColor = Color.White
                         ),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(48.dp)
+                            .height(50.dp)
                             .testTag("reserve_meals_button")
                     ) {
                         if (uiState.isMealSubmitting) {
@@ -479,7 +495,7 @@ fun MealsScreen(
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(strings.reservingLabel)
                         } else {
-                            Text(strings.reserveMealButton)
+                            Text(strings.reserveMealButton, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
@@ -498,7 +514,11 @@ fun MealsScreen(
                 DarajaLoadingSkeleton(cardCount = 2)
             }
             uiState.mealReservations.isEmpty() -> {
-                AuroraStateIllustration(title = strings.noMealReservations)
+                AuroraStateIllustration(
+                    title = strings.noMealReservations,
+                    accentColor = BadgeMealsFg,
+                    badgeBgColor = BadgeMealsBg
+                )
             }
             else -> {
                 val grouped = uiState.mealReservations.groupBy { it.dateReserve }
@@ -506,7 +526,7 @@ fun MealsScreen(
                     Text(
                         text = BidiText.ltr(dateStr),
                         style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                        color = if (isDark) MintAccent else MintTextStrong
+                        color = if (isDark) Color(0xFFE8A472) else BadgeMealsFg
                     )
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         items.forEach { res ->
@@ -526,16 +546,18 @@ fun MealsScreen(
                                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                                     ) {
                                         MintIconBadge(
-                                            icon = Icons.Outlined.Restaurant,
-                                            containerSize = 40.dp,
-                                            iconSize = 19.dp,
-                                            cornerRadius = 15.dp
+                                            icon = Icons.Rounded.Restaurant,
+                                            containerSize = 44.dp,
+                                            iconSize = 24.dp,
+                                            cornerRadius = 14.dp,
+                                            tint = if (isDark) Color(0xFFE8A472) else BadgeMealsFg,
+                                            backgroundColor = if (isDark) Color(0xFF3A281A) else BadgeMealsBg
                                         )
                                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                             Text(
                                                 text = mealTypeLabel(res.menuType),
                                                 style = MaterialTheme.typography.bodyLarge,
-                                                fontWeight = FontWeight.SemiBold,
+                                                fontWeight = FontWeight.Bold,
                                                 color = MaterialTheme.colorScheme.onSurface
                                             )
                                             val displayDepot = if (isArabic) {
@@ -561,9 +583,10 @@ fun MealsScreen(
                                             modifier = Modifier.testTag("meal_qr_button_${res.id}")
                                         ) {
                                             Icon(
-                                                imageVector = Icons.Outlined.QrCode2,
+                                                imageVector = Icons.Rounded.QrCode2,
                                                 contentDescription = strings.showTicketQrButton,
-                                                tint = if (isDark) MintAccent else EmeraldDeep
+                                                tint = if (isDark) MatteDarkPrimary else MattePrimary,
+                                                modifier = Modifier.size(24.dp)
                                             )
                                         }
                                         if (res.canDelete) {
@@ -572,9 +595,10 @@ fun MealsScreen(
                                                 modifier = Modifier.testTag("meal_cancel_button_${res.id}")
                                             ) {
                                                 Icon(
-                                                    imageVector = Icons.Outlined.DeleteOutline,
+                                                    imageVector = Icons.Rounded.DeleteOutline,
                                                     contentDescription = strings.cancelReservationButton,
-                                                    tint = GradeCoral
+                                                    tint = if (isDark) Color(0xFFE58288) else StatusErrorFg,
+                                                    modifier = Modifier.size(24.dp)
                                                 )
                                             }
                                         }
@@ -642,9 +666,10 @@ fun MealsScreen(
                         onCancelMeal(res.id)
                         pendingCancelReservation = null
                     },
-                    border = BorderStroke(1.dp, GradeCoral.copy(alpha = 0.6f))
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, StatusErrorFg)
                 ) {
-                    Text(strings.cancelReservationButton, color = GradeCoral)
+                    Text(strings.cancelReservationButton, color = StatusErrorFg)
                 }
             },
             dismissButton = {

@@ -22,10 +22,10 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material.icons.outlined.Person
-import androidx.compose.material.icons.outlined.Visibility
-import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -59,13 +59,21 @@ import com.example.i18n.BidiText
 import com.example.network.NetworkFailureCategory
 import com.example.ui.components.GlassCard
 import com.example.ui.components.MintIconBadge
-import com.example.ui.theme.EmeraldDeep
-import com.example.ui.theme.GradeCoral
+import com.example.ui.theme.BadgeSettingsBg
+import com.example.ui.theme.BadgeSettingsFg
 import com.example.ui.theme.LocalDarajaStrings
 import com.example.ui.theme.LocalIsDarkTheme
-import com.example.ui.theme.MintAccent
-import com.example.ui.theme.MintTextMuted
-import com.example.ui.theme.MintTextPrimary
+import com.example.ui.theme.MatteCardBorder
+import com.example.ui.theme.MatteDarkBorder
+import com.example.ui.theme.MatteDarkPrimary
+import com.example.ui.theme.MatteDarkTinted
+import com.example.ui.theme.MatteHeroSurface
+import com.example.ui.theme.MattePrimary
+import com.example.ui.theme.MatteTextMuted
+import com.example.ui.theme.MatteTextPrimary
+import com.example.ui.theme.MatteTintedSurface
+import com.example.ui.theme.StatusErrorBg
+import com.example.ui.theme.StatusErrorFg
 import com.example.viewmodel.BannerNotice
 import com.example.viewmodel.DarajaUiState
 
@@ -170,20 +178,25 @@ fun LoginScreen(
                 Text(
                     text = strings.appName,
                     style = MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.Bold),
-                    color = if (isDark) MaterialTheme.colorScheme.onSurface else MintTextPrimary,
+                    color = if (isDark) MaterialTheme.colorScheme.onSurface else MatteTextPrimary,
                     textAlign = TextAlign.Center
                 )
                 Text(
                     text = strings.appSubtitle,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = if (isDark) MaterialTheme.colorScheme.onSurfaceVariant else MintTextMuted,
+                    color = if (isDark) MaterialTheme.colorScheme.onSurfaceVariant else MatteTextMuted,
                     textAlign = TextAlign.Center
                 )
             }
 
             // Login Card
+            val accentColor = if (isDark) MatteDarkPrimary else MattePrimary
+            val borderColor = if (isDark) MatteDarkBorder else MatteCardBorder
+            val fieldBg = if (isDark) MatteDarkTinted else MatteTintedSurface
+            val errorFg = if (isDark) Color(0xFFE58288) else StatusErrorFg
+
             GlassCard(
-                cornerRadius = 28.dp,
+                cornerRadius = 24.dp,
                 contentPadding = 20.dp,
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -197,7 +210,6 @@ fun LoginScreen(
                         color = MaterialTheme.colorScheme.onSurface
                     )
 
-                    val accentColor = if (isDark) MintAccent else EmeraldDeep
                     OutlinedTextField(
                         value = username,
                         onValueChange = {
@@ -207,10 +219,10 @@ fun LoginScreen(
                         label = { Text(strings.registrationNumberLabel) },
                         leadingIcon = {
                             Icon(
-                                imageVector = Icons.Outlined.Person,
+                                imageVector = Icons.Rounded.Person,
                                 contentDescription = strings.registrationNumberLabel,
                                 tint = accentColor,
-                                modifier = Modifier.size(20.dp)
+                                modifier = Modifier.size(22.dp)
                             )
                         },
                         singleLine = true,
@@ -218,12 +230,12 @@ fun LoginScreen(
                             keyboardType = KeyboardType.Text,
                             imeAction = ImeAction.Next
                         ),
-                        shape = RoundedCornerShape(18.dp),
+                        shape = RoundedCornerShape(14.dp),
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = accentColor,
-                            unfocusedBorderColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.16f),
-                            focusedContainerColor = if (isDark) Color.Transparent else Color.White.copy(alpha = 0.65f),
-                            unfocusedContainerColor = if (isDark) Color.Transparent else Color.White.copy(alpha = 0.55f)
+                            unfocusedBorderColor = borderColor,
+                            focusedContainerColor = fieldBg,
+                            unfocusedContainerColor = fieldBg
                         ),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -239,18 +251,18 @@ fun LoginScreen(
                         label = { Text(strings.passwordLabel) },
                         leadingIcon = {
                             Icon(
-                                imageVector = Icons.Outlined.Lock,
+                                imageVector = Icons.Rounded.Lock,
                                 contentDescription = strings.passwordLabel,
                                 tint = accentColor,
-                                modifier = Modifier.size(20.dp)
+                                modifier = Modifier.size(22.dp)
                             )
                         },
                         trailingIcon = {
                             IconButton(onClick = { showPassword = !showPassword }) {
                                 Icon(
-                                    imageVector = if (showPassword) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
+                                    imageVector = if (showPassword) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
                                     contentDescription = if (showPassword) strings.hidePasswordLabel else strings.showPasswordLabel,
-                                    modifier = Modifier.size(20.dp)
+                                    modifier = Modifier.size(22.dp)
                                 )
                             }
                         },
@@ -265,12 +277,12 @@ fun LoginScreen(
                                 if (canSubmit) submitAction()
                             }
                         ),
-                        shape = RoundedCornerShape(18.dp),
+                        shape = RoundedCornerShape(14.dp),
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = accentColor,
-                            unfocusedBorderColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.16f),
-                            focusedContainerColor = if (isDark) Color.Transparent else Color.White.copy(alpha = 0.65f),
-                            unfocusedContainerColor = if (isDark) Color.Transparent else Color.White.copy(alpha = 0.55f)
+                            unfocusedBorderColor = borderColor,
+                            focusedContainerColor = fieldBg,
+                            unfocusedContainerColor = fieldBg
                         ),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -286,7 +298,8 @@ fun LoginScreen(
                             Text(
                                 text = displayedError,
                                 style = MaterialTheme.typography.labelSmall,
-                                color = GradeCoral,
+                                color = errorFg,
+                                fontWeight = FontWeight.Medium,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .testTag("login_error_banner")
@@ -295,7 +308,7 @@ fun LoginScreen(
                                 Text(
                                     text = BidiText.ltr(diagnosticDetailText),
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .testTag("login_error_diagnostic")
@@ -309,11 +322,12 @@ fun LoginScreen(
                     Button(
                         onClick = submitAction,
                         enabled = canSubmit,
-                        shape = RoundedCornerShape(18.dp),
+                        shape = RoundedCornerShape(14.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = EmeraldDeep,
+                            containerColor = MatteHeroSurface,
                             contentColor = Color.White
                         ),
+                        elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp),
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(50.dp)
@@ -357,6 +371,11 @@ fun AppLockOverlayScreen(
     modifier: Modifier = Modifier
 ) {
     val strings = LocalDarajaStrings.current
+    val isDark = LocalIsDarkTheme.current
+    val borderColor = if (isDark) MatteDarkBorder else MatteCardBorder
+    val fieldBg = if (isDark) MatteDarkTinted else MatteTintedSurface
+    val errorFg = if (isDark) Color(0xFFE58288) else StatusErrorFg
+    val errorBg = if (isDark) Color(0xFF3C1A1E) else StatusErrorBg
     var pinInput by rememberSaveable { mutableStateOf("") }
     var pinError by remember { mutableStateOf(false) }
 
@@ -370,7 +389,7 @@ fun AppLockOverlayScreen(
             .testTag("app_lock_overlay")
     ) {
         GlassCard(
-            cornerRadius = 28.dp,
+            cornerRadius = 24.dp,
             contentPadding = 20.dp,
             modifier = Modifier
                 .fillMaxWidth()
@@ -382,11 +401,13 @@ fun AppLockOverlayScreen(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 MintIconBadge(
-                    icon = Icons.Outlined.Lock,
+                    icon = Icons.Rounded.Lock,
                     contentDescription = strings.lockScreenTitle,
+                    tint = if (isDark) MatteDarkPrimary else BadgeSettingsFg,
+                    backgroundColor = if (isDark) MatteDarkTinted else BadgeSettingsBg,
                     containerSize = 52.dp,
                     iconSize = 26.dp,
-                    cornerRadius = 15.dp
+                    cornerRadius = 14.dp
                 )
                 Text(
                     text = strings.lockScreenTitle,
@@ -417,7 +438,13 @@ fun AppLockOverlayScreen(
                     ),
                     isError = pinError,
                     singleLine = true,
-                    shape = RoundedCornerShape(18.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = MattePrimary,
+                        unfocusedBorderColor = borderColor,
+                        focusedContainerColor = fieldBg,
+                        unfocusedContainerColor = fieldBg
+                    ),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("unlock_pin_input")
@@ -430,11 +457,12 @@ fun AppLockOverlayScreen(
                             pinInput = ""
                         }
                     },
-                    shape = RoundedCornerShape(18.dp),
+                    shape = RoundedCornerShape(14.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = EmeraldDeep,
+                        containerColor = MatteHeroSurface,
                         contentColor = Color.White
                     ),
+                    elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(48.dp)
@@ -445,13 +473,17 @@ fun AppLockOverlayScreen(
 
                 OutlinedButton(
                     onClick = onWipeAndLogout,
-                    shape = RoundedCornerShape(18.dp),
-                    border = BorderStroke(1.dp, GradeCoral.copy(alpha = 0.5f)),
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, borderColor),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = errorBg,
+                        contentColor = errorFg
+                    ),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(48.dp)
                 ) {
-                    Text(strings.wipeAndLogoutButton, color = GradeCoral)
+                    Text(strings.wipeAndLogoutButton, color = errorFg, fontWeight = FontWeight.SemiBold)
                 }
             }
         }

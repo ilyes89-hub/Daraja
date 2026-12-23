@@ -16,8 +16,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Calculate
-import androidx.compose.material.icons.outlined.Feedback
+import androidx.compose.material.icons.rounded.Calculate
+import androidx.compose.material.icons.rounded.Feedback
+import androidx.compose.material.icons.rounded.School
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -26,6 +27,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -50,18 +52,32 @@ import com.example.ui.components.AuroraStateIllustration
 import com.example.ui.components.DarajaLoadingSkeleton
 import com.example.ui.components.DarajaScreenHeader
 import com.example.ui.components.GlassCard
+import com.example.ui.components.MintIconBadge
 import com.example.ui.components.VerbatimCircularAverageRing
 import com.example.ui.components.VerbatimGradeBadge
-import com.example.ui.theme.EmeraldDeep
-import com.example.ui.theme.GradeCoral
-import com.example.ui.theme.GradeEmerald
+import com.example.ui.theme.BadgeAcademicBg
+import com.example.ui.theme.BadgeAcademicFg
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.LocalDarajaStrings
 import com.example.ui.theme.LocalIsDarkTheme
-import com.example.ui.theme.MintAccent
-import com.example.ui.theme.MintNavActiveStart
-import com.example.ui.theme.SageEnd
-import com.example.ui.theme.SageLight
+import com.example.ui.theme.MatteCardBorder
+import com.example.ui.theme.MatteDarkBorder
+import com.example.ui.theme.MatteDarkHero
+import com.example.ui.theme.MatteDarkPrimary
+import com.example.ui.theme.MatteDarkSurface
+import com.example.ui.theme.MatteDarkTinted
+import com.example.ui.theme.MatteHeroBadgeBg
+import com.example.ui.theme.MatteHeroSubtext
+import com.example.ui.theme.MatteHeroSurface
+import com.example.ui.theme.MatteHeroText
+import com.example.ui.theme.MattePrimary
+import com.example.ui.theme.MatteTintedSurface
+import com.example.ui.theme.StatusErrorBg
+import com.example.ui.theme.StatusErrorFg
+import com.example.ui.theme.StatusSuccessBg
+import com.example.ui.theme.StatusSuccessFg
+import com.example.ui.theme.StatusWarningBg
+import com.example.ui.theme.StatusWarningFg
 import com.example.viewmodel.DarajaSubScreen
 import com.example.viewmodel.DarajaUiState
 
@@ -92,7 +108,9 @@ fun GradesScreen(
     val strings = LocalDarajaStrings.current
     val isArabic = LocalAppLanguage.current == AppLanguage.ARABIC
     val isDark = LocalIsDarkTheme.current
-    val accentColor = if (isDark) MintAccent else EmeraldDeep
+    val accentColor = if (isDark) MatteDarkPrimary else MattePrimary
+    val borderColor = if (isDark) MatteDarkBorder else MatteCardBorder
+    val tintedBg = if (isDark) MatteDarkTinted else MatteTintedSurface
 
     var selectedSemesterIdx by rememberSaveable { mutableIntStateOf(0) }
     var selectedSubTab by rememberSaveable { mutableIntStateOf(0) }
@@ -132,11 +150,20 @@ fun GradesScreen(
         val appealFeedback = uiState.appealFeedbackMessage
         if (appealFeedback != null) {
             val isErr = uiState.appealFeedbackIsError
-            val tint = if (isErr) GradeCoral else GradeEmerald
+            val fg = if (isErr) {
+                if (isDark) Color(0xFFE58288) else StatusErrorFg
+            } else {
+                if (isDark) Color(0xFF6CD3A4) else StatusSuccessFg
+            }
+            val bg = if (isErr) {
+                if (isDark) Color(0xFF3C1A1E) else StatusErrorBg
+            } else {
+                if (isDark) Color(0xFF19382A) else StatusSuccessBg
+            }
             Surface(
-                color = tint.copy(alpha = 0.14f),
-                shape = RoundedCornerShape(16.dp),
-                border = BorderStroke(1.dp, tint.copy(alpha = 0.45f)),
+                color = bg,
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(1.dp, borderColor),
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable { onClearAppealFeedback() }
@@ -144,7 +171,8 @@ fun GradesScreen(
                 Text(
                     text = if (appealFeedback == "appeal_ok") strings.appealSubmittedSuccess else strings.appealSubmitFailed,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = tint,
+                    fontWeight = FontWeight.Medium,
+                    color = fg,
                     modifier = Modifier.padding(14.dp)
                 )
             }
@@ -155,13 +183,9 @@ fun GradesScreen(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(if (isDark) Color.White.copy(alpha = 0.05f) else Color.White.copy(alpha = 0.68f))
-                    .border(
-                        1.dp,
-                        if (isDark) Color.White.copy(alpha = 0.12f) else Color.White.copy(alpha = 0.95f),
-                        RoundedCornerShape(18.dp)
-                    )
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(tintedBg)
+                    .border(1.dp, borderColor, RoundedCornerShape(14.dp))
                     .padding(4.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
@@ -172,14 +196,8 @@ fun GradesScreen(
                         modifier = Modifier
                             .weight(1f)
                             .height(48.dp)
-                            .clip(RoundedCornerShape(15.dp))
-                            .background(
-                                when {
-                                    active && isDark -> MintAccent.copy(alpha = 0.24f)
-                                    active -> MintNavActiveStart
-                                    else -> Color.Transparent
-                                }
-                            )
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(if (active) MatteHeroSurface else Color.Transparent)
                             .clickable { selectedSemesterIdx = index }
                             .padding(horizontal = 8.dp)
                             .testTag("semester_segment_$index")
@@ -187,7 +205,7 @@ fun GradesScreen(
                         Text(
                             text = BidiText.auto(label),
                             style = MaterialTheme.typography.labelLarge,
-                            color = if (active) accentColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = if (active) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
                             fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -197,17 +215,15 @@ fun GradesScreen(
             }
         }
 
-        // 2. One Summary Card (Semester Average + Decision)
+        // 2. One Solid Matte Pine Hero Summary Card (Semester Average + Decision)
         GlassCard(
-            cornerRadius = 28.dp,
+            cornerRadius = 24.dp,
             contentPadding = 18.dp,
-            backgroundBrush = androidx.compose.ui.graphics.Brush.linearGradient(
-                colors = if (isDark) listOf(Color(0xFF173126), Color(0xFF12271F))
-                else listOf(SageLight, SageEnd)
-            ),
+            backgroundColorOverride = if (isDark) MatteDarkHero else MatteHeroSurface,
+            borderColorOverride = MatteHeroBadgeBg,
             modifier = Modifier.fillMaxWidth()
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -215,23 +231,38 @@ fun GradesScreen(
                 ) {
                     Column(
                         modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         val semTitle = selectedTranscript?.let {
                             if (isArabic) it.periodeLibelleAr else it.periodeLibelleFr
                         } ?: semesterLabels.getOrNull(safeSemesterIndex) ?: strings.semesterAverageLabel
 
-                        Text(
-                            text = BidiText.auto(semTitle),
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            MintIconBadge(
+                                icon = Icons.Rounded.School,
+                                containerSize = 44.dp,
+                                iconSize = 24.dp,
+                                cornerRadius = 14.dp,
+                                tint = Color.White,
+                                backgroundColor = MatteHeroBadgeBg
+                            )
+                            Text(
+                                text = BidiText.auto(semTitle),
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                color = MatteHeroText,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
 
                         val creditsVal = selectedTranscript?.creditAcquis?.rawText ?: strings.missingDash
                         Text(
                             text = "${strings.creditsAcquiredLabel}: ${BidiText.ltr(creditsVal)}",
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MatteHeroSubtext
                         )
 
                         val decisionText = uiState.annualSummary?.let { summary ->
@@ -242,12 +273,19 @@ fun GradesScreen(
                             }
                         }
                         if (!decisionText.isNullOrBlank()) {
-                            Text(
-                                text = "${strings.juryDecisionLabel}: ${BidiText.auto(decisionText)}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = GradeEmerald,
-                                fontWeight = FontWeight.SemiBold
-                            )
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(MatteHeroBadgeBg)
+                                    .padding(horizontal = 10.dp, vertical = 4.dp)
+                            ) {
+                                Text(
+                                    text = "${strings.juryDecisionLabel}: ${BidiText.auto(decisionText)}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MatteHeroText,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
                         }
                     }
 
@@ -255,30 +293,36 @@ fun GradesScreen(
                     VerbatimCircularAverageRing(
                         average = selectedTranscript?.moyenneSemestre ?: selectedTranscript?.moyenne,
                         label = "",
-                        size = 84.dp
+                        size = 86.dp,
+                        onDarkHero = true
                     )
                 }
 
-                OutlinedButton(
+                Button(
                     onClick = { onOpenSubScreen(DarajaSubScreen.ESTIMATED_AVERAGE) },
-                    shape = RoundedCornerShape(18.dp),
-                    border = BorderStroke(1.dp, accentColor.copy(alpha = 0.45f)),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MatteHeroBadgeBg,
+                        contentColor = Color.White
+                    ),
+                    elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(48.dp)
                         .testTag("open_estimate_screen_button")
                 ) {
                     Icon(
-                        imageVector = Icons.Outlined.Calculate,
+                        imageVector = Icons.Rounded.Calculate,
                         contentDescription = null,
-                        tint = accentColor,
-                        modifier = Modifier.size(18.dp)
+                        tint = Color.White,
+                        modifier = Modifier.size(20.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = strings.openEstimatedCalculator,
                         style = MaterialTheme.typography.labelLarge,
-                        color = accentColor,
+                        color = Color.White,
+                        fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -290,13 +334,9 @@ fun GradesScreen(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(18.dp))
-                .background(if (isDark) Color.White.copy(alpha = 0.05f) else Color.White.copy(alpha = 0.68f))
-                .border(
-                    1.dp,
-                    if (isDark) Color.White.copy(alpha = 0.10f) else Color.White.copy(alpha = 0.95f),
-                    RoundedCornerShape(18.dp)
-                )
+                .clip(RoundedCornerShape(14.dp))
+                .background(tintedBg)
+                .border(1.dp, borderColor, RoundedCornerShape(14.dp))
                 .padding(4.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
@@ -312,14 +352,8 @@ fun GradesScreen(
                     modifier = Modifier
                         .weight(1f)
                         .height(48.dp)
-                        .clip(RoundedCornerShape(15.dp))
-                        .background(
-                            when {
-                                active && isDark -> MintAccent.copy(alpha = 0.24f)
-                                active -> MintNavActiveStart
-                                else -> Color.Transparent
-                            }
-                        )
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(if (active) MatteHeroSurface else Color.Transparent)
                         .clickable { selectedSubTab = index }
                         .padding(horizontal = 4.dp)
                         .testTag("grades_subtab_$index")
@@ -327,7 +361,7 @@ fun GradesScreen(
                     Text(
                         text = title,
                         style = MaterialTheme.typography.labelSmall,
-                        color = if (active) accentColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = if (active) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
                         fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -466,21 +500,24 @@ fun GradesScreen(
                                                         subjectName = name
                                                     )
                                                 },
-                                                shape = RoundedCornerShape(18.dp),
-                                                border = BorderStroke(1.dp, accentColor.copy(alpha = 0.45f)),
+                                                shape = RoundedCornerShape(14.dp),
+                                                border = BorderStroke(1.dp, StatusWarningFg),
+                                                colors = ButtonDefaults.outlinedButtonColors(
+                                                    containerColor = if (isDark) Color(0xFF3A281A) else StatusWarningBg,
+                                                    contentColor = if (isDark) Color(0xFFE8A472) else StatusWarningFg
+                                                ),
                                                 modifier = Modifier
                                                     .fillMaxWidth()
                                                     .height(48.dp)
                                                     .testTag("appeal_exam_${exam.id}")
                                             ) {
                                                 Icon(
-                                                    imageVector = Icons.Outlined.Feedback,
+                                                    imageVector = Icons.Rounded.Feedback,
                                                     contentDescription = null,
-                                                    tint = accentColor,
-                                                    modifier = Modifier.size(16.dp)
+                                                    modifier = Modifier.size(18.dp)
                                                 )
                                                 Spacer(modifier = Modifier.width(6.dp))
-                                                Text(strings.submitAppealButton, color = accentColor)
+                                                Text(strings.submitAppealButton, fontWeight = FontWeight.SemiBold)
                                             }
                                         }
                                     }
@@ -543,14 +580,16 @@ fun GradesScreen(
                                                         Text(
                                                             text = strings.absentBadge,
                                                             style = MaterialTheme.typography.labelSmall,
-                                                            color = GradeCoral
+                                                            color = if (isDark) Color(0xFFE58288) else StatusErrorFg,
+                                                            fontWeight = FontWeight.SemiBold
                                                         )
                                                     }
                                                     if (cc.recoursDemande == true) {
                                                         Text(
                                                             text = strings.appealRequestedBadge,
                                                             style = MaterialTheme.typography.labelSmall,
-                                                            color = GradeEmerald
+                                                            color = if (isDark) Color(0xFF6CD3A4) else StatusSuccessFg,
+                                                            fontWeight = FontWeight.SemiBold
                                                         )
                                                     }
                                                 }
@@ -571,21 +610,24 @@ fun GradesScreen(
                                                         subjectName = subjectName
                                                     )
                                                 },
-                                                shape = RoundedCornerShape(18.dp),
-                                                border = BorderStroke(1.dp, accentColor.copy(alpha = 0.45f)),
+                                                shape = RoundedCornerShape(14.dp),
+                                                border = BorderStroke(1.dp, StatusWarningFg),
+                                                colors = ButtonDefaults.outlinedButtonColors(
+                                                    containerColor = if (isDark) Color(0xFF3A281A) else StatusWarningBg,
+                                                    contentColor = if (isDark) Color(0xFFE8A472) else StatusWarningFg
+                                                ),
                                                 modifier = Modifier
                                                     .fillMaxWidth()
                                                     .height(48.dp)
                                                     .testTag("appeal_cc_${cc.id}")
                                             ) {
                                                 Icon(
-                                                    imageVector = Icons.Outlined.Feedback,
+                                                    imageVector = Icons.Rounded.Feedback,
                                                     contentDescription = null,
-                                                    tint = accentColor,
-                                                    modifier = Modifier.size(16.dp)
+                                                    modifier = Modifier.size(18.dp)
                                                 )
                                                 Spacer(modifier = Modifier.width(6.dp))
-                                                Text(strings.submitAppealButton, color = accentColor)
+                                                Text(strings.submitAppealButton, fontWeight = FontWeight.SemiBold)
                                             }
                                         }
                                     }
@@ -645,7 +687,9 @@ fun GradesScreen(
     pendingAppeal?.let { target ->
         AlertDialog(
             onDismissRequest = { if (!uiState.isAppealSubmitting) pendingAppeal = null },
-            title = { Text(strings.appealDialogTitle) },
+            containerColor = if (isDark) MatteDarkSurface else Color.White,
+            shape = RoundedCornerShape(20.dp),
+            title = { Text(strings.appealDialogTitle, fontWeight = FontWeight.Bold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
@@ -660,6 +704,12 @@ fun GradesScreen(
                         minLines = 2,
                         maxLines = 4,
                         shape = RoundedCornerShape(14.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = MattePrimary,
+                            unfocusedBorderColor = borderColor,
+                            focusedContainerColor = if (isDark) MatteDarkTinted else MatteTintedSurface,
+                            unfocusedContainerColor = if (isDark) MatteDarkTinted else MatteTintedSurface
+                        ),
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("appeal_motif_input")
@@ -673,8 +723,9 @@ fun GradesScreen(
                         pendingAppeal = null
                     },
                     enabled = appealMotif.isNotBlank() && !uiState.isAppealSubmitting,
+                    shape = RoundedCornerShape(14.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = EmeraldDeep,
+                        containerColor = MatteHeroSurface,
                         contentColor = Color.White
                     )
                 ) {

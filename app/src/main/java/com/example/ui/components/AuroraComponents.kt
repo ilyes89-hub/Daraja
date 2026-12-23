@@ -29,10 +29,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.CloudOff
-import androidx.compose.material.icons.outlined.ErrorOutline
-import androidx.compose.material.icons.outlined.Inbox
-import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.rounded.CloudOff
+import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.Inbox
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -46,9 +46,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.scale
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -64,28 +62,34 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.zIndex
 import com.example.api.VerbatimNumber
 import com.example.i18n.BidiText
-import com.example.ui.theme.AuroraDarkBackground
-import com.example.ui.theme.EmeraldDeep
-import com.example.ui.theme.GradeCoral
-import com.example.ui.theme.GradeUnpublished
+import com.example.ui.theme.BadgeAcademicBg
+import com.example.ui.theme.BadgeAcademicFg
+import com.example.ui.theme.BadgeSettingsBg
+import com.example.ui.theme.BadgeSettingsFg
 import com.example.ui.theme.LocalDarajaStrings
 import com.example.ui.theme.LocalIsDarkTheme
-import com.example.ui.theme.MintAccent
-import com.example.ui.theme.MintBgEnd
-import com.example.ui.theme.MintBgMid
-import com.example.ui.theme.MintBgTop
-import com.example.ui.theme.MintGlowStartMid
-import com.example.ui.theme.MintGlowTopEnd
-import com.example.ui.theme.MintIconBg
-import com.example.ui.theme.MintIconFg
-import com.example.ui.theme.MintRingText
-import com.example.ui.theme.MintRingTrack
-import com.example.ui.theme.MintShadowTint
-import com.example.ui.theme.MintWarningAmber
+import com.example.ui.theme.MatteBackground
+import com.example.ui.theme.MatteCardBorder
+import com.example.ui.theme.MatteCardSurface
+import com.example.ui.theme.MatteDarkBackground
+import com.example.ui.theme.MatteDarkBorder
+import com.example.ui.theme.MatteDarkPrimary
+import com.example.ui.theme.MatteDarkSurface
+import com.example.ui.theme.MatteDarkTinted
+import com.example.ui.theme.MatteHeroBadgeBg
+import com.example.ui.theme.MatteHeroSubtext
+import com.example.ui.theme.MatteHeroSurface
+import com.example.ui.theme.MatteHeroText
+import com.example.ui.theme.MattePrimary
+import com.example.ui.theme.MatteTintedSurface
+import com.example.ui.theme.StatusErrorBg
+import com.example.ui.theme.StatusErrorFg
+import com.example.ui.theme.StatusWarningBg
+import com.example.ui.theme.StatusWarningFg
 import com.example.ui.theme.TabularGradeTextStyle
+import com.example.ui.theme.gradeBgColorFor
 import com.example.ui.theme.gradeColorFor
 
 @Composable
@@ -106,10 +110,8 @@ fun rememberReducedMotion(): Boolean {
 }
 
 /**
- * Light Glass / Mint Edition background:
- * - Soft diagonal gradient #F8FCF9 -> #EDF7F0 -> #F8FBF8
- * - Two calm static radial mint glows (#97E0B9 at 28% top-end, #CFEFDC at 55% start-middle)
- * - No spinning orbits or distracting animated blobs
+ * Solid flat Matte background (#F1F3EE warm stone / #0E1915 matte dark).
+ * Zero gradients, zero radial glows, zero transparency.
  */
 @Composable
 fun AuroraBackground(
@@ -117,85 +119,29 @@ fun AuroraBackground(
     content: @Composable BoxScope.() -> Unit
 ) {
     val isDark = LocalIsDarkTheme.current
-
-    val bgBrush = remember(isDark) {
-        if (isDark) {
-            Brush.linearGradient(
-                colors = listOf(AuroraDarkBackground, Color(0xFF0F1E18), AuroraDarkBackground)
-            )
-        } else {
-            Brush.linearGradient(
-                colors = listOf(MintBgTop, MintBgMid, MintBgEnd)
-            )
-        }
-    }
+    val bgColor = if (isDark) MatteDarkBackground else MatteBackground
 
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(bgBrush)
-    ) {
-        Canvas(
-            modifier = Modifier
-                .fillMaxSize()
-                .zIndex(-1f)
-        ) {
-            val w = size.width
-            val h = size.height
-            if (w > 1f && h > 1f) {
-                val topEndRadius = maxOf(w * 0.85f, 12f)
-                val topEndCenter = Offset(x = w * 0.92f, y = h * 0.08f)
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            MintGlowTopEnd.copy(alpha = if (isDark) 0.08f else 0.28f),
-                            Color.Transparent
-                        ),
-                        center = topEndCenter,
-                        radius = topEndRadius
-                    ),
-                    radius = topEndRadius,
-                    center = topEndCenter
-                )
-
-                val startMidRadius = maxOf(w * 0.78f, 12f)
-                val startMidCenter = Offset(x = w * 0.06f, y = h * 0.44f)
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            MintGlowStartMid.copy(alpha = if (isDark) 0.06f else 0.55f),
-                            Color.Transparent
-                        ),
-                        center = startMidCenter,
-                        radius = startMidRadius
-                    ),
-                    radius = startMidRadius,
-                    center = startMidCenter
-                )
-            }
-        }
-
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .zIndex(1f),
-            content = content
-        )
-    }
+            .background(bgColor),
+        content = content
+    )
 }
 
 /**
- * Light Glass Mint Card:
- * - Default 23.dp radius (pass 28.dp for hero, 20.dp for stat/quick tiles)
- * - White 68% translucent surface, 1.dp white 95% border, soft #36694B 7% shadow
- * - Subtle press scale animation when clickable
+ * Flat tactile Matte Card (elevation = 0.dp):
+ * - Default 20.dp radius (pass 24.dp for hero, 16.dp for quick tiles)
+ * - Solid #FFFFFF paper surface with crisp 1.dp #DCE1DA hairline border
+ * - Zero blur, zero transparency, zero shadows
  */
 @Composable
 fun GlassCard(
     modifier: Modifier = Modifier,
     glowColor: Color? = null,
-    cornerRadius: Dp = 23.dp,
+    cornerRadius: Dp = 20.dp,
     contentPadding: Dp = 16.dp,
+    backgroundColorOverride: Color? = null,
     backgroundBrush: Brush? = null,
     borderColorOverride: Color? = null,
     onClick: (() -> Unit)? = null,
@@ -205,57 +151,25 @@ fun GlassCard(
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (onClick != null && isPressed) 0.98f else 1f,
-        animationSpec = tween(durationMillis = 120),
-        label = "press_scale"
+        targetValue = if (onClick != null && isPressed) 0.985f else 1f,
+        animationSpec = tween(durationMillis = 100),
+        label = "matte_press_scale"
     )
 
     val shape = RoundedCornerShape(cornerRadius)
-    val surfaceColor = if (isDark) {
-        Color(0xFF14241E).copy(alpha = 0.88f)
-    } else {
-        Color.White.copy(alpha = 0.68f)
+    val surfaceColor = backgroundColorOverride ?: if (isDark) MatteDarkSurface else MatteCardSurface
+    val borderColor = borderColorOverride ?: when {
+        glowColor != null -> glowColor
+        isDark -> MatteDarkBorder
+        else -> MatteCardBorder
     }
-    val borderColor = borderColorOverride ?: if (isDark) {
-        Color.White.copy(alpha = 0.12f)
-    } else {
-        Color.White.copy(alpha = 0.95f)
-    }
-
-    val shadowColor = if (isDark) Color.Black.copy(alpha = 0.35f) else MintShadowTint.copy(alpha = 0.07f)
 
     val baseMod = modifier
-        .scale(scale.coerceIn(0.96f, 1.0f))
-        .shadow(
-            elevation = if (isDark) 6.dp else 10.dp,
-            shape = shape,
-            ambientColor = shadowColor,
-            spotColor = shadowColor,
-            clip = false
-        )
+        .scale(scale.coerceIn(0.97f, 1.0f))
         .clip(shape)
         .let { m ->
             if (backgroundBrush != null) m.background(backgroundBrush)
             else m.background(surfaceColor)
-        }
-        .let { m ->
-            if (glowColor != null) {
-                m.drawBehind {
-                    val safeRadius = maxOf(size.maxDimension * 0.72f, 10f)
-                    if (size.width > 1f && size.height > 1f) {
-                        drawRect(
-                            brush = Brush.radialGradient(
-                                colors = listOf(
-                                    glowColor.copy(alpha = if (isDark) 0.07f else 0.06f),
-                                    Color.Transparent
-                                ),
-                                center = Offset(size.width * 0.85f, size.height * 0.2f),
-                                radius = safeRadius
-                            )
-                        )
-                    }
-                }
-            } else m
         }
         .border(BorderStroke(1.dp, borderColor), shape = shape)
         .let { m ->
@@ -275,22 +189,23 @@ fun GlassCard(
 }
 
 /**
- * Reusable 15.dp rounded icon badge (#E8F7ED tint with #3A9868 icon in Light mode).
+ * Solid matte tinted square icon badge (44.dp × 44.dp, 14.dp radius, 24.dp rounded icon).
+ * Zero transparency — crisp high-contrast category color pairing.
  */
 @Composable
 fun MintIconBadge(
     icon: ImageVector,
     contentDescription: String? = null,
     modifier: Modifier = Modifier,
-    containerSize: Dp = 40.dp,
-    iconSize: Dp = 20.dp,
-    cornerRadius: Dp = 15.dp,
+    containerSize: Dp = 44.dp,
+    iconSize: Dp = 24.dp,
+    cornerRadius: Dp = 14.dp,
     tint: Color? = null,
     backgroundColor: Color? = null
 ) {
     val isDark = LocalIsDarkTheme.current
-    val resolvedBg = backgroundColor ?: if (isDark) MintAccent.copy(alpha = 0.16f) else MintIconBg
-    val resolvedTint = tint ?: if (isDark) MintAccent else MintIconFg
+    val resolvedBg = backgroundColor ?: if (isDark) MatteDarkTinted else BadgeAcademicBg
+    val resolvedTint = tint ?: if (isDark) MatteDarkPrimary else BadgeAcademicFg
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
@@ -308,7 +223,7 @@ fun MintIconBadge(
 }
 
 /**
- * Clean Screen Header Pattern (no decorative logos).
+ * Clean Matte Screen Header (no decorative logos, crisp 44.dp rounded refresh button).
  */
 @Composable
 fun DarajaScreenHeader(
@@ -331,7 +246,7 @@ fun DarajaScreenHeader(
         ) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.headlineMedium,
+                style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.weight(1f)
             )
@@ -344,15 +259,19 @@ fun DarajaScreenHeader(
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
-                            .size(38.dp)
-                            .clip(RoundedCornerShape(15.dp))
-                            .background(if (isDark) MintAccent.copy(alpha = 0.14f) else MintIconBg)
+                            .size(44.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(if (isDark) MatteDarkTinted else BadgeSettingsBg)
+                            .border(
+                                BorderStroke(1.dp, if (isDark) MatteDarkBorder else MatteCardBorder),
+                                RoundedCornerShape(14.dp)
+                            )
                     ) {
                         Icon(
-                            imageVector = Icons.Outlined.Refresh,
+                            imageVector = Icons.Rounded.Refresh,
                             contentDescription = strings.refreshData,
-                            tint = if (isDark) MintAccent else EmeraldDeep,
-                            modifier = Modifier.size(20.dp)
+                            tint = if (isDark) MatteDarkPrimary else BadgeSettingsFg,
+                            modifier = Modifier.size(24.dp)
                         )
                     }
                 }
@@ -424,22 +343,26 @@ fun OfficialSourceHeader(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .clip(RoundedCornerShape(10.dp))
-                        .background(MintWarningAmber.copy(alpha = 0.14f))
-                        .border(1.dp, MintWarningAmber.copy(alpha = 0.42f), RoundedCornerShape(10.dp))
-                        .padding(horizontal = 8.dp, vertical = 2.dp)
+                        .background(if (isDark) Color(0xFF3A281A) else StatusWarningBg)
+                        .border(
+                            1.dp,
+                            if (isDark) Color(0xFF6B4728) else MatteCardBorder,
+                            RoundedCornerShape(10.dp)
+                        )
+                        .padding(horizontal = 8.dp, vertical = 3.dp)
                         .testTag("stale_offline_badge")
                 ) {
                     Icon(
-                        imageVector = Icons.Outlined.CloudOff,
+                        imageVector = Icons.Rounded.CloudOff,
                         contentDescription = strings.staleOfflineBadge,
-                        tint = MintWarningAmber,
-                        modifier = Modifier.size(12.dp)
+                        tint = if (isDark) Color(0xFFE8A472) else StatusWarningFg,
+                        modifier = Modifier.size(14.dp)
                     )
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(
                         text = strings.staleOfflineBadge,
                         style = MaterialTheme.typography.labelSmall,
-                        color = MintWarningAmber,
+                        color = if (isDark) Color(0xFFE8A472) else StatusWarningFg,
                         fontWeight = FontWeight.SemiBold
                     )
                 }
@@ -452,10 +375,10 @@ fun OfficialSourceHeader(
                 modifier = Modifier.testTag("refresh_progres_button")
             ) {
                 Icon(
-                    imageVector = Icons.Outlined.Refresh,
+                    imageVector = Icons.Rounded.Refresh,
                     contentDescription = strings.refreshData,
-                    tint = if (isDark) MintAccent else EmeraldDeep,
-                    modifier = Modifier.size(18.dp)
+                    tint = if (isDark) MatteDarkPrimary else MattePrimary,
+                    modifier = Modifier.size(22.dp)
                 )
             }
         }
@@ -470,7 +393,8 @@ fun VerbatimGradeBadge(
 ) {
     val strings = LocalDarajaStrings.current
     val isDark = LocalIsDarkTheme.current
-    val badgeColor = gradeColorFor(number?.numericValue, isDark = isDark)
+    val fgColor = gradeColorFor(number?.numericValue, isDark = isDark)
+    val bgColor = gradeBgColorFor(number?.numericValue, isDark = isDark)
 
     if (number == null) {
         Column(
@@ -480,12 +404,12 @@ fun VerbatimGradeBadge(
             Text(
                 text = strings.missingDash,
                 style = TabularGradeTextStyle,
-                color = GradeUnpublished
+                color = fgColor
             )
             Text(
                 text = strings.notPublishedYet,
                 style = MaterialTheme.typography.labelSmall,
-                color = GradeUnpublished
+                color = fgColor
             )
         }
         return
@@ -499,21 +423,21 @@ fun VerbatimGradeBadge(
 
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
-            .background(badgeColor.copy(alpha = if (isDark) 0.16f else 0.12f))
-            .border(1.dp, badgeColor.copy(alpha = 0.28f), RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(14.dp))
+            .background(bgColor)
             .padding(horizontal = 12.dp, vertical = 6.dp)
     ) {
         Text(
             text = displayValue,
-            style = TabularGradeTextStyle,
-            color = badgeColor
+            style = TabularGradeTextStyle.copy(fontWeight = FontWeight.Bold),
+            color = fgColor
         )
     }
 }
 
 /**
- * Conic-style average ring using #66C991 track over #E2EEE6 with #285A3D text in Light mode.
+ * Matte circular average ring.
+ * Set `onDarkHero = true` when placed inside the deep matte pine #1B4D3E hero card.
  */
 @Composable
 fun VerbatimCircularAverageRing(
@@ -521,24 +445,32 @@ fun VerbatimCircularAverageRing(
     label: String,
     size: Dp = 92.dp,
     strokeWidthDp: Dp = 9.dp,
-    trackColorOverride: Color? = null,
+    onDarkHero: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val strings = LocalDarajaStrings.current
     val isDark = LocalIsDarkTheme.current
+
     val activeColor = when {
-        average == null -> GradeUnpublished
-        !isDark && average.numericValue >= 10.0 -> MintAccent
-        !isDark -> MintWarningAmber
-        else -> gradeColorFor(average.numericValue, isDark = true)
+        onDarkHero && average == null -> MatteHeroSubtext
+        onDarkHero && average != null && average.numericValue >= 10.0 -> MatteHeroText
+        onDarkHero -> Color(0xFFF2B588)
+        average == null -> MaterialTheme.colorScheme.onSurfaceVariant
+        else -> gradeColorFor(average.numericValue, isDark = isDark)
     }
-    val trackColor = trackColorOverride ?: if (isDark) Color.White.copy(alpha = 0.12f) else MintRingTrack
-    val textColor = if (average == null) {
-        GradeUnpublished
-    } else if (isDark) {
-        activeColor
-    } else {
-        MintRingText
+    val trackColor = when {
+        onDarkHero -> MatteHeroBadgeBg
+        isDark -> MatteDarkTinted
+        else -> MatteTintedSurface
+    }
+    val valueTextColor = when {
+        onDarkHero -> MatteHeroText
+        average == null -> MaterialTheme.colorScheme.onSurfaceVariant
+        else -> MaterialTheme.colorScheme.onSurface
+    }
+    val subTextColor = when {
+        onDarkHero -> MatteHeroSubtext
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
 
     Column(
@@ -580,27 +512,17 @@ fun VerbatimCircularAverageRing(
                 }
             }
 
-            // Crisp inner surface circle for clean contrast like the Light Glass Mint hero
-            if (!isDark) {
-                Box(
-                    modifier = Modifier
-                        .size(size - (strokeWidthDp * 2) - 4.dp)
-                        .clip(RoundedCornerShape(percent = 50))
-                        .background(Color.White.copy(alpha = 0.72f))
-                )
-            }
-
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 if (average == null) {
                     Text(
                         text = strings.missingDash,
                         style = TabularGradeTextStyle.copy(fontSize = 18.sp),
-                        color = GradeUnpublished
+                        color = subTextColor
                     )
                     Text(
                         text = strings.notPublishedYet,
                         style = MaterialTheme.typography.labelSmall,
-                        color = GradeUnpublished,
+                        color = subTextColor,
                         textAlign = TextAlign.Center,
                         modifier = Modifier.padding(horizontal = 8.dp),
                         maxLines = 2
@@ -609,12 +531,12 @@ fun VerbatimCircularAverageRing(
                     Text(
                         text = BidiText.ltr(average.rawText),
                         style = TabularGradeTextStyle.copy(fontSize = 18.sp, fontWeight = FontWeight.Bold),
-                        color = textColor
+                        color = valueTextColor
                     )
                     Text(
                         text = BidiText.ltr("/ 20"),
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = subTextColor
                     )
                 }
             }
@@ -624,7 +546,7 @@ fun VerbatimCircularAverageRing(
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = subTextColor,
                 textAlign = TextAlign.Center
             )
         }
@@ -640,24 +562,21 @@ fun DarajaLoadingSkeleton(
     val reducedMotion = rememberReducedMotion()
     val transition = rememberInfiniteTransition(label = "skeleton_pulse")
     val alpha by if (reducedMotion) {
-        remember { androidx.compose.runtime.mutableFloatStateOf(0.5f) }
+        remember { androidx.compose.runtime.mutableFloatStateOf(0.8f) }
     } else {
         transition.animateFloat(
-            initialValue = 0.35f,
-            targetValue = 0.75f,
+            initialValue = 0.55f,
+            targetValue = 1f,
             animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 900, easing = LinearEasing),
+                animation = tween(durationMillis = 850, easing = LinearEasing),
                 repeatMode = RepeatMode.Reverse
             ),
             label = "skeleton_alpha"
         )
     }
 
-    val barColor = if (isDark) {
-        Color.White.copy(alpha = 0.14f * alpha)
-    } else {
-        MintAccent.copy(alpha = 0.25f * alpha)
-    }
+    val barBase = if (isDark) MatteDarkTinted else MatteTintedSurface
+    val barColor = barBase.copy(alpha = alpha)
 
     Column(
         modifier = modifier
@@ -667,7 +586,7 @@ fun DarajaLoadingSkeleton(
     ) {
         repeat(cardCount) {
             GlassCard(modifier = Modifier.fillMaxWidth()) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth(0.55f)
@@ -692,10 +611,14 @@ fun DarajaLoadingSkeleton(
 fun AuroraStateIllustration(
     title: String,
     subtitle: String? = null,
-    accentColor: Color = EmeraldDeep,
+    accentColor: Color = MattePrimary,
+    badgeBgColor: Color? = null,
     actionButton: (@Composable () -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
+    val isDark = LocalIsDarkTheme.current
+    val resolvedBg = badgeBgColor ?: if (isDark) MatteDarkTinted else MatteTintedSurface
+    val resolvedFg = if (isDark) MatteDarkPrimary else accentColor
     GlassCard(
         modifier = modifier
             .fillMaxWidth()
@@ -709,14 +632,16 @@ fun AuroraStateIllustration(
                 .padding(vertical = 8.dp)
         ) {
             MintIconBadge(
-                icon = Icons.Outlined.Inbox,
+                icon = Icons.Rounded.Inbox,
                 containerSize = 48.dp,
-                iconSize = 24.dp,
-                tint = accentColor
+                iconSize = 26.dp,
+                cornerRadius = 14.dp,
+                tint = resolvedFg,
+                backgroundColor = resolvedBg
             )
             Text(
                 text = title,
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                 color = MaterialTheme.colorScheme.onSurface,
                 textAlign = TextAlign.Center
             )
@@ -744,6 +669,7 @@ fun GlobalErrorBoundaryScreen(
     modifier: Modifier = Modifier
 ) {
     val strings = LocalDarajaStrings.current
+    val isDark = LocalIsDarkTheme.current
 
     Box(
         contentAlignment = Alignment.Center,
@@ -752,18 +678,23 @@ fun GlobalErrorBoundaryScreen(
             .padding(16.dp)
             .testTag("global_error_boundary_screen")
     ) {
-        GlassCard(modifier = Modifier.fillMaxWidth()) {
+        GlassCard(
+            cornerRadius = 24.dp,
+            contentPadding = 20.dp,
+            modifier = Modifier.fillMaxWidth()
+        ) {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(16.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 MintIconBadge(
-                    icon = Icons.Outlined.ErrorOutline,
-                    tint = GradeCoral,
-                    backgroundColor = GradeCoral.copy(alpha = 0.14f),
+                    icon = Icons.Rounded.ErrorOutline,
+                    tint = if (isDark) Color(0xFFE58288) else StatusErrorFg,
+                    backgroundColor = if (isDark) Color(0xFF3C1A1E) else StatusErrorBg,
                     containerSize = 52.dp,
-                    iconSize = 28.dp
+                    iconSize = 28.dp,
+                    cornerRadius = 14.dp
                 )
                 Text(
                     text = strings.serverDownError,
@@ -777,9 +708,9 @@ fun GlobalErrorBoundaryScreen(
                 ) {
                     Button(
                         onClick = onRetrySync,
-                        shape = RoundedCornerShape(18.dp),
+                        shape = RoundedCornerShape(14.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = EmeraldDeep,
+                            containerColor = MatteHeroSurface,
                             contentColor = Color.White
                         ),
                         modifier = Modifier
@@ -790,13 +721,13 @@ fun GlobalErrorBoundaryScreen(
                     }
                     OutlinedButton(
                         onClick = onSignOutAndReset,
-                        shape = RoundedCornerShape(18.dp),
-                        border = BorderStroke(1.dp, GradeCoral.copy(alpha = 0.5f)),
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(1.dp, StatusErrorFg),
                         modifier = Modifier
                             .weight(1f)
                             .height(48.dp)
                     ) {
-                        Text(strings.wipeAndLogoutButton, color = GradeCoral)
+                        Text(strings.wipeAndLogoutButton, color = StatusErrorFg)
                     }
                 }
             }

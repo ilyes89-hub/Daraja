@@ -18,16 +18,16 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Badge
-import androidx.compose.material.icons.outlined.Book
-import androidx.compose.material.icons.outlined.CalendarMonth
-import androidx.compose.material.icons.outlined.DirectionsBus
-import androidx.compose.material.icons.outlined.MenuBook
-import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material.icons.outlined.Restaurant
-import androidx.compose.material.icons.outlined.School
-import androidx.compose.material.icons.outlined.TrendingUp
-import androidx.compose.material.icons.outlined.WorkspacePremium
+import androidx.compose.material.icons.rounded.Badge
+import androidx.compose.material.icons.rounded.Book
+import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.DirectionsBus
+import androidx.compose.material.icons.rounded.MenuBook
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Restaurant
+import androidx.compose.material.icons.rounded.School
+import androidx.compose.material.icons.rounded.TrendingUp
+import androidx.compose.material.icons.rounded.WorkspacePremium
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -38,7 +38,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
@@ -56,34 +55,46 @@ import com.example.ui.components.GlassCard
 import com.example.ui.components.MintIconBadge
 import com.example.ui.components.OfficialSourceHeader
 import com.example.ui.components.VerbatimCircularAverageRing
-import com.example.ui.theme.EmeraldDeep
-import com.example.ui.theme.GradeUnpublished
+import com.example.ui.components.VerbatimGradeBadge
+import com.example.ui.theme.BadgeAcademicBg
+import com.example.ui.theme.BadgeAcademicFg
+import com.example.ui.theme.BadgeCardBg
+import com.example.ui.theme.BadgeCardFg
+import com.example.ui.theme.BadgeExamsBg
+import com.example.ui.theme.BadgeExamsFg
+import com.example.ui.theme.BadgeMealsBg
+import com.example.ui.theme.BadgeMealsFg
+import com.example.ui.theme.BadgeSettingsBg
+import com.example.ui.theme.BadgeSettingsFg
+import com.example.ui.theme.BadgeTransportBg
+import com.example.ui.theme.BadgeTransportFg
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.LocalDarajaStrings
 import com.example.ui.theme.LocalIsDarkTheme
-import com.example.ui.theme.MintAccent
-import com.example.ui.theme.MintDivider
-import com.example.ui.theme.MintGradeGood
-import com.example.ui.theme.MintIconBg
-import com.example.ui.theme.MintIconFg
-import com.example.ui.theme.MintTextMuted
-import com.example.ui.theme.MintTextPrimary
-import com.example.ui.theme.MintTextStrong
-import com.example.ui.theme.MintWarningAmber
-import com.example.ui.theme.SageEnd
-import com.example.ui.theme.SageLight
+import com.example.ui.theme.MatteCardBorder
+import com.example.ui.theme.MatteDarkBorder
+import com.example.ui.theme.MatteDarkHero
+import com.example.ui.theme.MatteDarkPrimary
+import com.example.ui.theme.MatteDarkTinted
+import com.example.ui.theme.MatteHeroBadgeBg
+import com.example.ui.theme.MatteHeroSubtext
+import com.example.ui.theme.MatteHeroSurface
+import com.example.ui.theme.MatteHeroText
+import com.example.ui.theme.MattePrimary
+import com.example.ui.theme.MatteTextMuted
+import com.example.ui.theme.MatteTextPrimary
+import com.example.ui.theme.MatteTintedSurface
 import com.example.ui.theme.TabularGradeTextStyle
-import com.example.ui.theme.gradeColorFor
 import com.example.viewmodel.DarajaSubScreen
 import com.example.viewmodel.DarajaUiState
 
 /**
- * Simplified Light Glass / Mint Edition Home Screen:
- * 1. Compact Greeting + Academic Year pill + discreet refresh icon button
- * 2. Soft Mint Hero Banner (#D9F5E4 -> #C7ECD7, 28.dp) with student name, level/major, semester average ring
- * 3. 2×2 Stats Grid (المعدل العام, الرصيد المكتسب, المواد المسجلة, الإطعام / الحضور)
- * 4. 2×2 Quick Access Grid (بطاقة الطالب, جدول التوقيت, النقل الجامعي, الإطعام)
- * 5. Latest Grades panel (23.dp card, #E7F1E9 dividers, 15.dp subject icon badges, tabular grades)
+ * Matte Design Home Dashboard:
+ * 1. Compact greeting + matte sage-mist year pill + bold 44.dp refresh icon badge
+ * 2. Solid deep matte pine #1B4D3E hero card (24.dp radius) with #F4F7F4 text & average ring
+ * 3. 2×2 Stats Grid with solid 44.dp category icon badges (zero transparency)
+ * 4. 2×2 Quick Access Grid (16.dp radius tiles) with distinct category colors
+ * 5. Latest Grades card (20.dp radius, 1.dp #DCE1DA hairline dividers, matte status pills)
  */
 @Composable
 fun HomeScreen(
@@ -148,57 +159,46 @@ fun HomeScreen(
 
     val yearLabel = selectedEnroll?.anneeAcademiqueCode ?: uiState.currentAcademicYear?.code ?: "—"
 
-    val heroBrush = remember(isDark) {
-        if (isDark) {
-            Brush.linearGradient(
-                colors = listOf(Color(0xFF173126), Color(0xFF12271F))
-            )
-        } else {
-            Brush.linearGradient(
-                colors = listOf(SageLight, SageEnd)
-            )
-        }
-    }
-
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // 1. Compact Greeting + Academic Year Pill + Discreet Sync/Refresh Button
+        // 1. Compact Greeting + Year Pill + Solid Matte Refresh Button
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = if (firstName.isNotBlank()) "$greetingText، ${BidiText.auto(firstName)}" else greetingText,
-                        style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
-                        color = if (isDark) MaterialTheme.colorScheme.onSurface else MintTextPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
+                Text(
+                    text = if (firstName.isNotBlank()) "$greetingText، ${BidiText.auto(firstName)}" else greetingText,
+                    style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+                    color = if (isDark) MaterialTheme.colorScheme.onSurface else MatteTextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+
+                Spacer(modifier = Modifier.width(8.dp))
 
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(18.dp))
-                            .background(if (isDark) MintAccent.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.80f))
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(if (isDark) MatteDarkTinted else MatteTintedSurface)
                             .border(
-                                BorderStroke(1.dp, if (isDark) MintAccent.copy(alpha = 0.35f) else Color.White.copy(alpha = 0.95f)),
-                                RoundedCornerShape(18.dp)
+                                BorderStroke(1.dp, if (isDark) MatteDarkBorder else MatteCardBorder),
+                                RoundedCornerShape(14.dp)
                             )
-                            .padding(horizontal = 12.dp, vertical = 6.dp)
+                            .padding(horizontal = 12.dp, vertical = 8.dp)
                     ) {
                         Text(
                             text = BidiText.ltr(yearLabel),
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                            color = if (isDark) MintAccent else MintTextStrong
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            color = if (isDark) MaterialTheme.colorScheme.onSurface else MatteTextPrimary
                         )
                     }
 
@@ -209,15 +209,19 @@ fun HomeScreen(
                         Box(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier
-                                .size(38.dp)
-                                .clip(RoundedCornerShape(15.dp))
-                                .background(if (isDark) MintAccent.copy(alpha = 0.14f) else MintIconBg)
+                                .size(44.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(if (isDark) MatteDarkTinted else BadgeSettingsBg)
+                                .border(
+                                    BorderStroke(1.dp, if (isDark) MatteDarkBorder else MatteCardBorder),
+                                    RoundedCornerShape(14.dp)
+                                )
                         ) {
                             Icon(
-                                imageVector = Icons.Outlined.Refresh,
+                                imageVector = Icons.Rounded.Refresh,
                                 contentDescription = strings.refreshData,
-                                tint = if (isDark) MintAccent else EmeraldDeep,
-                                modifier = Modifier.size(19.dp)
+                                tint = if (isDark) MatteDarkPrimary else BadgeSettingsFg,
+                                modifier = Modifier.size(24.dp)
                             )
                         }
                     }
@@ -233,7 +237,7 @@ fun HomeScreen(
             }
         }
 
-        // Academic Year Switcher (only if multiple enrollments exist)
+        // Academic Year Switcher (if multiple enrollments)
         if (uiState.enrollments.size > 1) {
             Row(
                 modifier = Modifier
@@ -246,23 +250,22 @@ fun HomeScreen(
                     Box(
                         modifier = Modifier
                             .height(48.dp)
-                            .clip(RoundedCornerShape(18.dp))
+                            .clip(RoundedCornerShape(14.dp))
                             .background(
                                 when {
-                                    isSelected && isDark -> MintAccent.copy(alpha = 0.24f)
-                                    isSelected -> EmeraldDeep
-                                    isDark -> Color.White.copy(alpha = 0.06f)
-                                    else -> Color.White.copy(alpha = 0.65f)
+                                    isSelected -> MatteHeroSurface
+                                    isDark -> MatteDarkTinted
+                                    else -> MatteTintedSurface
                                 }
                             )
                             .border(
                                 1.dp,
                                 when {
-                                    isSelected -> if (isDark) MintAccent else EmeraldDeep
-                                    isDark -> Color.White.copy(alpha = 0.12f)
-                                    else -> Color.White.copy(alpha = 0.92f)
+                                    isSelected -> MatteHeroSurface
+                                    isDark -> MatteDarkBorder
+                                    else -> MatteCardBorder
                                 },
-                                RoundedCornerShape(18.dp)
+                                RoundedCornerShape(14.dp)
                             )
                             .clickable { onSelectEnrollment(enrollment) }
                             .padding(horizontal = 14.dp)
@@ -271,24 +274,22 @@ fun HomeScreen(
                     ) {
                         Text(
                             text = BidiText.ltr(enrollment.anneeAcademiqueCode),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = when {
-                                isSelected && !isDark -> Color.White
-                                isSelected -> MintAccent
-                                else -> MaterialTheme.colorScheme.onSurface
-                            }
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                            ),
+                            color = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurface
                         )
                     }
                 }
             }
         }
 
-        // 2. Soft Mint Hero Banner (28.dp radius)
+        // 2. Deep Matte Pine Hero Card (#1B4D3E, 24.dp radius, solid matte)
         GlassCard(
-            cornerRadius = 28.dp,
+            cornerRadius = 24.dp,
             contentPadding = 18.dp,
-            backgroundBrush = heroBrush,
-            borderColorOverride = if (isDark) MintAccent.copy(alpha = 0.20f) else Color.White.copy(alpha = 0.90f),
+            backgroundColorOverride = if (isDark) MatteDarkHero else MatteHeroSurface,
+            borderColorOverride = MatteHeroSurface,
             onClick = { onOpenSubScreen(DarajaSubScreen.STUDENT_CARD) },
             modifier = Modifier
                 .fillMaxWidth()
@@ -307,14 +308,14 @@ fun HomeScreen(
                     if (!regNum.isNullOrBlank()) {
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(if (isDark) Color.White.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.70f))
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(MatteHeroBadgeBg)
                                 .padding(horizontal = 10.dp, vertical = 4.dp)
                         ) {
                             Text(
                                 text = BidiText.ltr(regNum),
-                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                color = if (isDark) MintAccent else MintTextStrong
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = MatteHeroText
                             )
                         }
                     }
@@ -322,7 +323,7 @@ fun HomeScreen(
                     Text(
                         text = BidiText.auto(fullName),
                         style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                        color = if (isDark) MaterialTheme.colorScheme.onSurface else MintTextPrimary,
+                        color = MatteHeroText,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -330,7 +331,7 @@ fun HomeScreen(
                     Text(
                         text = BidiText.auto(levelMajorLine),
                         style = MaterialTheme.typography.bodySmall,
-                        color = if (isDark) MaterialTheme.colorScheme.onSurfaceVariant else MintTextStrong.copy(alpha = 0.78f),
+                        color = MatteHeroSubtext,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -340,13 +341,32 @@ fun HomeScreen(
                     } else {
                         strings.semesterAverageLabel
                     }
-                    Text(
-                        text = BidiText.auto(semLabel),
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                        color = if (isDark) MintAccent else EmeraldDeep,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(24.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(MatteHeroBadgeBg)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.School,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                        Text(
+                            text = BidiText.auto(semLabel),
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = MatteHeroText,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
 
                 Spacer(modifier = Modifier.width(12.dp))
@@ -355,12 +375,13 @@ fun HomeScreen(
                     average = currentTranscript?.moyenneSemestre ?: currentTranscript?.moyenne,
                     label = "",
                     size = 90.dp,
-                    strokeWidthDp = 9.dp
+                    strokeWidthDp = 9.dp,
+                    onDarkHero = true
                 )
             }
         }
 
-        // 3. 2×2 Stats Grid (20.dp tiles, 15.dp icon badges)
+        // 3. 2×2 Stats Grid (solid 44.dp rounded category icon badges)
         val generalAvgText = uiState.annualSummary?.moyenne?.rawText
             ?: currentTranscript?.moyenneSemestre?.rawText
             ?: currentTranscript?.moyenne?.rawText
@@ -395,7 +416,7 @@ fun HomeScreen(
             AppLanguage.ENGLISH -> "Modules"
         }
         val statMealsLabel = when (lang) {
-            AppLanguage.ARABIC -> "المطاعم والحجز"
+            AppLanguage.ARABIC -> "وجبات محجوزة"
             AppLanguage.FRENCH -> "Repas réservés"
             AppLanguage.ENGLISH -> "Upcoming Meals"
         }
@@ -406,15 +427,19 @@ fun HomeScreen(
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 HomeStatTile(
-                    icon = Icons.Outlined.TrendingUp,
+                    icon = Icons.Rounded.TrendingUp,
                     label = statAvgLabel,
                     value = BidiText.ltr(generalAvgText),
+                    iconFg = if (isDark) MatteDarkPrimary else BadgeAcademicFg,
+                    iconBg = if (isDark) MatteDarkTinted else BadgeAcademicBg,
                     modifier = Modifier.weight(1f)
                 )
                 HomeStatTile(
-                    icon = Icons.Outlined.WorkspacePremium,
+                    icon = Icons.Rounded.WorkspacePremium,
                     label = statCreditsLabel,
                     value = BidiText.ltr(creditsText),
+                    iconFg = if (isDark) MatteDarkPrimary else BadgeAcademicFg,
+                    iconBg = if (isDark) MatteDarkTinted else BadgeAcademicBg,
                     modifier = Modifier.weight(1f)
                 )
             }
@@ -423,22 +448,26 @@ fun HomeScreen(
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 HomeStatTile(
-                    icon = Icons.Outlined.MenuBook,
+                    icon = Icons.Rounded.MenuBook,
                     label = statModulesLabel,
                     value = if (enrolledModulesCount > 0) BidiText.ltr(enrolledModulesCount.toString()) else strings.missingDash,
+                    iconFg = if (isDark) Color(0xFFB3AFEC) else BadgeExamsFg,
+                    iconBg = if (isDark) Color(0xFF282644) else BadgeExamsBg,
                     modifier = Modifier.weight(1f)
                 )
                 HomeStatTile(
-                    icon = Icons.Outlined.Restaurant,
+                    icon = Icons.Rounded.Restaurant,
                     label = statMealsLabel,
                     value = BidiText.ltr(mealsCount.toString()),
+                    iconFg = if (isDark) Color(0xFFE8A472) else BadgeMealsFg,
+                    iconBg = if (isDark) Color(0xFF3A281A) else BadgeMealsBg,
                     onClick = { onOpenSubScreen(DarajaSubScreen.MEALS) },
                     modifier = Modifier.weight(1f)
                 )
             }
         }
 
-        // 4. 2×2 Quick Access Grid
+        // 4. 2×2 Quick Access Grid (16.dp tiles, distinctive 44.dp category icon badges)
         val quickTitle = when (lang) {
             AppLanguage.ARABIC -> "الوصول السريع"
             AppLanguage.FRENCH -> "Accès rapide"
@@ -477,15 +506,19 @@ fun HomeScreen(
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 HomeQuickTile(
-                    icon = Icons.Outlined.Badge,
+                    icon = Icons.Rounded.Badge,
                     title = cardLabel,
+                    iconFg = if (isDark) MatteDarkPrimary else BadgeCardFg,
+                    iconBg = if (isDark) MatteDarkTinted else BadgeCardBg,
                     testTag = "home_quick_student_card",
                     onClick = { onOpenSubScreen(DarajaSubScreen.STUDENT_CARD) },
                     modifier = Modifier.weight(1f)
                 )
                 HomeQuickTile(
-                    icon = Icons.Outlined.CalendarMonth,
+                    icon = Icons.Rounded.CalendarMonth,
                     title = timetableLabel,
+                    iconFg = if (isDark) Color(0xFFB3AFEC) else BadgeExamsFg,
+                    iconBg = if (isDark) Color(0xFF282644) else BadgeExamsBg,
                     testTag = "home_quick_timetable",
                     onClick = { onNavigateTab(DarajaTab.EXAMS) },
                     modifier = Modifier.weight(1f)
@@ -496,15 +529,19 @@ fun HomeScreen(
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 HomeQuickTile(
-                    icon = Icons.Outlined.DirectionsBus,
+                    icon = Icons.Rounded.DirectionsBus,
                     title = transportLabel,
+                    iconFg = if (isDark) Color(0xFF7BC1D6) else BadgeTransportFg,
+                    iconBg = if (isDark) Color(0xFF17323C) else BadgeTransportBg,
                     testTag = "home_quick_transport",
                     onClick = { onOpenSubScreen(DarajaSubScreen.TRANSPORT) },
                     modifier = Modifier.weight(1f)
                 )
                 HomeQuickTile(
-                    icon = Icons.Outlined.Restaurant,
+                    icon = Icons.Rounded.Restaurant,
                     title = mealsLabel,
+                    iconFg = if (isDark) Color(0xFFE8A472) else BadgeMealsFg,
+                    iconBg = if (isDark) Color(0xFF3A281A) else BadgeMealsBg,
                     testTag = "home_quick_meals",
                     onClick = { onOpenSubScreen(DarajaSubScreen.MEALS) },
                     modifier = Modifier.weight(1f)
@@ -512,7 +549,7 @@ fun HomeScreen(
             }
         }
 
-        // 5. Latest Grades Panel (23.dp card, #E7F1E9 dividers, 15.dp subject icon badge, right-aligned tabular grade)
+        // 5. Latest Grades Panel (20.dp matte card, crisp 1.dp #DCE1DA dividers)
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -525,10 +562,10 @@ fun HomeScreen(
             )
             Text(
                 text = strings.viewAllGrades,
-                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                color = if (isDark) MintAccent else EmeraldDeep,
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                color = if (isDark) MatteDarkPrimary else MattePrimary,
                 modifier = Modifier
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(10.dp))
                     .clickable { onNavigateTab(DarajaTab.GRADES) }
                     .padding(horizontal = 8.dp, vertical = 6.dp)
             )
@@ -542,10 +579,14 @@ fun HomeScreen(
         if (uiState.isLoading && latestList.isEmpty()) {
             DarajaLoadingSkeleton(cardCount = 2)
         } else if (latestList.isEmpty()) {
-            AuroraStateIllustration(title = strings.noGradesPublishedYet)
+            AuroraStateIllustration(
+                title = strings.noGradesPublishedYet,
+                accentColor = BadgeAcademicFg,
+                badgeBgColor = BadgeAcademicBg
+            )
         } else {
             GlassCard(
-                cornerRadius = 23.dp,
+                cornerRadius = 20.dp,
                 contentPadding = 14.dp,
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -553,13 +594,6 @@ fun HomeScreen(
                     latestList.forEachIndexed { index, exam ->
                         val moduleName = if (isArabic) exam.mcLibelleAr else exam.mcLibelleFr
                         val coeffStr = exam.rattachementMcCoefficient?.rawText ?: strings.missingDash
-                        val gradeVal = exam.noteExamen
-                        val gradeColor = when {
-                            gradeVal == null -> GradeUnpublished
-                            isDark -> gradeColorFor(gradeVal.numericValue, isDark = true)
-                            gradeVal.numericValue >= 10.0 -> MintGradeGood
-                            else -> MintWarningAmber
-                        }
 
                         Row(
                             modifier = Modifier
@@ -569,10 +603,12 @@ fun HomeScreen(
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             MintIconBadge(
-                                icon = if (index % 2 == 0) Icons.Outlined.Book else Icons.Outlined.School,
-                                containerSize = 40.dp,
-                                iconSize = 19.dp,
-                                cornerRadius = 15.dp
+                                icon = if (index % 2 == 0) Icons.Rounded.Book else Icons.Rounded.School,
+                                containerSize = 44.dp,
+                                iconSize = 24.dp,
+                                cornerRadius = 14.dp,
+                                tint = if (isDark) MatteDarkPrimary else BadgeAcademicFg,
+                                backgroundColor = if (isDark) MatteDarkTinted else BadgeAcademicBg
                             )
                             Column(
                                 modifier = Modifier.weight(1f),
@@ -588,23 +624,16 @@ fun HomeScreen(
                                 Text(
                                     text = "${strings.coefficientShort}: ${BidiText.ltr(coeffStr)}",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = if (isDark) MaterialTheme.colorScheme.onSurfaceVariant else MintTextMuted
+                                    color = if (isDark) MaterialTheme.colorScheme.onSurfaceVariant else MatteTextMuted
                                 )
                             }
-                            Text(
-                                text = gradeVal?.let { BidiText.ltr(it.rawText) } ?: strings.missingDash,
-                                style = TabularGradeTextStyle.copy(
-                                    fontSize = 16.sp,
-                                    fontWeight = FontWeight.Bold
-                                ),
-                                color = gradeColor
-                            )
+                            VerbatimGradeBadge(number = exam.noteExamen)
                         }
 
                         if (index < latestList.lastIndex) {
                             HorizontalDivider(
                                 thickness = 1.dp,
-                                color = if (isDark) Color.White.copy(alpha = 0.08f) else MintDivider
+                                color = if (isDark) MatteDarkBorder else MatteCardBorder
                             )
                         }
                     }
@@ -619,6 +648,8 @@ private fun HomeStatTile(
     icon: ImageVector,
     label: String,
     value: String,
+    iconFg: Color,
+    iconBg: Color,
     onClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
@@ -631,13 +662,15 @@ private fun HomeStatTile(
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             MintIconBadge(
                 icon = icon,
-                containerSize = 38.dp,
-                iconSize = 19.dp,
-                cornerRadius = 15.dp
+                containerSize = 44.dp,
+                iconSize = 24.dp,
+                cornerRadius = 14.dp,
+                tint = iconFg,
+                backgroundColor = iconBg
             )
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
@@ -646,14 +679,14 @@ private fun HomeStatTile(
                         fontSize = 20.sp,
                         fontWeight = FontWeight.Bold
                     ),
-                    color = if (isDark) MaterialTheme.colorScheme.onSurface else MintTextStrong,
+                    color = if (isDark) MaterialTheme.colorScheme.onSurface else MatteTextPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
                     text = label,
                     style = MaterialTheme.typography.labelSmall,
-                    color = if (isDark) MaterialTheme.colorScheme.onSurfaceVariant else MintTextMuted,
+                    color = if (isDark) MaterialTheme.colorScheme.onSurfaceVariant else MatteTextMuted,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -666,14 +699,15 @@ private fun HomeStatTile(
 private fun HomeQuickTile(
     icon: ImageVector,
     title: String,
+    iconFg: Color,
+    iconBg: Color,
     testTag: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val isDark = LocalIsDarkTheme.current
     GlassCard(
-        cornerRadius = 20.dp,
-        contentPadding = 14.dp,
+        cornerRadius = 16.dp,
+        contentPadding = 12.dp,
         onClick = onClick,
         modifier = modifier.testTag(testTag)
     ) {
@@ -682,19 +716,19 @@ private fun HomeQuickTile(
                 .fillMaxWidth()
                 .height(48.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             MintIconBadge(
                 icon = icon,
-                containerSize = 40.dp,
-                iconSize = 20.dp,
-                cornerRadius = 15.dp,
-                backgroundColor = if (isDark) MintAccent.copy(alpha = 0.16f) else MintIconBg,
-                tint = if (isDark) MintAccent else MintIconFg
+                containerSize = 44.dp,
+                iconSize = 24.dp,
+                cornerRadius = 14.dp,
+                backgroundColor = iconBg,
+                tint = iconFg
             )
             Text(
                 text = title,
-                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,

@@ -11,37 +11,39 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import com.example.i18n.AppLanguage
 import com.example.i18n.AppTranslations
 
-private val DarkMintColorScheme = darkColorScheme(
-    primary = MintAccent,
-    onPrimary = Color(0xFF0A2417),
-    secondary = Color(0xFF4CC184),
-    onSecondary = Color(0xFF092014),
-    tertiary = Color(0xFFD8A468),
-    onTertiary = Color(0xFF281906),
-    background = AuroraDarkBackground,
-    onBackground = Color(0xFFEAF6EF),
-    surface = AuroraDarkSurface,
-    onSurface = Color(0xFFEAF6EF),
-    surfaceVariant = Color(0xFF1A2E26),
-    onSurfaceVariant = Color(0xFF9BB4A6),
-    error = Color(0xFFE88282),
-    onError = Color(0xFF2D0A0A)
+private val DarkMatteColorScheme = darkColorScheme(
+    primary = MatteDarkPrimary,
+    onPrimary = Color(0xFF0A1D16),
+    secondary = Color(0xFFD98B52),
+    onSecondary = Color(0xFF281506),
+    tertiary = Color(0xFF5CA3BA),
+    onTertiary = Color(0xFF082028),
+    background = MatteDarkBackground,
+    onBackground = MatteDarkTextPrimary,
+    surface = MatteDarkSurface,
+    onSurface = MatteDarkTextPrimary,
+    surfaceVariant = MatteDarkTinted,
+    onSurfaceVariant = MatteDarkTextMuted,
+    outline = MatteDarkBorder,
+    error = Color(0xFFE58288),
+    onError = Color(0xFF2D0A0C)
 )
 
-private val LightGlassMintColorScheme = lightColorScheme(
-    primary = EmeraldDeep,
+private val LightMatteColorScheme = lightColorScheme(
+    primary = MattePrimary,
     onPrimary = Color.White,
-    secondary = MintAccent,
-    onSecondary = MintTextPrimary,
-    tertiary = MintWarningAmber,
+    secondary = MatteSecondary,
+    onSecondary = Color.White,
+    tertiary = StatusInfoFg,
     onTertiary = Color.White,
-    background = MintBgTop,
-    onBackground = MintTextPrimary,
-    surface = Color.White,
-    onSurface = MintTextPrimary,
-    surfaceVariant = MintIconBg,
-    onSurfaceVariant = MintTextMuted,
-    error = GradeCoral,
+    background = MatteBackground,
+    onBackground = MatteTextPrimary,
+    surface = MatteCardSurface,
+    onSurface = MatteTextPrimary,
+    surfaceVariant = MatteTintedSurface,
+    onSurfaceVariant = MatteTextMuted,
+    outline = MatteCardBorder,
+    error = StatusErrorFg,
     onError = Color.White
 )
 
@@ -55,7 +57,7 @@ fun DarajaAuroraTheme(
     language: AppLanguage = AppLanguage.ARABIC,
     content: @Composable () -> Unit
 ) {
-    val colorScheme = if (darkTheme) DarkMintColorScheme else LightGlassMintColorScheme
+    val colorScheme = if (darkTheme) DarkMatteColorScheme else LightMatteColorScheme
     val strings = AppTranslations.forLanguage(language)
     val typography = buildDarajaTypography(isArabic = language == AppLanguage.ARABIC)
 

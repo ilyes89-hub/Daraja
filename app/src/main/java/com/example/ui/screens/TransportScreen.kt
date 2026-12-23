@@ -22,16 +22,17 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.outlined.CloseFullscreen
-import androidx.compose.material.icons.outlined.LocationSearching
-import androidx.compose.material.icons.outlined.Map
-import androidx.compose.material.icons.outlined.MyLocation
-import androidx.compose.material.icons.outlined.OpenInFull
-import androidx.compose.material.icons.outlined.Schedule
-import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material.icons.outlined.StarBorder
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.CloseFullscreen
+import androidx.compose.material.icons.rounded.DirectionsBus
+import androidx.compose.material.icons.rounded.LocationSearching
+import androidx.compose.material.icons.rounded.Map
+import androidx.compose.material.icons.rounded.MyLocation
+import androidx.compose.material.icons.rounded.OpenInFull
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -40,6 +41,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -70,16 +72,26 @@ import com.example.ui.components.AuroraStateIllustration
 import com.example.ui.components.BusMapView
 import com.example.ui.components.DarajaLoadingSkeleton
 import com.example.ui.components.GlassCard
-import com.example.ui.theme.EmeraldDeep
-import com.example.ui.theme.GradeAmber
-import com.example.ui.theme.GradeCoral
-import com.example.ui.theme.GradeEmerald
+import com.example.ui.components.MintIconBadge
+import com.example.ui.theme.BadgeTransportBg
+import com.example.ui.theme.BadgeTransportFg
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.LocalDarajaStrings
 import com.example.ui.theme.LocalIsDarkTheme
-import com.example.ui.theme.MintAccent
-import com.example.ui.theme.MintIconBg
-import com.example.ui.theme.MintNavActiveStart
+import com.example.ui.theme.MatteCardBorder
+import com.example.ui.theme.MatteCardSurface
+import com.example.ui.theme.MatteDarkBorder
+import com.example.ui.theme.MatteDarkSurface
+import com.example.ui.theme.MatteDarkTinted
+import com.example.ui.theme.MatteHeroSurface
+import com.example.ui.theme.MatteSecondary
+import com.example.ui.theme.MatteTintedSurface
+import com.example.ui.theme.StatusErrorBg
+import com.example.ui.theme.StatusErrorFg
+import com.example.ui.theme.StatusSuccessBg
+import com.example.ui.theme.StatusSuccessFg
+import com.example.ui.theme.StatusWarningBg
+import com.example.ui.theme.StatusWarningFg
 import com.example.ui.theme.TabularGradeTextStyle
 import com.example.viewmodel.DarajaUiState
 import java.util.Calendar
@@ -106,6 +118,16 @@ fun TransportScreen(
     val language = LocalAppLanguage.current
     val isArabic = language == AppLanguage.ARABIC
     val isDark = LocalIsDarkTheme.current
+    val transportFg = if (isDark) Color(0xFF7EC5DB) else BadgeTransportFg
+    val transportBg = if (isDark) Color(0xFF173540) else BadgeTransportBg
+    val borderColor = if (isDark) MatteDarkBorder else MatteCardBorder
+    val tintedBg = if (isDark) MatteDarkTinted else MatteTintedSurface
+    val successFg = if (isDark) Color(0xFF6CD3A4) else StatusSuccessFg
+    val successBg = if (isDark) Color(0xFF19382A) else StatusSuccessBg
+    val warningFg = if (isDark) Color(0xFFE8A472) else StatusWarningFg
+    val warningBg = if (isDark) Color(0xFF3A281A) else StatusWarningBg
+    val errorFg = if (isDark) Color(0xFFE58288) else StatusErrorFg
+    val errorBg = if (isDark) Color(0xFF3C1A1E) else StatusErrorBg
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var filterFavoritesOnly by rememberSaveable { mutableStateOf(false) }
     var showMap by rememberSaveable { mutableStateOf(true) }
@@ -190,16 +212,34 @@ fun TransportScreen(
                 onClick = onBack,
                 modifier = Modifier.testTag("transport_back_button")
             ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
-                    contentDescription = strings.backButtonLabel,
-                    tint = MaterialTheme.colorScheme.onSurface
-                )
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(if (isDark) MatteDarkSurface else MatteCardSurface)
+                        .border(1.dp, borderColor, RoundedCornerShape(14.dp))
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                        contentDescription = strings.backButtonLabel,
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
             }
+            MintIconBadge(
+                icon = Icons.Rounded.DirectionsBus,
+                containerSize = 44.dp,
+                iconSize = 24.dp,
+                cornerRadius = 14.dp,
+                tint = transportFg,
+                backgroundColor = transportBg
+            )
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = strings.transportTitle,
-                    style = MaterialTheme.typography.headlineMedium,
+                    style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
@@ -213,20 +253,25 @@ fun TransportScreen(
         // Search + Auto-suggest card
         GlassCard(modifier = Modifier.fillMaxWidth()) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                val accentColor = if (isDark) MintAccent else EmeraldDeep
                 OutlinedTextField(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
                     placeholder = { Text(strings.searchBusPlaceholder) },
                     leadingIcon = {
                         Icon(
-                            imageVector = Icons.Outlined.Search,
+                            imageVector = Icons.Rounded.Search,
                             contentDescription = null,
-                            tint = accentColor
+                            tint = transportFg
                         )
                     },
                     singleLine = true,
-                    shape = RoundedCornerShape(18.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = BadgeTransportFg,
+                        unfocusedBorderColor = borderColor,
+                        focusedContainerColor = tintedBg,
+                        unfocusedContainerColor = tintedBg
+                    ),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("bus_search_input")
@@ -239,38 +284,43 @@ fun TransportScreen(
                     Button(
                         onClick = { onSearchLines(searchQuery) },
                         enabled = searchQuery.isNotBlank(),
-                        shape = RoundedCornerShape(18.dp),
+                        shape = RoundedCornerShape(14.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = EmeraldDeep,
+                            containerColor = BadgeTransportFg,
                             contentColor = Color.White
                         ),
+                        elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp),
                         modifier = Modifier
                             .weight(1f)
                             .height(48.dp)
                             .testTag("bus_search_button")
                     ) {
-                        Text(strings.searchButton)
+                        Text(strings.searchButton, fontWeight = FontWeight.SemiBold)
                     }
 
                     OutlinedButton(
                         onClick = onAutoSuggestWilaya,
-                        shape = RoundedCornerShape(18.dp),
-                        border = BorderStroke(1.dp, accentColor.copy(alpha = 0.45f)),
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(1.dp, borderColor),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = tintedBg,
+                            contentColor = transportFg
+                        ),
                         modifier = Modifier
                             .weight(1f)
                             .height(48.dp)
                             .testTag("bus_autosuggest_button")
                     ) {
                         Icon(
-                            imageVector = Icons.Outlined.LocationSearching,
+                            imageVector = Icons.Rounded.LocationSearching,
                             contentDescription = null,
-                            tint = accentColor,
-                            modifier = Modifier.size(16.dp)
+                            tint = transportFg,
+                            modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
                             text = wilayaDisplay ?: strings.autoSuggestWilayaButton,
-                            color = accentColor,
+                            color = transportFg,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -292,12 +342,13 @@ fun TransportScreen(
                         }
                     },
                     enabled = !uiState.isLocatingUser,
-                    shape = RoundedCornerShape(18.dp),
+                    shape = RoundedCornerShape(14.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = if (isDark) MintAccent.copy(alpha = 0.22f) else MintIconBg,
-                        contentColor = accentColor
+                        containerColor = transportBg,
+                        contentColor = transportFg
                     ),
-                    border = BorderStroke(1.dp, accentColor.copy(alpha = 0.40f)),
+                    border = BorderStroke(1.dp, borderColor),
+                    elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(48.dp)
@@ -305,16 +356,16 @@ fun TransportScreen(
                 ) {
                     if (uiState.isLocatingUser) {
                         CircularProgressIndicator(
-                            color = accentColor,
+                            color = transportFg,
                             strokeWidth = 2.dp,
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                     } else {
                         Icon(
-                            imageVector = Icons.Outlined.MyLocation,
+                            imageVector = Icons.Rounded.MyLocation,
                             contentDescription = null,
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(20.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                     }
@@ -333,17 +384,25 @@ fun TransportScreen(
                     val wilaya = if (isArabic) loc.wilayaAr ?: loc.wilayaFr else loc.wilayaFr ?: loc.wilayaAr
                     val placeText = listOfNotNull(commune, wilaya).joinToString(" • ")
                     val coords = String.format(Locale.US, "%.4f, %.4f", loc.latitude, loc.longitude)
-                    Text(
-                        text = BidiText.auto(if (placeText.isNotBlank()) "$placeText ($coords)" else coords),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = GradeEmerald
-                    )
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(successBg)
+                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                    ) {
+                        Text(
+                            text = BidiText.auto(if (placeText.isNotBlank()) "$placeText ($coords)" else coords),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = successFg
+                        )
+                    }
                 }
                 if (uiState.totalLinesToHydrate > 0 && uiState.hydratedLinesCount < uiState.totalLinesToHydrate) {
                     Text(
                         text = BidiText.ltr("${uiState.hydratedLinesCount} / ${uiState.totalLinesToHydrate} lines"),
                         style = MaterialTheme.typography.labelSmall,
-                        color = accentColor
+                        color = transportFg
                     )
                 }
             }
@@ -352,9 +411,9 @@ fun TransportScreen(
         // Offline / Permission-denied fallback banners
         if (uiState.isTransportOffline) {
             Surface(
-                color = GradeAmber.copy(alpha = 0.14f),
+                color = warningBg,
                 shape = RoundedCornerShape(14.dp),
-                border = BorderStroke(1.dp, GradeAmber.copy(alpha = 0.45f)),
+                border = BorderStroke(1.dp, borderColor),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("transport_offline_banner")
@@ -362,7 +421,8 @@ fun TransportScreen(
                 Text(
                     text = offlineBannerText,
                     style = MaterialTheme.typography.labelSmall,
-                    color = GradeAmber,
+                    fontWeight = FontWeight.Medium,
+                    color = warningFg,
                     modifier = Modifier.padding(12.dp)
                 )
             }
@@ -370,9 +430,9 @@ fun TransportScreen(
         val locError = uiState.locationErrorMessage
         if (!locError.isNullOrBlank()) {
             Surface(
-                color = GradeCoral.copy(alpha = 0.14f),
+                color = errorBg,
                 shape = RoundedCornerShape(14.dp),
-                border = BorderStroke(1.dp, GradeCoral.copy(alpha = 0.45f)),
+                border = BorderStroke(1.dp, borderColor),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("transport_location_error_banner")
@@ -380,7 +440,8 @@ fun TransportScreen(
                 Text(
                     text = locError,
                     style = MaterialTheme.typography.labelSmall,
-                    color = GradeCoral,
+                    fontWeight = FontWeight.Medium,
+                    color = errorFg,
                     modifier = Modifier.padding(12.dp)
                 )
             }
@@ -396,22 +457,25 @@ fun TransportScreen(
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier
                             .clickable { showMap = !showMap }
                             .padding(vertical = 4.dp)
                             .testTag("transport_map_toggle")
                     ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Map,
-                            contentDescription = null,
-                            tint = if (isDark) MintAccent else EmeraldDeep,
-                            modifier = Modifier.size(18.dp)
+                        MintIconBadge(
+                            icon = Icons.Rounded.Map,
+                            containerSize = 36.dp,
+                            iconSize = 20.dp,
+                            cornerRadius = 10.dp,
+                            tint = transportFg,
+                            backgroundColor = transportBg
                         )
                         Text(
                             text = showMapLabel,
                             style = MaterialTheme.typography.labelLarge,
-                            color = if (isDark) MintAccent else EmeraldDeep
+                            fontWeight = FontWeight.SemiBold,
+                            color = transportFg
                         )
                     }
                     if (showMap) {
@@ -420,7 +484,7 @@ fun TransportScreen(
                             modifier = Modifier.testTag("transport_map_expand")
                         ) {
                             Icon(
-                                imageVector = if (mapExpanded) Icons.Outlined.CloseFullscreen else Icons.Outlined.OpenInFull,
+                                imageVector = if (mapExpanded) Icons.Rounded.CloseFullscreen else Icons.Rounded.OpenInFull,
                                 contentDescription = if (mapExpanded) "Collapse map" else "Expand map",
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -432,12 +496,8 @@ fun TransportScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(if (mapExpanded) 420.dp else 240.dp)
-                            .clip(RoundedCornerShape(18.dp))
-                            .border(
-                                1.dp,
-                                if (isDark) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.95f),
-                                RoundedCornerShape(18.dp)
-                            )
+                            .clip(RoundedCornerShape(16.dp))
+                            .border(1.dp, borderColor, RoundedCornerShape(16.dp))
                             .testTag("transport_leaflet_map")
                     ) {
                         BusMapView(
@@ -459,13 +519,9 @@ fun TransportScreen(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(18.dp))
-                .background(if (isDark) Color.White.copy(alpha = 0.05f) else Color.White.copy(alpha = 0.68f))
-                .border(
-                    1.dp,
-                    if (isDark) Color.White.copy(alpha = 0.12f) else Color.White.copy(alpha = 0.95f),
-                    RoundedCornerShape(18.dp)
-                )
+                .clip(RoundedCornerShape(14.dp))
+                .background(tintedBg)
+                .border(1.dp, borderColor, RoundedCornerShape(14.dp))
                 .padding(4.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
@@ -479,21 +535,15 @@ fun TransportScreen(
                     modifier = Modifier
                         .weight(1f)
                         .height(48.dp)
-                        .clip(RoundedCornerShape(15.dp))
-                        .background(
-                            when {
-                                active && isDark -> MintAccent.copy(alpha = 0.24f)
-                                active -> MintNavActiveStart
-                                else -> Color.Transparent
-                            }
-                        )
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(if (active) BadgeTransportFg else Color.Transparent)
                         .clickable { filterFavoritesOnly = isFavTab }
                         .testTag(if (isFavTab) "transport_filter_favorites" else "transport_filter_all")
                 ) {
                     Text(
                         text = label,
                         style = MaterialTheme.typography.labelLarge,
-                        color = if (active) (if (isDark) MintAccent else EmeraldDeep) else MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = if (active) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
                         fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -554,14 +604,13 @@ fun TransportScreen(
                             Box(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(12.dp))
-                                    .background(GradeEmerald.copy(alpha = 0.16f))
-                                    .border(1.dp, GradeEmerald.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
+                                    .background(successBg)
                                     .padding(horizontal = 10.dp, vertical = 6.dp)
                             ) {
                                 Text(
                                     text = "${strings.nextBusLabel}: ${BidiText.ltr("${nextDeparture.first.time} (${nextDeparture.second} ${strings.minutesUnit})")}",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = GradeEmerald,
+                                    color = successFg,
                                     fontWeight = FontWeight.SemiBold
                                 )
                             }
@@ -587,14 +636,15 @@ fun TransportScreen(
                             ) {
                                 uiState.busStartTimes.forEach { start ->
                                     val isNext = nextDeparture?.first == start
-                                    val chipColor = if (isNext) GradeEmerald else if (isDark) MintAccent else EmeraldDeep
+                                    val chipFg = if (isNext) successFg else transportFg
+                                    val chipBg = if (isNext) successBg else transportBg
                                     Box(
                                         modifier = Modifier
                                             .clip(RoundedCornerShape(12.dp))
-                                            .background(chipColor.copy(alpha = if (isNext) 0.20f else 0.10f))
+                                            .background(chipBg)
                                             .border(
                                                 1.dp,
-                                                chipColor.copy(alpha = if (isNext) 0.7f else 0.25f),
+                                                if (isNext) successFg else borderColor,
                                                 RoundedCornerShape(12.dp)
                                             )
                                             .padding(horizontal = 12.dp, vertical = 8.dp)
@@ -604,14 +654,17 @@ fun TransportScreen(
                                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                                         ) {
                                             Icon(
-                                                imageVector = Icons.Outlined.Schedule,
+                                                imageVector = Icons.Rounded.Schedule,
                                                 contentDescription = null,
-                                                tint = chipColor,
+                                                tint = chipFg,
                                                 modifier = Modifier.size(14.dp)
                                             )
                                             Text(
                                                 text = BidiText.ltr(start.time),
-                                                style = TabularGradeTextStyle.copy(color = chipColor)
+                                                style = TabularGradeTextStyle.copy(
+                                                    color = chipFg,
+                                                    fontWeight = if (isNext) FontWeight.Bold else FontWeight.Medium
+                                                )
                                             )
                                         }
                                     }
@@ -647,13 +700,17 @@ fun TransportScreen(
                 }
                 uiState.favoriteBusLines.isEmpty() -> {
                     AuroraStateIllustration(
-                        title = strings.noBusLinesFound
+                        title = strings.noBusLinesFound,
+                        accentColor = transportFg,
+                        badgeBgColor = transportBg
                     )
                 }
             }
         } else if (uiState.favoriteBusLines.isEmpty()) {
             AuroraStateIllustration(
-                title = strings.noBusLinesFound
+                title = strings.noBusLinesFound,
+                accentColor = transportFg,
+                badgeBgColor = transportBg
             )
         }
     }
@@ -686,9 +743,12 @@ private fun BusLineCard(
     val displayCode = line.code?.takeIf { it.isNotBlank() } ?: "L${line.id}"
 
     val isDark = LocalIsDarkTheme.current
-    val lineAccent = if (isDark) MintAccent else EmeraldDeep
+    val transportFg = if (isDark) Color(0xFF7EC5DB) else BadgeTransportFg
+    val transportBg = if (isDark) Color(0xFF173540) else BadgeTransportBg
+    val successFg = if (isDark) Color(0xFF6CD3A4) else StatusSuccessFg
+    val starColor = if (isDark) Color(0xFFE8A472) else MatteSecondary
     GlassCard(
-        glowColor = if (isSelected) lineAccent else null,
+        borderColorOverride = if (isSelected) BadgeTransportFg else null,
         cornerRadius = 20.dp,
         contentPadding = 14.dp,
         onClick = onSelect,
@@ -710,20 +770,15 @@ private fun BusLineCard(
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(15.dp))
-                            .background(if (isSelected) lineAccent else if (isDark) MintAccent.copy(alpha = 0.16f) else MintIconBg)
-                            .border(
-                                1.dp,
-                                if (isSelected) lineAccent else lineAccent.copy(alpha = 0.25f),
-                                RoundedCornerShape(15.dp)
-                            )
-                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(if (isSelected) BadgeTransportFg else transportBg)
+                            .padding(horizontal = 12.dp, vertical = 10.dp)
                     ) {
                         Text(
                             text = BidiText.ltr(displayCode),
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
-                            color = if (isSelected && !isDark) Color.White else lineAccent
+                            color = if (isSelected) Color.White else transportFg
                         )
                     }
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -752,9 +807,9 @@ private fun BusLineCard(
                     modifier = Modifier.testTag("bus_fav_${line.id}")
                 ) {
                     Icon(
-                        imageVector = if (isFavorite) Icons.Filled.Star else Icons.Outlined.StarBorder,
+                        imageVector = if (isFavorite) Icons.Rounded.Star else Icons.Rounded.StarBorder,
                         contentDescription = if (isFavorite) strings.removeFavoriteLabel else strings.saveFavoriteLabel,
-                        tint = if (isFavorite) GradeAmber else MaterialTheme.colorScheme.onSurfaceVariant
+                        tint = if (isFavorite) starColor else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
@@ -782,7 +837,7 @@ private fun BusLineCard(
                         Text(
                             text = BidiText.ltr("${nextBus.first.time} (${nextBus.second} ${strings.minutesUnit})"),
                             style = MaterialTheme.typography.labelSmall,
-                            color = GradeEmerald,
+                            color = successFg,
                             fontWeight = FontWeight.SemiBold
                         )
                     }

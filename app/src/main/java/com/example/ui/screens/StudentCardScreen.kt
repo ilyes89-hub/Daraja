@@ -26,13 +26,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.outlined.Badge
-import androidx.compose.material.icons.outlined.DirectionsBus
-import androidx.compose.material.icons.outlined.Flip
-import androidx.compose.material.icons.outlined.HomeWork
-import androidx.compose.material.icons.outlined.Person
-import androidx.compose.material.icons.outlined.School
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Badge
+import androidx.compose.material.icons.rounded.DirectionsBus
+import androidx.compose.material.icons.rounded.Flip
+import androidx.compose.material.icons.rounded.HomeWork
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.School
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -48,7 +48,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
@@ -63,17 +62,28 @@ import com.example.api.ProgresEndpoints
 import com.example.i18n.AppLanguage
 import com.example.i18n.BidiText
 import com.example.ui.components.GlassCard
+import com.example.ui.components.MintIconBadge
 import com.example.ui.components.OfficialSourceHeader
 import com.example.ui.components.QrCodeCanvas
-import com.example.ui.theme.EmeraldDeep
-import com.example.ui.theme.GradeCoral
-import com.example.ui.theme.GradeEmerald
+import com.example.ui.theme.BadgeCardBg
+import com.example.ui.theme.BadgeCardFg
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.LocalDarajaStrings
 import com.example.ui.theme.LocalIsDarkTheme
-import com.example.ui.theme.MintAccent
-import com.example.ui.theme.SageEnd
-import com.example.ui.theme.SageLight
+import com.example.ui.theme.MatteCardBorder
+import com.example.ui.theme.MatteCardSurface
+import com.example.ui.theme.MatteDarkBorder
+import com.example.ui.theme.MatteDarkPrimary
+import com.example.ui.theme.MatteDarkSurface
+import com.example.ui.theme.MatteDarkTinted
+import com.example.ui.theme.MatteHeroBadgeBg
+import com.example.ui.theme.MatteHeroSubtext
+import com.example.ui.theme.MatteHeroSurface
+import com.example.ui.theme.MatteHeroText
+import com.example.ui.theme.StatusErrorBg
+import com.example.ui.theme.StatusErrorFg
+import com.example.ui.theme.StatusSuccessBg
+import com.example.ui.theme.StatusSuccessFg
 import com.example.ui.theme.TabularGradeTextStyle
 import com.example.viewmodel.DarajaUiState
 
@@ -129,6 +139,9 @@ fun StudentCardScreen(
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         // Header row
+        val borderColor = if (isDark) MatteDarkBorder else MatteCardBorder
+        val cardFg = if (isDark) MatteDarkPrimary else BadgeCardFg
+        val cardBg = if (isDark) MatteDarkTinted else BadgeCardBg
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -138,16 +151,34 @@ fun StudentCardScreen(
                 onClick = onBack,
                 modifier = Modifier.testTag("student_card_back_button")
             ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
-                    contentDescription = strings.backButtonLabel,
-                    tint = MaterialTheme.colorScheme.onSurface
-                )
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(if (isDark) MatteDarkSurface else MatteCardSurface)
+                        .border(1.dp, borderColor, RoundedCornerShape(14.dp))
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                        contentDescription = strings.backButtonLabel,
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
             }
+            MintIconBadge(
+                icon = Icons.Rounded.Badge,
+                containerSize = 44.dp,
+                iconSize = 24.dp,
+                cornerRadius = 14.dp,
+                tint = cardFg,
+                backgroundColor = cardBg
+            )
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = strings.digitalCardTitle,
-                    style = MaterialTheme.typography.headlineMedium,
+                    style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
@@ -166,13 +197,20 @@ fun StudentCardScreen(
         }
 
         // Validity badge
+        val validFg = if (isCurrentAcademicYear) {
+            if (isDark) Color(0xFF6CD3A4) else StatusSuccessFg
+        } else {
+            if (isDark) Color(0xFFE58288) else StatusErrorFg
+        }
+        val validBg = if (isCurrentAcademicYear) {
+            if (isDark) Color(0xFF19382A) else StatusSuccessBg
+        } else {
+            if (isDark) Color(0xFF3C1A1E) else StatusErrorBg
+        }
         Surface(
-            color = (if (isCurrentAcademicYear) GradeEmerald else GradeCoral).copy(alpha = 0.14f),
-            shape = RoundedCornerShape(18.dp),
-            border = BorderStroke(
-                1.dp,
-                (if (isCurrentAcademicYear) GradeEmerald else GradeCoral).copy(alpha = 0.38f)
-            ),
+            color = validBg,
+            shape = RoundedCornerShape(14.dp),
+            border = BorderStroke(1.dp, borderColor),
             modifier = Modifier.fillMaxWidth()
         ) {
             Row(
@@ -183,12 +221,13 @@ fun StudentCardScreen(
                 Text(
                     text = if (isCurrentAcademicYear) strings.cardValidCurrentYear else strings.cardExpiredOldYear,
                     style = MaterialTheme.typography.labelLarge,
-                    color = if (isCurrentAcademicYear) GradeEmerald else GradeCoral
+                    fontWeight = FontWeight.SemiBold,
+                    color = validFg
                 )
                 Text(
                     text = BidiText.ltr(selectedEnroll?.anneeAcademiqueCode ?: strings.missingDash),
-                    style = TabularGradeTextStyle,
-                    color = if (isCurrentAcademicYear) GradeEmerald else GradeCoral
+                    style = TabularGradeTextStyle.copy(fontWeight = FontWeight.Bold),
+                    color = validFg
                 )
             }
         }
@@ -230,7 +269,7 @@ fun StudentCardScreen(
 
         // Flip hint button
         GlassCard(
-            cornerRadius = 20.dp,
+            cornerRadius = 16.dp,
             contentPadding = 14.dp,
             onClick = { isFlipped = !isFlipped },
             modifier = Modifier
@@ -242,17 +281,21 @@ fun StudentCardScreen(
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(
-                    imageVector = Icons.Outlined.Flip,
+                MintIconBadge(
+                    icon = Icons.Rounded.Flip,
                     contentDescription = strings.tapToFlipCard,
-                    tint = if (isDark) MintAccent else EmeraldDeep,
-                    modifier = Modifier.size(20.dp)
+                    containerSize = 36.dp,
+                    iconSize = 20.dp,
+                    cornerRadius = 10.dp,
+                    tint = cardFg,
+                    backgroundColor = cardBg
                 )
-                Spacer(modifier = Modifier.width(8.dp))
+                Spacer(modifier = Modifier.width(10.dp))
                 Text(
                     text = "${strings.tapToFlipCard} • ${if (isFlipped) strings.frontSideLabel else strings.backSideLabel}",
                     style = MaterialTheme.typography.labelLarge,
-                    color = if (isDark) MintAccent else EmeraldDeep
+                    fontWeight = FontWeight.SemiBold,
+                    color = cardFg
                 )
             }
         }
@@ -278,27 +321,13 @@ private fun StudentCardFront(
         decodeCardBase64Bitmap(uiState.institutionLogoBase64)
     }
 
-    val shape = RoundedCornerShape(28.dp)
+    val shape = RoundedCornerShape(24.dp)
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(
-                Brush.linearGradient(
-                    colors = listOf(
-                        Color(0xFF153B2B),
-                        Color(0xFF1B4B36),
-                        Color(0xFF112F23)
-                    )
-                )
-            )
-            .border(
-                BorderStroke(
-                    1.2.dp,
-                    Brush.linearGradient(listOf(MintAccent.copy(alpha = 0.65f), SageLight.copy(alpha = 0.55f)))
-                ),
-                shape = shape
-            )
+            .background(MatteHeroSurface)
+            .border(BorderStroke(1.dp, MatteHeroBadgeBg), shape = shape)
             .padding(18.dp)
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -316,9 +345,9 @@ private fun StudentCardFront(
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
-                            .size(40.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(Color.White.copy(alpha = 0.12f))
+                            .size(44.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(MatteHeroBadgeBg)
                     ) {
                         if (logo != null) {
                             Image(
@@ -329,10 +358,10 @@ private fun StudentCardFront(
                             )
                         } else {
                             Icon(
-                                imageVector = Icons.Outlined.School,
+                                imageVector = Icons.Rounded.School,
                                 contentDescription = null,
-                                tint = SageLight,
-                                modifier = Modifier.size(22.dp)
+                                tint = Color.White,
+                                modifier = Modifier.size(24.dp)
                             )
                         }
                     }
@@ -340,7 +369,7 @@ private fun StudentCardFront(
                         Text(
                             text = strings.studentIdentityCard,
                             style = MaterialTheme.typography.titleMedium,
-                            color = Color.White,
+                            color = MatteHeroText,
                             fontWeight = FontWeight.Bold
                         )
                         val uniName = if (isArabic) {
@@ -351,21 +380,21 @@ private fun StudentCardFront(
                         Text(
                             text = BidiText.auto(uniName),
                             style = MaterialTheme.typography.labelSmall,
-                            color = Color(0xFFCBD5E1),
+                            color = MatteHeroSubtext,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
                 Icon(
-                    imageVector = Icons.Outlined.Badge,
+                    imageVector = Icons.Rounded.Badge,
                     contentDescription = null,
-                    tint = MintAccent.copy(alpha = 0.9f),
-                    modifier = Modifier.size(22.dp)
+                    tint = Color.White,
+                    modifier = Modifier.size(24.dp)
                 )
             }
 
-            HorizontalDivider(color = Color.White.copy(alpha = 0.14f))
+            HorizontalDivider(color = MatteHeroBadgeBg)
 
             // Photo + names + birth
             Row(
@@ -377,9 +406,9 @@ private fun StudentCardFront(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
                         .size(78.dp)
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(Color.White.copy(alpha = 0.12f))
-                        .border(1.dp, MintAccent.copy(alpha = 0.65f), RoundedCornerShape(18.dp))
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(MatteHeroBadgeBg)
+                        .border(1.dp, MatteHeroSubtext, RoundedCornerShape(16.dp))
                 ) {
                     if (photo != null) {
                         Image(
@@ -390,9 +419,9 @@ private fun StudentCardFront(
                         )
                     } else {
                         Icon(
-                            imageVector = Icons.Outlined.Person,
+                            imageVector = Icons.Rounded.Person,
                             contentDescription = null,
-                            tint = SageLight,
+                            tint = Color.White,
                             modifier = Modifier.size(36.dp)
                         )
                     }
@@ -414,15 +443,15 @@ private fun StudentCardFront(
                     }
                     Text(
                         text = BidiText.auto(nameAr),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = Color.White,
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        color = MatteHeroText,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
                         text = BidiText.ltr(nameLt),
                         style = MaterialTheme.typography.bodyMedium,
-                        color = Color(0xFFE2E8F0),
+                        color = MatteHeroText,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -431,7 +460,7 @@ private fun StudentCardFront(
                     Text(
                         text = birthStr,
                         style = MaterialTheme.typography.labelSmall,
-                        color = Color(0xFF94A3B8),
+                        color = MatteHeroSubtext,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -484,28 +513,14 @@ private fun StudentCardBack(
     transport: com.example.api.TransportStatus?
 ) {
     val strings = LocalDarajaStrings.current
-    val shape = RoundedCornerShape(28.dp)
+    val shape = RoundedCornerShape(24.dp)
 
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(
-                Brush.linearGradient(
-                    colors = listOf(
-                        Color(0xFF112F23),
-                        Color(0xFF184432),
-                        Color(0xFF1E503A)
-                    )
-                )
-            )
-            .border(
-                BorderStroke(
-                    1.2.dp,
-                    Brush.linearGradient(listOf(SageEnd.copy(alpha = 0.55f), MintAccent.copy(alpha = 0.65f)))
-                ),
-                shape = shape
-            )
+            .background(MatteHeroSurface)
+            .border(BorderStroke(1.dp, MatteHeroBadgeBg), shape = shape)
             .padding(18.dp)
     ) {
         when {
@@ -518,26 +533,26 @@ private fun StudentCardBack(
                         Box(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier
-                                .size(40.dp)
-                                .clip(RoundedCornerShape(15.dp))
-                                .background(MintAccent.copy(alpha = 0.22f))
+                                .size(44.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(MatteHeroBadgeBg)
                         ) {
                             Icon(
-                                imageVector = Icons.Outlined.HomeWork,
+                                imageVector = Icons.Rounded.HomeWork,
                                 contentDescription = null,
-                                tint = SageLight,
-                                modifier = Modifier.size(22.dp)
+                                tint = Color.White,
+                                modifier = Modifier.size(24.dp)
                             )
                         }
                         Text(
                             text = strings.residenceCardTitle,
                             style = MaterialTheme.typography.titleMedium,
-                            color = Color.White,
+                            color = MatteHeroText,
                             fontWeight = FontWeight.Bold
                         )
                     }
 
-                    HorizontalDivider(color = Color.White.copy(alpha = 0.12f))
+                    HorizontalDivider(color = MatteHeroBadgeBg)
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -578,26 +593,26 @@ private fun StudentCardBack(
                         Box(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier
-                                .size(40.dp)
-                                .clip(RoundedCornerShape(15.dp))
-                                .background(MintAccent.copy(alpha = 0.22f))
+                                .size(44.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(MatteHeroBadgeBg)
                         ) {
                             Icon(
-                                imageVector = Icons.Outlined.DirectionsBus,
+                                imageVector = Icons.Rounded.DirectionsBus,
                                 contentDescription = null,
-                                tint = SageLight,
-                                modifier = Modifier.size(22.dp)
+                                tint = Color.White,
+                                modifier = Modifier.size(24.dp)
                             )
                         }
                         Text(
                             text = strings.transportCardTitle,
                             style = MaterialTheme.typography.titleMedium,
-                            color = Color.White,
+                            color = MatteHeroText,
                             fontWeight = FontWeight.Bold
                         )
                     }
 
-                    HorizontalDivider(color = Color.White.copy(alpha = 0.12f))
+                    HorizontalDivider(color = MatteHeroBadgeBg)
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -637,15 +652,15 @@ private fun StudentCardBack(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.Outlined.Badge,
+                        imageVector = Icons.Rounded.Badge,
                         contentDescription = null,
-                        tint = SageLight.copy(alpha = 0.85f),
+                        tint = MatteHeroSubtext,
                         modifier = Modifier.size(36.dp)
                     )
                     Text(
                         text = strings.noActiveBackCard,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = Color(0xFFCBD5E1),
+                        color = MatteHeroSubtext,
                         textAlign = TextAlign.Center
                     )
                 }
@@ -664,15 +679,15 @@ private fun CardInfoLine(
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
-            color = Color(0xFF94A3B8),
+            color = MatteHeroSubtext,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
         Text(
             text = BidiText.auto(value),
-            style = if (isTabular) TabularGradeTextStyle.copy(color = Color.White)
+            style = if (isTabular) TabularGradeTextStyle.copy(color = MatteHeroText)
             else MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
-            color = Color.White,
+            color = MatteHeroText,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis
         )

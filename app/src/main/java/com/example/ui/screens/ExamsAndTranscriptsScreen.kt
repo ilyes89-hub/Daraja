@@ -15,11 +15,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AccessTime
-import androidx.compose.material.icons.outlined.AssignmentLate
-import androidx.compose.material.icons.outlined.CalendarToday
-import androidx.compose.material.icons.outlined.LocationOn
-import androidx.compose.material.icons.outlined.Verified
+import androidx.compose.material.icons.rounded.AccessTime
+import androidx.compose.material.icons.rounded.AssignmentLate
+import androidx.compose.material.icons.rounded.CalendarToday
+import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.LocationOn
+import androidx.compose.material.icons.rounded.School
+import androidx.compose.material.icons.rounded.Verified
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -28,6 +31,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -38,16 +42,29 @@ import com.example.ui.components.AuroraStateIllustration
 import com.example.ui.components.DarajaLoadingSkeleton
 import com.example.ui.components.DarajaScreenHeader
 import com.example.ui.components.GlassCard
+import com.example.ui.components.MintIconBadge
 import com.example.ui.components.VerbatimCircularAverageRing
 import com.example.ui.components.VerbatimGradeBadge
-import com.example.ui.theme.EmeraldDeep
-import com.example.ui.theme.GradeEmerald
+import com.example.ui.theme.BadgeAcademicBg
+import com.example.ui.theme.BadgeAcademicFg
+import com.example.ui.theme.BadgeExamsBg
+import com.example.ui.theme.BadgeExamsFg
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.LocalDarajaStrings
 import com.example.ui.theme.LocalIsDarkTheme
-import com.example.ui.theme.MintAccent
-import com.example.ui.theme.MintIconBg
-import com.example.ui.theme.TabularGradeTextStyle
+import com.example.ui.theme.MatteCardBorder
+import com.example.ui.theme.MatteCardSurface
+import com.example.ui.theme.MatteDarkBorder
+import com.example.ui.theme.MatteDarkHero
+import com.example.ui.theme.MatteDarkPrimary
+import com.example.ui.theme.MatteDarkSurface
+import com.example.ui.theme.MatteDarkTinted
+import com.example.ui.theme.MatteHeroBadgeBg
+import com.example.ui.theme.MatteHeroSubtext
+import com.example.ui.theme.MatteHeroSurface
+import com.example.ui.theme.MatteHeroText
+import com.example.ui.theme.MattePrimary
+import com.example.ui.theme.MatteTintedSurface
 import com.example.viewmodel.DarajaSubScreen
 import com.example.viewmodel.DarajaUiState
 
@@ -68,7 +85,8 @@ fun ExamsScreen(
     val strings = LocalDarajaStrings.current
     val isArabic = LocalAppLanguage.current == AppLanguage.ARABIC
     val isDark = LocalIsDarkTheme.current
-    val accentColor = if (isDark) MintAccent else EmeraldDeep
+    val examFg = if (isDark) Color(0xFFB3B0E8) else BadgeExamsFg
+    val examBg = if (isDark) Color(0xFF282647) else BadgeExamsBg
 
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -94,9 +112,17 @@ fun ExamsScreen(
                     GlassCard(modifier = Modifier.fillMaxWidth()) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
+                            MintIconBadge(
+                                icon = Icons.Rounded.Groups,
+                                containerSize = 44.dp,
+                                iconSize = 24.dp,
+                                cornerRadius = 14.dp,
+                                tint = examFg,
+                                backgroundColor = examBg
+                            )
                             Text(
                                 text = BidiText.auto(grp.periodeLibelleLongLt),
                                 style = MaterialTheme.typography.bodyLarge,
@@ -104,12 +130,19 @@ fun ExamsScreen(
                                 fontWeight = FontWeight.Medium,
                                 modifier = Modifier.weight(1f)
                             )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = "${strings.sectionLabel}: ${BidiText.auto(grp.nomSection)} • ${strings.groupLabel}: ${BidiText.auto(grp.nomGroupePedagogique)}",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = accentColor
-                            )
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(examBg)
+                                    .padding(horizontal = 10.dp, vertical = 6.dp)
+                            ) {
+                                Text(
+                                    text = "${strings.sectionLabel}: ${BidiText.auto(grp.nomSection)} • ${strings.groupLabel}: ${BidiText.auto(grp.nomGroupePedagogique)}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = examFg
+                                )
+                            }
                         }
                     }
                 }
@@ -127,7 +160,9 @@ fun ExamsScreen(
             DarajaLoadingSkeleton(cardCount = 2)
         } else if (uiState.examSchedule.isEmpty()) {
             AuroraStateIllustration(
-                title = strings.noExamScheduleYet
+                title = strings.noExamScheduleYet,
+                accentColor = examFg,
+                badgeBgColor = examBg
             )
         } else {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -157,13 +192,14 @@ fun ExamsScreen(
                                     Box(
                                         modifier = Modifier
                                             .clip(RoundedCornerShape(10.dp))
-                                            .background(if (isDark) MintAccent.copy(alpha = 0.16f) else MintIconBg)
+                                            .background(examBg)
                                             .padding(horizontal = 8.dp, vertical = 4.dp)
                                     ) {
                                         Text(
                                             text = BidiText.auto(item.sessionLabel),
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = accentColor
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = examFg
                                         )
                                     }
                                 }
@@ -176,10 +212,10 @@ fun ExamsScreen(
                                 if (!item.dateExamen.isNullOrBlank()) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Icon(
-                                            imageVector = Icons.Outlined.CalendarToday,
+                                            imageVector = Icons.Rounded.CalendarToday,
                                             contentDescription = null,
-                                            tint = accentColor,
-                                            modifier = Modifier.size(14.dp)
+                                            tint = examFg,
+                                            modifier = Modifier.size(16.dp)
                                         )
                                         Spacer(modifier = Modifier.width(4.dp))
                                         Text(
@@ -193,10 +229,10 @@ fun ExamsScreen(
                                 if (timeRange.isNotBlank()) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Icon(
-                                            imageVector = Icons.Outlined.AccessTime,
+                                            imageVector = Icons.Rounded.AccessTime,
                                             contentDescription = null,
-                                            tint = accentColor,
-                                            modifier = Modifier.size(14.dp)
+                                            tint = examFg,
+                                            modifier = Modifier.size(16.dp)
                                         )
                                         Spacer(modifier = Modifier.width(4.dp))
                                         Text(
@@ -209,10 +245,10 @@ fun ExamsScreen(
                                 if (!item.lieu.isNullOrBlank()) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Icon(
-                                            imageVector = Icons.Outlined.LocationOn,
+                                            imageVector = Icons.Rounded.LocationOn,
                                             contentDescription = null,
-                                            tint = accentColor,
-                                            modifier = Modifier.size(14.dp)
+                                            tint = examFg,
+                                            modifier = Modifier.size(16.dp)
                                         )
                                         Spacer(modifier = Modifier.width(4.dp))
                                         Text(
@@ -240,7 +276,9 @@ fun ExamsScreen(
             DarajaLoadingSkeleton(cardCount = 3)
         } else if (uiState.weeklySessions.isEmpty()) {
             AuroraStateIllustration(
-                title = strings.noUpcomingExams
+                title = strings.noUpcomingExams,
+                accentColor = examFg,
+                badgeBgColor = examBg
             )
         } else {
             val groupedByDay = uiState.weeklySessions
@@ -251,7 +289,7 @@ fun ExamsScreen(
                 Text(
                     text = BidiText.auto(dayLabel),
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                    color = accentColor
+                    color = examFg
                 )
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     sessions.forEach { session ->
@@ -275,13 +313,14 @@ fun ExamsScreen(
                                     Box(
                                         modifier = Modifier
                                             .clip(RoundedCornerShape(10.dp))
-                                            .background(if (isDark) MintAccent.copy(alpha = 0.16f) else MintIconBg)
+                                            .background(examBg)
                                             .padding(horizontal = 8.dp, vertical = 4.dp)
                                     ) {
                                         Text(
                                             text = "${BidiText.ltr(session.ap)} • ${BidiText.auto(session.groupe)}",
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = accentColor
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = examFg
                                         )
                                     }
                                 }
@@ -292,10 +331,10 @@ fun ExamsScreen(
                                 ) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Icon(
-                                            imageVector = Icons.Outlined.AccessTime,
+                                            imageVector = Icons.Rounded.AccessTime,
                                             contentDescription = null,
-                                            tint = accentColor,
-                                            modifier = Modifier.size(14.dp)
+                                            tint = examFg,
+                                            modifier = Modifier.size(16.dp)
                                         )
                                         Spacer(modifier = Modifier.width(4.dp))
                                         Text(
@@ -307,10 +346,10 @@ fun ExamsScreen(
                                     if (!session.refLieuDesignation.isNullOrBlank()) {
                                         Row(verticalAlignment = Alignment.CenterVertically) {
                                             Icon(
-                                                imageVector = Icons.Outlined.LocationOn,
+                                                imageVector = Icons.Rounded.LocationOn,
                                                 contentDescription = null,
-                                                tint = accentColor,
-                                                modifier = Modifier.size(14.dp)
+                                                tint = examFg,
+                                                modifier = Modifier.size(16.dp)
                                             )
                                             Spacer(modifier = Modifier.width(4.dp))
                                             Text(
@@ -348,7 +387,9 @@ fun TranscriptsScreen(
     val strings = LocalDarajaStrings.current
     val isArabic = LocalAppLanguage.current == AppLanguage.ARABIC
     val isDark = LocalIsDarkTheme.current
-    val accentColor = if (isDark) MintAccent else EmeraldDeep
+    val accentColor = if (isDark) MatteDarkPrimary else MattePrimary
+    val borderColor = if (isDark) MatteDarkBorder else MatteCardBorder
+    val tintedBg = if (isDark) MatteDarkTinted else MatteTintedSurface
 
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -368,15 +409,19 @@ fun TranscriptsScreen(
         ) {
             OutlinedButton(
                 onClick = { onOpenSubScreen(DarajaSubScreen.ACADEMIC_DEBTS) },
-                shape = RoundedCornerShape(18.dp),
-                border = BorderStroke(1.dp, accentColor.copy(alpha = 0.45f)),
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(1.dp, borderColor),
+                colors = ButtonDefaults.outlinedButtonColors(
+                    containerColor = if (isDark) MatteDarkSurface else MatteCardSurface,
+                    contentColor = accentColor
+                ),
                 modifier = Modifier
                     .weight(1f)
                     .height(48.dp)
                     .testTag("quick_tool_debts")
             ) {
                 Icon(
-                    imageVector = Icons.Outlined.AssignmentLate,
+                    imageVector = Icons.Rounded.AssignmentLate,
                     contentDescription = null,
                     tint = accentColor,
                     modifier = Modifier.size(18.dp)
@@ -393,15 +438,19 @@ fun TranscriptsScreen(
 
             OutlinedButton(
                 onClick = { onOpenSubScreen(DarajaSubScreen.ACADEMIC_DISCHARGE) },
-                shape = RoundedCornerShape(18.dp),
-                border = BorderStroke(1.dp, accentColor.copy(alpha = 0.45f)),
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(1.dp, borderColor),
+                colors = ButtonDefaults.outlinedButtonColors(
+                    containerColor = if (isDark) MatteDarkSurface else MatteCardSurface,
+                    contentColor = accentColor
+                ),
                 modifier = Modifier
                     .weight(1f)
                     .height(48.dp)
                     .testTag("quick_tool_discharge")
             ) {
                 Icon(
-                    imageVector = Icons.Outlined.Verified,
+                    imageVector = Icons.Rounded.Verified,
                     contentDescription = null,
                     tint = accentColor,
                     modifier = Modifier.size(18.dp)
@@ -417,10 +466,14 @@ fun TranscriptsScreen(
             }
         }
 
-        // 1. Annual Summary & Official Jury Decision
+        // 1. Solid Matte Pine Annual Summary Hero Card
         val summary = uiState.annualSummary
         if (summary != null) {
             GlassCard(
+                cornerRadius = 24.dp,
+                contentPadding = 18.dp,
+                backgroundColorOverride = if (isDark) MatteDarkHero else MatteHeroSurface,
+                borderColorOverride = MatteHeroBadgeBg,
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("annual_transcript_summary_card")
@@ -432,37 +485,58 @@ fun TranscriptsScreen(
                 ) {
                     Column(
                         modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Text(
-                            text = strings.annualDecisionSummary,
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            MintIconBadge(
+                                icon = Icons.Rounded.School,
+                                containerSize = 44.dp,
+                                iconSize = 24.dp,
+                                cornerRadius = 14.dp,
+                                tint = Color.White,
+                                backgroundColor = MatteHeroBadgeBg
+                            )
+                            Text(
+                                text = strings.annualDecisionSummary,
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                color = MatteHeroText
+                            )
+                        }
                         val credText = summary.creditAcquis?.rawText ?: strings.missingDash
                         Text(
                             text = "${strings.creditsAcquiredLabel}: ${BidiText.ltr(credText)}",
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MatteHeroSubtext
                         )
                         val decisionText = if (isArabic) {
                             summary.typeDecisionLibelleAr ?: summary.typeDecisionLibelleFr ?: strings.notPublishedYet
                         } else {
                             summary.typeDecisionLibelleFr ?: summary.typeDecisionLibelleAr ?: strings.notPublishedYet
                         }
-                        Text(
-                            text = "${strings.juryDecisionLabel}: ${BidiText.auto(decisionText)}",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = GradeEmerald,
-                            fontWeight = FontWeight.SemiBold
-                        )
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(MatteHeroBadgeBg)
+                                .padding(horizontal = 10.dp, vertical = 4.dp)
+                        ) {
+                            Text(
+                                text = "${strings.juryDecisionLabel}: ${BidiText.auto(decisionText)}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MatteHeroText,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
                     }
 
                     Spacer(modifier = Modifier.width(12.dp))
                     VerbatimCircularAverageRing(
                         average = summary.moyenne,
                         label = strings.annualAverageLabel,
-                        size = 88.dp
+                        size = 88.dp,
+                        onDarkHero = true
                     )
                 }
             }
@@ -520,8 +594,8 @@ fun TranscriptsScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(16.dp))
-                                    .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.03f))
-                                    .border(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f), RoundedCornerShape(16.dp))
+                                    .background(tintedBg)
+                                    .border(1.dp, borderColor, RoundedCornerShape(16.dp))
                                     .padding(12.dp)
                             ) {
                                 Row(

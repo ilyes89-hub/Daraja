@@ -18,14 +18,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material.icons.outlined.Notifications
-import androidx.compose.material.icons.outlined.Shield
-import androidx.compose.material.icons.outlined.WarningAmber
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -33,6 +33,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -64,15 +65,26 @@ import com.example.ui.components.MintIconBadge
 import com.example.ui.components.OfficialSourceHeader
 import com.example.ui.components.VerbatimCircularAverageRing
 import com.example.ui.components.VerbatimGradeBadge
-import com.example.ui.theme.EmeraldDeep
-import com.example.ui.theme.GradeAmber
-import com.example.ui.theme.GradeCoral
-import com.example.ui.theme.GradeEmerald
+import com.example.ui.theme.BadgeSettingsBg
+import com.example.ui.theme.BadgeSettingsFg
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.LocalDarajaStrings
 import com.example.ui.theme.LocalIsDarkTheme
-import com.example.ui.theme.MintAccent
-import com.example.ui.theme.MintNavActiveStart
+import com.example.ui.theme.MatteCardBorder
+import com.example.ui.theme.MatteCardSurface
+import com.example.ui.theme.MatteDarkBorder
+import com.example.ui.theme.MatteDarkPrimary
+import com.example.ui.theme.MatteDarkSurface
+import com.example.ui.theme.MatteDarkTinted
+import com.example.ui.theme.MatteHeroSurface
+import com.example.ui.theme.MattePrimary
+import com.example.ui.theme.MatteTintedSurface
+import com.example.ui.theme.StatusErrorBg
+import com.example.ui.theme.StatusErrorFg
+import com.example.ui.theme.StatusSuccessBg
+import com.example.ui.theme.StatusSuccessFg
+import com.example.ui.theme.StatusWarningBg
+import com.example.ui.theme.StatusWarningFg
 import com.example.ui.theme.TabularGradeTextStyle
 import com.example.viewmodel.DarajaSubScreen
 import com.example.viewmodel.DarajaUiState
@@ -95,7 +107,16 @@ fun SettingsScreen(
 ) {
     val strings = LocalDarajaStrings.current
     val isDark = LocalIsDarkTheme.current
-    val accentColor = if (isDark) MintAccent else EmeraldDeep
+    val accentColor = if (isDark) MatteDarkPrimary else MattePrimary
+    val borderColor = if (isDark) MatteDarkBorder else MatteCardBorder
+    val tintedBg = if (isDark) MatteDarkTinted else MatteTintedSurface
+    val settingsFg = if (isDark) MatteDarkPrimary else BadgeSettingsFg
+    val settingsBg = if (isDark) MatteDarkTinted else BadgeSettingsBg
+    val successFg = if (isDark) Color(0xFF6CD3A4) else StatusSuccessFg
+    val warningFg = if (isDark) Color(0xFFE8A472) else StatusWarningFg
+    val warningBg = if (isDark) Color(0xFF3A281A) else StatusWarningBg
+    val errorFg = if (isDark) Color(0xFFE58288) else StatusErrorFg
+    val errorBg = if (isDark) Color(0xFF3C1A1E) else StatusErrorBg
     var showPinSetupInput by rememberSaveable { mutableStateOf(false) }
     var newPinValue by rememberSaveable { mutableStateOf("") }
     // Settings -> About -> Diagnostics: collapsed and off by default
@@ -130,23 +151,12 @@ fun SettingsScreen(
                             modifier = Modifier
                                 .weight(1f)
                                 .height(48.dp)
-                                .clip(RoundedCornerShape(18.dp))
-                                .background(
-                                    when {
-                                        selected && isDark -> MintAccent.copy(alpha = 0.24f)
-                                        selected -> MintNavActiveStart
-                                        isDark -> Color.White.copy(alpha = 0.05f)
-                                        else -> Color.White.copy(alpha = 0.72f)
-                                    }
-                                )
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(if (selected) MatteHeroSurface else tintedBg)
                                 .border(
                                     1.dp,
-                                    when {
-                                        selected -> accentColor
-                                        isDark -> Color.White.copy(alpha = 0.12f)
-                                        else -> Color.White.copy(alpha = 0.95f)
-                                    },
-                                    RoundedCornerShape(18.dp)
+                                    if (selected) MatteHeroSurface else borderColor,
+                                    RoundedCornerShape(14.dp)
                                 )
                                 .clickable { onSelectLanguage(lang) }
                                 .padding(horizontal = 4.dp)
@@ -155,7 +165,7 @@ fun SettingsScreen(
                             Text(
                                 text = lang.nativeLabel,
                                 style = MaterialTheme.typography.labelLarge,
-                                color = if (selected) accentColor else MaterialTheme.colorScheme.onSurface,
+                                color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface,
                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -184,23 +194,12 @@ fun SettingsScreen(
                         modifier = Modifier
                             .weight(1f)
                             .height(48.dp)
-                            .clip(RoundedCornerShape(18.dp))
-                            .background(
-                                when {
-                                    darkSelected && isDark -> MintAccent.copy(alpha = 0.24f)
-                                    darkSelected -> MintNavActiveStart
-                                    isDark -> Color.White.copy(alpha = 0.05f)
-                                    else -> Color.White.copy(alpha = 0.72f)
-                                }
-                            )
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(if (darkSelected) MatteHeroSurface else tintedBg)
                             .border(
                                 1.dp,
-                                when {
-                                    darkSelected -> accentColor
-                                    isDark -> Color.White.copy(alpha = 0.12f)
-                                    else -> Color.White.copy(alpha = 0.95f)
-                                },
-                                RoundedCornerShape(18.dp)
+                                if (darkSelected) MatteHeroSurface else borderColor,
+                                RoundedCornerShape(14.dp)
                             )
                             .clickable { onToggleTheme(true) }
                             .testTag("theme_aurora_dark_button")
@@ -208,7 +207,7 @@ fun SettingsScreen(
                         Text(
                             text = strings.auroraDarkTheme,
                             style = MaterialTheme.typography.labelLarge,
-                            color = if (darkSelected) accentColor else MaterialTheme.colorScheme.onSurface,
+                            color = if (darkSelected) Color.White else MaterialTheme.colorScheme.onSurface,
                             fontWeight = if (darkSelected) FontWeight.Bold else FontWeight.Medium
                         )
                     }
@@ -217,23 +216,12 @@ fun SettingsScreen(
                         modifier = Modifier
                             .weight(1f)
                             .height(48.dp)
-                            .clip(RoundedCornerShape(18.dp))
-                            .background(
-                                when {
-                                    !darkSelected && isDark -> MintAccent.copy(alpha = 0.24f)
-                                    !darkSelected -> MintNavActiveStart
-                                    isDark -> Color.White.copy(alpha = 0.05f)
-                                    else -> Color.White.copy(alpha = 0.72f)
-                                }
-                            )
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(if (!darkSelected) MatteHeroSurface else tintedBg)
                             .border(
                                 1.dp,
-                                when {
-                                    !darkSelected -> accentColor
-                                    isDark -> Color.White.copy(alpha = 0.12f)
-                                    else -> Color.White.copy(alpha = 0.95f)
-                                },
-                                RoundedCornerShape(18.dp)
+                                if (!darkSelected) MatteHeroSurface else borderColor,
+                                RoundedCornerShape(14.dp)
                             )
                             .clickable { onToggleTheme(false) }
                             .testTag("theme_pearl_light_button")
@@ -241,7 +229,7 @@ fun SettingsScreen(
                         Text(
                             text = strings.pearlLightTheme,
                             style = MaterialTheme.typography.labelLarge,
-                            color = if (!darkSelected) accentColor else MaterialTheme.colorScheme.onSurface,
+                            color = if (!darkSelected) Color.White else MaterialTheme.colorScheme.onSurface,
                             fontWeight = if (!darkSelected) FontWeight.Bold else FontWeight.Medium
                         )
                     }
@@ -254,12 +242,14 @@ fun SettingsScreen(
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     MintIconBadge(
-                        icon = Icons.Outlined.Shield,
-                        containerSize = 36.dp,
-                        iconSize = 18.dp,
-                        cornerRadius = 15.dp
+                        icon = Icons.Rounded.Shield,
+                        tint = settingsFg,
+                        backgroundColor = settingsBg,
+                        containerSize = 44.dp,
+                        iconSize = 24.dp,
+                        cornerRadius = 14.dp
                     )
-                    Spacer(modifier = Modifier.width(10.dp))
+                    Spacer(modifier = Modifier.width(12.dp))
                     Text(
                         text = strings.securitySection,
                         style = MaterialTheme.typography.titleMedium,
@@ -289,10 +279,10 @@ fun SettingsScreen(
                         modifier = Modifier.weight(1f)
                     ) {
                         Icon(
-                            imageVector = Icons.Outlined.CheckCircle,
+                            imageVector = Icons.Rounded.CheckCircle,
                             contentDescription = null,
-                            tint = if (uiState.screenshotProtectionEnabled) GradeEmerald else accentColor,
-                            modifier = Modifier.size(16.dp)
+                            tint = if (uiState.screenshotProtectionEnabled) successFg else settingsFg,
+                            modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
@@ -306,7 +296,7 @@ fun SettingsScreen(
                         onCheckedChange = onToggleScreenshotProtection,
                         colors = SwitchDefaults.colors(
                             checkedThumbColor = Color.White,
-                            checkedTrackColor = accentColor
+                            checkedTrackColor = MatteHeroSurface
                         ),
                         modifier = Modifier.testTag("flag_secure_toggle_switch")
                     )
@@ -314,10 +304,10 @@ fun SettingsScreen(
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
-                        imageVector = Icons.Outlined.Lock,
+                        imageVector = Icons.Rounded.Lock,
                         contentDescription = null,
-                        tint = accentColor,
-                        modifier = Modifier.size(16.dp)
+                        tint = settingsFg,
+                        modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
@@ -330,14 +320,18 @@ fun SettingsScreen(
                 if (uiState.isPinConfigured) {
                     OutlinedButton(
                         onClick = onDisablePin,
-                        shape = RoundedCornerShape(16.dp),
-                        border = BorderStroke(1.dp, GradeAmber.copy(alpha = 0.5f)),
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(1.dp, warningFg),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = warningBg,
+                            contentColor = warningFg
+                        ),
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(48.dp)
                             .testTag("disable_pin_button")
                     ) {
-                        Text(strings.disablePinButton, color = GradeAmber)
+                        Text(strings.disablePinButton, color = warningFg, fontWeight = FontWeight.SemiBold)
                     }
                 } else if (showPinSetupInput) {
                     Row(
@@ -356,7 +350,13 @@ fun SettingsScreen(
                             visualTransformation = PasswordVisualTransformation(),
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
                             singleLine = true,
-                            shape = RoundedCornerShape(16.dp),
+                            shape = RoundedCornerShape(14.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = MattePrimary,
+                                unfocusedBorderColor = borderColor,
+                                focusedContainerColor = tintedBg,
+                                unfocusedContainerColor = tintedBg
+                            ),
                             modifier = Modifier
                                 .weight(1f)
                                 .testTag("setup_pin_input")
@@ -370,11 +370,12 @@ fun SettingsScreen(
                                 }
                             },
                             enabled = newPinValue.length == 4,
-                            shape = RoundedCornerShape(18.dp),
+                            shape = RoundedCornerShape(14.dp),
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = EmeraldDeep,
+                                containerColor = MatteHeroSurface,
                                 contentColor = Color.White
                             ),
+                            elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp),
                             modifier = Modifier
                                 .height(48.dp)
                                 .testTag("save_pin_button")
@@ -385,14 +386,18 @@ fun SettingsScreen(
                 } else {
                     OutlinedButton(
                         onClick = { showPinSetupInput = true },
-                        shape = RoundedCornerShape(18.dp),
-                        border = BorderStroke(1.dp, accentColor.copy(alpha = 0.45f)),
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(1.dp, borderColor),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = tintedBg,
+                            contentColor = accentColor
+                        ),
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(48.dp)
                             .testTag("enable_pin_button")
                     ) {
-                        Text(strings.setPinButton, color = accentColor)
+                        Text(strings.setPinButton, color = accentColor, fontWeight = FontWeight.SemiBold)
                     }
                 }
             }
@@ -411,12 +416,14 @@ fun SettingsScreen(
                         modifier = Modifier.weight(1f)
                     ) {
                         MintIconBadge(
-                            icon = Icons.Outlined.Notifications,
-                            containerSize = 36.dp,
-                            iconSize = 18.dp,
-                            cornerRadius = 15.dp
+                            icon = Icons.Rounded.Notifications,
+                            tint = settingsFg,
+                            backgroundColor = settingsBg,
+                            containerSize = 44.dp,
+                            iconSize = 24.dp,
+                            cornerRadius = 14.dp
                         )
-                        Spacer(modifier = Modifier.width(10.dp))
+                        Spacer(modifier = Modifier.width(12.dp))
                         Text(
                             text = strings.notificationsSection,
                             style = MaterialTheme.typography.titleMedium,
@@ -428,7 +435,7 @@ fun SettingsScreen(
                         onCheckedChange = onToggleNotifications,
                         colors = SwitchDefaults.colors(
                             checkedThumbColor = Color.White,
-                            checkedTrackColor = accentColor
+                            checkedTrackColor = MatteHeroSurface
                         ),
                         modifier = Modifier.testTag("notifications_toggle_switch")
                     )
@@ -448,19 +455,24 @@ fun SettingsScreen(
                 Text(
                     text = "${strings.nextScheduledCheckPrefix} ${BidiText.ltr(uiState.nextBackgroundCheckMinutes.toString())} ${strings.minutesUnit}",
                     style = MaterialTheme.typography.labelSmall,
-                    color = accentColor
+                    color = accentColor,
+                    fontWeight = FontWeight.SemiBold
                 )
 
                 OutlinedButton(
                     onClick = onCheckGradesNow,
-                    shape = RoundedCornerShape(18.dp),
-                    border = BorderStroke(1.dp, accentColor.copy(alpha = 0.45f)),
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, borderColor),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = tintedBg,
+                        contentColor = accentColor
+                    ),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(48.dp)
                         .testTag("manual_check_grades_button")
                 ) {
-                    Text(strings.checkGradesNowButton, color = accentColor)
+                    Text(strings.checkGradesNowButton, color = accentColor, fontWeight = FontWeight.SemiBold)
                 }
             }
         }
@@ -470,12 +482,14 @@ fun SettingsScreen(
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     MintIconBadge(
-                        icon = Icons.Outlined.Info,
-                        containerSize = 36.dp,
-                        iconSize = 18.dp,
-                        cornerRadius = 15.dp
+                        icon = Icons.Rounded.Info,
+                        tint = settingsFg,
+                        backgroundColor = settingsBg,
+                        containerSize = 44.dp,
+                        iconSize = 24.dp,
+                        cornerRadius = 14.dp
                     )
-                    Spacer(modifier = Modifier.width(10.dp))
+                    Spacer(modifier = Modifier.width(12.dp))
                     Text(
                         text = strings.aboutSectionTitle,
                         style = MaterialTheme.typography.titleMedium,
@@ -509,8 +523,12 @@ fun SettingsScreen(
                 // Diagnostics: collapsed and off by default
                 OutlinedButton(
                     onClick = { showDiagnostics = !showDiagnostics },
-                    shape = RoundedCornerShape(16.dp),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.16f)),
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, borderColor),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = tintedBg,
+                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+                    ),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(48.dp)
@@ -528,8 +546,9 @@ fun SettingsScreen(
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.04f))
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(tintedBg)
+                            .border(1.dp, borderColor, RoundedCornerShape(14.dp))
                             .padding(12.dp)
                             .testTag("settings_diagnostics_panel")
                     ) {
@@ -547,10 +566,10 @@ fun SettingsScreen(
                         } else {
                             uiState.syncStepDiagnostics.forEach { diag ->
                                 val statusColor = when (diag.status) {
-                                    StepStatus.SUCCESS -> GradeEmerald
-                                    StepStatus.CACHED_OFFLINE -> GradeAmber
+                                    StepStatus.SUCCESS -> successFg
+                                    StepStatus.CACHED_OFFLINE -> warningFg
                                     StepStatus.LOADING -> accentColor
-                                    StepStatus.FAILED -> GradeCoral
+                                    StepStatus.FAILED -> errorFg
                                 }
                                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                     Row(
@@ -589,21 +608,22 @@ fun SettingsScreen(
         // 6. Wipe All Data & Sign Out
         Button(
             onClick = onWipeAndLogout,
-            shape = RoundedCornerShape(18.dp),
+            shape = RoundedCornerShape(14.dp),
             colors = ButtonDefaults.buttonColors(
-                containerColor = GradeCoral.copy(alpha = 0.14f),
-                contentColor = GradeCoral
+                containerColor = errorBg,
+                contentColor = errorFg
             ),
+            border = BorderStroke(1.dp, borderColor),
+            elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp),
             modifier = Modifier
                 .fillMaxWidth()
                 .height(48.dp)
-                .border(1.dp, GradeCoral.copy(alpha = 0.42f), RoundedCornerShape(18.dp))
                 .testTag("wipe_and_logout_button")
         ) {
             Icon(
-                imageVector = Icons.Outlined.DeleteOutline,
+                imageVector = Icons.Rounded.DeleteOutline,
                 contentDescription = null,
-                modifier = Modifier.size(18.dp)
+                modifier = Modifier.size(20.dp)
             )
             Spacer(modifier = Modifier.width(8.dp))
             Text(strings.wipeAndLogoutButton, fontWeight = FontWeight.SemiBold)
@@ -648,28 +668,32 @@ fun EstimatedAverageSubScreen(
         )
 
         // Prominent Badge: "Estimate – not official"
+        val isDark = LocalIsDarkTheme.current
+        val warnFg = if (isDark) Color(0xFFE8A472) else StatusWarningFg
+        val warnBg = if (isDark) Color(0xFF3A281A) else StatusWarningBg
+        val borderColor = if (isDark) MatteDarkBorder else MatteCardBorder
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(20.dp))
-                .background(GradeAmber.copy(alpha = 0.14f))
-                .border(1.dp, GradeAmber.copy(alpha = 0.45f), RoundedCornerShape(20.dp))
+                .clip(RoundedCornerShape(16.dp))
+                .background(warnBg)
+                .border(1.dp, borderColor, RoundedCornerShape(16.dp))
                 .padding(16.dp)
                 .testTag("estimate_not_official_banner")
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
-                        imageVector = Icons.Outlined.WarningAmber,
+                        imageVector = Icons.Rounded.WarningAmber,
                         contentDescription = null,
-                        tint = GradeAmber,
+                        tint = warnFg,
                         modifier = Modifier.size(20.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = strings.estimateNotOfficialBadge,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = GradeAmber
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        color = warnFg
                     )
                 }
                 Text(
@@ -775,9 +799,11 @@ fun AcademicDebtsSubScreen(
         if (uiState.isLoading && uiState.academicDebts.isEmpty()) {
             DarajaLoadingSkeleton(cardCount = 2)
         } else if (uiState.academicDebts.isEmpty()) {
+            val isDark = LocalIsDarkTheme.current
             AuroraStateIllustration(
                 title = strings.noDebtsRecorded,
-                accentColor = GradeEmerald
+                accentColor = if (isDark) Color(0xFF6CD3A4) else StatusSuccessFg,
+                badgeBgColor = if (isDark) Color(0xFF19382A) else StatusSuccessBg
             )
         } else {
             uiState.academicDebts.forEach { yearDebt ->
@@ -878,18 +904,28 @@ fun AcademicDischargeSubScreen(
                                 modifier = Modifier.weight(1f)
                             )
                             Spacer(modifier = Modifier.width(8.dp))
-                            val color = if (cleared) GradeEmerald else GradeAmber
+                            val isDark = LocalIsDarkTheme.current
+                            val badgeFg = if (cleared) {
+                                if (isDark) Color(0xFF6CD3A4) else StatusSuccessFg
+                            } else {
+                                if (isDark) Color(0xFFE8A472) else StatusWarningFg
+                            }
+                            val badgeBg = if (cleared) {
+                                if (isDark) Color(0xFF19382A) else StatusSuccessBg
+                            } else {
+                                if (isDark) Color(0xFF3A281A) else StatusWarningBg
+                            }
                             Box(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(12.dp))
-                                    .background(color.copy(alpha = 0.14f))
-                                    .border(1.dp, color.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
+                                    .background(badgeBg)
                                     .padding(horizontal = 12.dp, vertical = 6.dp)
                             ) {
                                 Text(
                                     text = if (cleared) strings.clearedBadge else strings.pendingBadge,
                                     style = MaterialTheme.typography.labelLarge,
-                                    color = color
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = badgeFg
                                 )
                             }
                         }
@@ -958,6 +994,8 @@ private fun SubScreenTopBar(
     title: String,
     onBack: () -> Unit
 ) {
+    val isDark = LocalIsDarkTheme.current
+    val borderColor = if (isDark) MatteDarkBorder else MatteCardBorder
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier.fillMaxWidth()
@@ -966,16 +1004,26 @@ private fun SubScreenTopBar(
             onClick = onBack,
             modifier = Modifier.testTag("subscreen_back_button")
         ) {
-            Icon(
-                imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
-                contentDescription = title,
-                tint = MaterialTheme.colorScheme.primary
-            )
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(if (isDark) MatteDarkSurface else MatteCardSurface)
+                    .border(1.dp, borderColor, RoundedCornerShape(14.dp))
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                    contentDescription = title,
+                    tint = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
         }
         Spacer(modifier = Modifier.width(8.dp))
         Text(
             text = title,
-            style = MaterialTheme.typography.headlineMedium,
+            style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
             color = MaterialTheme.colorScheme.onSurface
         )
     }
