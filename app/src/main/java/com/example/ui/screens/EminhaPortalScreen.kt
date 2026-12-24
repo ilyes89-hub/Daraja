@@ -10,12 +10,15 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Environment
+import android.view.View
+import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.URLUtil
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -25,7 +28,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -59,6 +61,7 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -74,7 +77,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -86,14 +88,16 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.zIndex
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.i18n.BidiText
 import com.example.scholarship.BadgeTone
 import com.example.scholarship.GeneratedScholarshipPdf
@@ -118,10 +122,11 @@ fun EminhaPortalScreen(
     val lifecycleOwner = LocalLifecycleOwner.current
 
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
-    var loadProgress by remember { mutableFloatStateOf(0f) }
+    var pageProgress by remember { mutableIntStateOf(0) }
     var isLoading by remember { mutableStateOf(true) }
-    var loadError by remember { mutableStateOf(false) }
-    var enhancedMode by remember { mutableStateOf(true) }
+    var errorMessage by remember { mutableStateOf<String?>(null) }
+    // Default CSS wrapper OFF so the pure official E-MINHA page always renders first
+    var enhancedMode by remember { mutableStateOf(false) }
     var showHelperSheet by remember { mutableStateOf(false) }
     var helperTab by remember { mutableIntStateOf(0) }
     var pendingFileCallback by remember { mutableStateOf<ValueCallback<Array<Uri>>?>(null) }
@@ -132,8 +137,8 @@ fun EminhaPortalScreen(
         String.format("#%06X", 0xFFFFFF and palette.green.toArgb())
     }
     val latestAccentHex by rememberUpdatedState(accentHex)
+    val bgArgb = remember(palette.bgBase) { palette.bgBase.toArgb() }
 
-    // Always read live saved PDFs whenever helper sheet opens
     val savedPdfs = remember(showHelperSheet) {
         ScholarshipStore.loadGeneratedPdfs(context).values.toList()
     }
@@ -145,7 +150,6 @@ fun EminhaPortalScreen(
         }
     }
 
-    // Rock-solid file chooser launcher for PDF uploads inside WebView
     val fileChooserLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
     ) { result ->
@@ -172,8 +176,8 @@ fun EminhaPortalScreen(
         runCatching { callback.onReceiveValue(uris) }
     }
 
-    // Lifecycle & teardown safety for WebView
-    DisposableEffect(lifecycleOwner, webViewRef) {
+    // Lifecycle & teardown safety — keyed ONLY on lifecycleOwner so WebView is never destroyed on recomposition
+    DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_RESUME -> webViewRef?.onResume()
@@ -213,389 +217,466 @@ fun EminhaPortalScreen(
         copiedFeedback = feedback
     }
 
-    Box(
+    fun reloadPortal(loadHome: Boolean = false) {
+        errorMessage = null
+        isLoading = true
+        pageProgress = 0
+        val wv = webViewRef ?: return
+        if (loadHome) {
+            wv.loadUrl(ScholarshipDocumentEngine.EMINHA_URL)
+        } else {
+            wv.reload()
+        }
+    }
+
+    // Explicit bounded full-screen Column structure
+    Column(
         modifier = modifier
             .fillMaxSize()
             .background(palette.bgBase)
+            .zIndex(100f)
     ) {
-        Column(
+        // 1. Visible Top Header Bar with statusBarsPadding()
+        Surface(
             modifier = Modifier
-                .fillMaxSize()
-                .statusBarsPadding()
+                .fillMaxWidth()
+                .zIndex(2f),
+            color = MaterialTheme.colorScheme.surface,
+            shadowElevation = 3.dp
         ) {
-            // Sleek Top Header Bar
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                color = MaterialTheme.colorScheme.surface,
-                shadowElevation = 2.dp
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+                    .heightIn(min = 56.dp)
+                    .padding(horizontal = 6.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(modifier = Modifier.fillMaxWidth()) {
+                IconButton(
+                    onClick = {
+                        val wv = webViewRef
+                        if (wv != null && wv.canGoBack()) wv.goBack() else onBack()
+                    },
+                    modifier = Modifier.testTag("eminha_portal_back")
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                        contentDescription = "رجوع",
+                        tint = palette.ink
+                    )
+                }
+
+                Column(modifier = Modifier.weight(1f)) {
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 6.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
-                        IconButton(
-                            onClick = {
-                                val wv = webViewRef
-                                if (wv != null && wv.canGoBack()) wv.goBack() else onBack()
-                            },
-                            modifier = Modifier.testTag("eminha_portal_back")
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
-                                contentDescription = "رجوع",
-                                tint = palette.ink
-                            )
-                        }
-
-                        Column(modifier = Modifier.weight(1f)) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Lock,
-                                    contentDescription = null,
-                                    tint = palette.green,
-                                    modifier = Modifier.size(14.dp)
-                                )
-                                Text(
-                                    text = "منصة منحتي",
-                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
-                                    color = palette.ink,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                            Text(
-                                text = BidiText.ltr(EMINHA_HOST),
-                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
-                                color = palette.muted,
-                                maxLines = 1
-                            )
-                        }
-
-                        // Toggle: Enhanced / Original
-                        Surface(
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .clip(RoundedCornerShape(999.dp))
-                                .clickable {
-                                    enhancedMode = !enhancedMode
-                                    loadError = false
-                                    webViewRef?.reload()
-                                }
-                                .testTag("eminha_portal_mode_toggle"),
-                            shape = RoundedCornerShape(999.dp),
-                            color = if (enhancedMode) palette.greenSoft else palette.surface2,
-                            border = BorderStroke(
-                                1.dp,
-                                if (enhancedMode) palette.green.copy(alpha = 0.4f) else palette.border.copy(alpha = 0.4f)
-                            )
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.AutoAwesome,
-                                    contentDescription = null,
-                                    tint = if (enhancedMode) palette.green else palette.muted,
-                                    modifier = Modifier.size(13.dp)
-                                )
-                                Text(
-                                    text = if (enhancedMode) "محسّن" else "أصلي",
-                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
-                                    color = if (enhancedMode) palette.green else palette.ink
-                                )
-                            }
-                        }
-
-                        IconButton(
-                            onClick = {
-                                loadError = false
-                                webViewRef?.reload()
-                            },
-                            modifier = Modifier.testTag("eminha_portal_refresh")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Refresh,
-                                contentDescription = "إعادة التحميل",
-                                tint = palette.ink,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
-
-                        IconButton(
-                            onClick = { ScholarshipPdfConverter.openEminhaPortal(context) },
-                            modifier = Modifier.testTag("eminha_portal_open_external")
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
-                                contentDescription = "فتح في المتصفح",
-                                tint = palette.green,
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
+                        Icon(
+                            imageVector = Icons.Rounded.Lock,
+                            contentDescription = null,
+                            tint = palette.green,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Text(
+                            text = "منصة منحتي",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
+                            color = palette.ink,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
+                    Text(
+                        text = BidiText.ltr(EMINHA_HOST),
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+                        color = palette.muted,
+                        maxLines = 1
+                    )
+                }
 
-                    // Thin Live Progress Bar
-                    if (isLoading && loadProgress < 1f) {
-                        LinearProgressIndicator(
-                            progress = { loadProgress.coerceIn(0.05f, 1f) },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(2.5.dp),
+                // CSS Mode Toggle (Default OFF = أصلي)
+                Surface(
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .clip(RoundedCornerShape(999.dp))
+                        .clickable {
+                            enhancedMode = !enhancedMode
+                            reloadPortal(loadHome = false)
+                        }
+                        .testTag("eminha_portal_mode_toggle"),
+                    shape = RoundedCornerShape(999.dp),
+                    color = if (enhancedMode) palette.greenSoft else palette.surface2,
+                    border = BorderStroke(
+                        1.dp,
+                        if (enhancedMode) palette.green.copy(alpha = 0.45f) else palette.border.copy(alpha = 0.4f)
+                    )
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.AutoAwesome,
+                            contentDescription = null,
+                            tint = if (enhancedMode) palette.green else palette.muted,
+                            modifier = Modifier.size(13.dp)
+                        )
+                        Text(
+                            text = if (enhancedMode) "محسّن" else "أصلي",
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
+                            color = if (enhancedMode) palette.green else palette.ink
+                        )
+                    }
+                }
+
+                IconButton(
+                    onClick = { reloadPortal(loadHome = false) },
+                    modifier = Modifier.testTag("eminha_portal_refresh")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Refresh,
+                        contentDescription = "إعادة التحميل",
+                        tint = palette.ink,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+
+                IconButton(
+                    onClick = { ScholarshipPdfConverter.openEminhaPortal(context) },
+                    modifier = Modifier.testTag("eminha_portal_open_external")
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
+                        contentDescription = "فتح في المتصفح",
+                        tint = palette.green,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+        }
+
+        // 2. Thin Live Progress Bar while loading (pageProgress < 100)
+        if (isLoading && pageProgress < 100 && errorMessage == null) {
+            LinearProgressIndicator(
+                progress = { (pageProgress / 100f).coerceIn(0.05f, 1f) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(3.dp)
+                    .zIndex(2f),
+                color = palette.green,
+                trackColor = palette.greenSoft
+            )
+        }
+
+        // 3. Full Bounded WebView Container
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .background(palette.bgBase)
+        ) {
+            AndroidView(
+                modifier = Modifier.fillMaxSize(),
+                factory = { ctx ->
+                    WebView(ctx).apply {
+                        layoutParams = ViewGroup.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.MATCH_PARENT
+                        )
+                        setBackgroundColor(bgArgb)
+                        setLayerType(View.LAYER_TYPE_HARDWARE, null)
+                        val webView = this
+                        setupEminhaSettings()
+                        CookieManager.getInstance().apply {
+                            setAcceptCookie(true)
+                            setAcceptThirdPartyCookies(webView, true)
+                        }
+                        setDownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
+                            handlePortalDownload(ctx, url, userAgent, contentDisposition, mimeType)
+                        }
+                        webViewClient = object : WebViewClient() {
+                            override fun shouldOverrideUrlLoading(
+                                view: WebView?,
+                                request: WebResourceRequest?
+                            ): Boolean {
+                                val uri = request?.url ?: return false
+                                val isAllowedHttps = uri.scheme.equals("https", ignoreCase = true) &&
+                                    uri.host.equals(EMINHA_HOST, ignoreCase = true)
+                                return if (isAllowedHttps) {
+                                    false
+                                } else {
+                                    runCatching {
+                                        ctx.startActivity(
+                                            Intent(Intent.ACTION_VIEW, uri).apply {
+                                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                            }
+                                        )
+                                    }
+                                    true
+                                }
+                            }
+
+                            override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                                super.onPageStarted(view, url, favicon)
+                                isLoading = true
+                                errorMessage = null
+                            }
+
+                            override fun onPageFinished(view: WebView?, url: String?) {
+                                super.onPageFinished(view, url)
+                                isLoading = false
+                                pageProgress = 100
+                                if (latestEnhancedMode && view != null) {
+                                    injectSafeVisualWrapper(view, latestAccentHex)
+                                }
+                            }
+
+                            override fun onReceivedError(
+                                view: WebView?,
+                                request: WebResourceRequest?,
+                                error: WebResourceError?
+                            ) {
+                                super.onReceivedError(view, request, error)
+                                if (request?.isForMainFrame == true) {
+                                    isLoading = false
+                                    val desc = error?.description?.toString()?.takeIf { it.isNotBlank() }
+                                    val code = error?.errorCode
+                                    errorMessage = if (desc != null) {
+                                        "$desc (رمز: $code)"
+                                    } else {
+                                        "تعذر الاتصال بموقع منحتي (رمز: $code)"
+                                    }
+                                }
+                            }
+
+                            override fun onReceivedHttpError(
+                                view: WebView?,
+                                request: WebResourceRequest?,
+                                errorResponse: WebResourceResponse?
+                            ) {
+                                super.onReceivedHttpError(view, request, errorResponse)
+                                val status = errorResponse?.statusCode ?: return
+                                if (request?.isForMainFrame == true && status >= 400) {
+                                    isLoading = false
+                                    val reason = errorResponse.reasonPhrase?.takeIf { it.isNotBlank() }
+                                    errorMessage = if (reason != null) {
+                                        "خطأ من الخادم الرسمي: $status ($reason)"
+                                    } else {
+                                        "خطأ من الخادم الرسمي: $status"
+                                    }
+                                }
+                            }
+                        }
+                        webChromeClient = object : WebChromeClient() {
+                            override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                                super.onProgressChanged(view, newProgress)
+                                pageProgress = newProgress
+                                if (newProgress >= 100) {
+                                    isLoading = false
+                                }
+                            }
+
+                            override fun onShowFileChooser(
+                                webView: WebView?,
+                                filePathCallback: ValueCallback<Array<Uri>>?,
+                                fileChooserParams: FileChooserParams?
+                            ): Boolean {
+                                pendingFileCallback?.let { prev ->
+                                    runCatching { prev.onReceiveValue(null) }
+                                }
+                                pendingFileCallback = filePathCallback
+                                return try {
+                                    val baseIntent = fileChooserParams?.createIntent()
+                                        ?: Intent(Intent.ACTION_GET_CONTENT).apply {
+                                            addCategory(Intent.CATEGORY_OPENABLE)
+                                        }
+                                    if (baseIntent.type.isNullOrBlank()) {
+                                        baseIntent.type = "application/pdf"
+                                    }
+                                    if (fileChooserParams?.mode == FileChooserParams.MODE_OPEN_MULTIPLE) {
+                                        baseIntent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+                                    }
+                                    fileChooserLauncher.launch(baseIntent)
+                                    true
+                                } catch (_: Exception) {
+                                    pendingFileCallback?.let { cb ->
+                                        runCatching { cb.onReceiveValue(null) }
+                                    }
+                                    pendingFileCallback = null
+                                    false
+                                }
+                            }
+                        }
+                        // Call loadUrl ONCE in factory — never reload in update block!
+                        loadUrl(ScholarshipDocumentEngine.EMINHA_URL)
+                        webViewRef = this
+                    }
+                }
+            )
+
+            // Visible Loading Card while pageProgress < 100 and no error
+            if (isLoading && pageProgress < 100 && errorMessage == null) {
+                Surface(
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .padding(24.dp)
+                        .zIndex(3f),
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, palette.border.copy(alpha = 0.35f)),
+                    shadowElevation = 4.dp
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 20.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(32.dp),
                             color = palette.green,
-                            trackColor = palette.greenSoft
+                            strokeWidth = 3.dp
+                        )
+                        Text(
+                            text = "جاري تحميل منصة منحتي...",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
+                            color = palette.ink
+                        )
+                        Text(
+                            text = "${BidiText.ltr(EMINHA_HOST)} • $pageProgress%",
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+                            color = palette.muted
                         )
                     }
                 }
             }
 
-            // Full Bounded WebView Container
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-            ) {
-                AndroidView(
-                    modifier = Modifier.fillMaxSize(),
-                    factory = { ctx ->
-                        WebView(ctx).apply {
-                            val webView = this
-                            setupEminhaSettings()
-                            CookieManager.getInstance().apply {
-                                setAcceptCookie(true)
-                                setAcceptThirdPartyCookies(webView, true)
-                            }
-                            setDownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
-                                handlePortalDownload(ctx, url, userAgent, contentDisposition, mimeType)
-                            }
-                            webViewClient = object : WebViewClient() {
-                                override fun shouldOverrideUrlLoading(
-                                    view: WebView?,
-                                    request: WebResourceRequest?
-                                ): Boolean {
-                                    val uri = request?.url ?: return false
-                                    val isAllowedHttps = uri.scheme.equals("https", ignoreCase = true) &&
-                                        uri.host.equals(EMINHA_HOST, ignoreCase = true)
-                                    return if (isAllowedHttps) {
-                                        false
-                                    } else {
-                                        runCatching {
-                                            ctx.startActivity(
-                                                Intent(Intent.ACTION_VIEW, uri).apply {
-                                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                                }
-                                            )
-                                        }
-                                        true
-                                    }
-                                }
-
-                                override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
-                                    super.onPageStarted(view, url, favicon)
-                                    isLoading = true
-                                    loadError = false
-                                }
-
-                                override fun onPageFinished(view: WebView?, url: String?) {
-                                    super.onPageFinished(view, url)
-                                    isLoading = false
-                                    loadProgress = 1f
-                                    if (latestEnhancedMode && view != null) {
-                                        injectSafeVisualWrapper(view, latestAccentHex)
-                                    }
-                                }
-
-                                override fun onReceivedError(
-                                    view: WebView?,
-                                    request: WebResourceRequest?,
-                                    error: WebResourceError?
-                                ) {
-                                    super.onReceivedError(view, request, error)
-                                    if (request?.isForMainFrame == true) {
-                                        isLoading = false
-                                        loadError = true
-                                    }
-                                }
-                            }
-                            webChromeClient = object : WebChromeClient() {
-                                override fun onProgressChanged(view: WebView?, newProgress: Int) {
-                                    super.onProgressChanged(view, newProgress)
-                                    loadProgress = newProgress / 100f
-                                    isLoading = newProgress < 100
-                                }
-
-                                override fun onShowFileChooser(
-                                    webView: WebView?,
-                                    filePathCallback: ValueCallback<Array<Uri>>?,
-                                    fileChooserParams: FileChooserParams?
-                                ): Boolean {
-                                    // Always release any previous unconsumed callback
-                                    pendingFileCallback?.let { prev ->
-                                        runCatching { prev.onReceiveValue(null) }
-                                    }
-                                    pendingFileCallback = filePathCallback
-                                    return try {
-                                        val baseIntent = fileChooserParams?.createIntent()
-                                            ?: Intent(Intent.ACTION_GET_CONTENT).apply {
-                                                addCategory(Intent.CATEGORY_OPENABLE)
-                                            }
-                                        if (baseIntent.type.isNullOrBlank()) {
-                                            baseIntent.type = "application/pdf"
-                                        }
-                                        if (fileChooserParams?.mode == FileChooserParams.MODE_OPEN_MULTIPLE) {
-                                            baseIntent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
-                                        }
-                                        fileChooserLauncher.launch(baseIntent)
-                                        true
-                                    } catch (_: Exception) {
-                                        pendingFileCallback?.let { cb ->
-                                            runCatching { cb.onReceiveValue(null) }
-                                        }
-                                        pendingFileCallback = null
-                                        false
-                                    }
-                                }
-                            }
-                            loadUrl(ScholarshipDocumentEngine.EMINHA_URL)
-                            webViewRef = this
-                        }
-                    }
-                )
-
-                // Clean Offline / Error Overlay Card
-                if (loadError) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(palette.bgBase.copy(alpha = 0.96f))
-                            .padding(24.dp),
-                        contentAlignment = Alignment.Center
+            // Visible Error Card on Network / HTTP >= 400 Error
+            val currentError = errorMessage
+            if (currentError != null) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(palette.bgBase.copy(alpha = 0.98f))
+                        .padding(24.dp)
+                        .zIndex(4f),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(24.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, palette.border.copy(alpha = 0.35f)),
+                        shadowElevation = 4.dp
                     ) {
-                        Surface(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(24.dp),
-                            color = MaterialTheme.colorScheme.surface,
-                            border = BorderStroke(1.dp, palette.border.copy(alpha = 0.35f)),
-                            shadowElevation = 4.dp
+                        Column(
+                            modifier = Modifier.padding(22.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            Column(
-                                modifier = Modifier.padding(22.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                            TintedIconBadge(
+                                icon = Icons.Rounded.CloudOff,
+                                tone = BadgeTone.ALERT_RED,
+                                size = 54.dp,
+                                cornerRadius = 16.dp
+                            )
+                            Text(
+                                text = "تعذر تحميل منصة منحتي",
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
+                                color = palette.ink
+                            )
+                            Text(
+                                text = currentError,
+                                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                                color = palette.muted,
+                                textAlign = TextAlign.Center
+                            )
+                            Button(
+                                onClick = { reloadPortal(loadHome = true) },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp)
+                                    .testTag("eminha_portal_retry"),
+                                shape = RoundedCornerShape(14.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = palette.green,
+                                    contentColor = Color.White
+                                )
                             ) {
-                                TintedIconBadge(
-                                    icon = Icons.Rounded.CloudOff,
-                                    tone = BadgeTone.ALERT_RED,
-                                    size = 54.dp,
-                                    cornerRadius = 16.dp
+                                Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("إعادة المحاولة", fontWeight = FontWeight.ExtraBold)
+                            }
+                            OutlinedButton(
+                                onClick = { ScholarshipPdfConverter.openEminhaPortal(context) },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp),
+                                shape = RoundedCornerShape(14.dp),
+                                border = BorderStroke(1.dp, palette.border.copy(alpha = 0.55f))
+                            ) {
+                                Icon(
+                                    Icons.AutoMirrored.Rounded.OpenInNew,
+                                    contentDescription = null,
+                                    tint = palette.ink,
+                                    modifier = Modifier.size(18.dp)
                                 )
-                                Text(
-                                    text = "تعذر تحميل منصة منحتي",
-                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
-                                    color = palette.ink
-                                )
-                                Text(
-                                    text = "قد يكون الموقع الرسمي متوقفاً مؤقتاً أو اتصالك بالإنترنت ضعيفاً.",
-                                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
-                                    color = palette.muted
-                                )
-                                Button(
-                                    onClick = {
-                                        loadError = false
-                                        webViewRef?.loadUrl(ScholarshipDocumentEngine.EMINHA_URL)
-                                    },
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(48.dp)
-                                        .testTag("eminha_portal_retry"),
-                                    shape = RoundedCornerShape(14.dp),
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = palette.green,
-                                        contentColor = Color.White
-                                    )
-                                ) {
-                                    Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text("إعادة المحاولة", fontWeight = FontWeight.ExtraBold)
-                                }
-                                OutlinedButton(
-                                    onClick = { ScholarshipPdfConverter.openEminhaPortal(context) },
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(48.dp),
-                                    shape = RoundedCornerShape(14.dp),
-                                    border = BorderStroke(1.dp, palette.border.copy(alpha = 0.55f))
-                                ) {
-                                    Icon(
-                                        Icons.AutoMirrored.Rounded.OpenInNew,
-                                        contentDescription = null,
-                                        tint = palette.ink,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text("فتح في المتصفح الخارجي", color = palette.ink, fontWeight = FontWeight.Bold)
-                                }
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("فتح في المتصفح الخارجي", color = palette.ink, fontWeight = FontWeight.Bold)
                             }
                         }
                     }
                 }
             }
-        }
 
-        // Floating Bottom Helper Pill ("ملفاتي الجاهزة")
-        Surface(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .navigationBarsPadding()
-                .padding(bottom = 16.dp)
-                .heightIn(min = 48.dp)
-                .clip(RoundedCornerShape(999.dp))
-                .clickable { showHelperSheet = true }
-                .testTag("eminha_helper_pill"),
-            shape = RoundedCornerShape(999.dp),
-            color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.dp, palette.green.copy(alpha = 0.35f)),
-            shadowElevation = 6.dp
-        ) {
-            Row(
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            // Floating Bottom Helper Pill ("ملفاتي الجاهزة") aligned BottomCenter with navigationBarsPadding()
+            Surface(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .navigationBarsPadding()
+                    .padding(bottom = 16.dp)
+                    .heightIn(min = 48.dp)
+                    .zIndex(5f)
+                    .clip(RoundedCornerShape(999.dp))
+                    .clickable { showHelperSheet = true }
+                    .testTag("eminha_helper_pill"),
+                shape = RoundedCornerShape(999.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, palette.green.copy(alpha = 0.35f)),
+                shadowElevation = 6.dp
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.Folder,
-                    contentDescription = null,
-                    tint = palette.green,
-                    modifier = Modifier.size(19.dp)
-                )
-                Text(
-                    text = "ملفاتي الجاهزة",
-                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
-                    color = palette.ink
-                )
-                Surface(
-                    shape = RoundedCornerShape(999.dp),
-                    color = palette.green
+                Row(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text(
-                        text = "${savedPdfs.size} PDF",
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
-                        color = Color.White,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                    Icon(
+                        imageVector = Icons.Rounded.Folder,
+                        contentDescription = null,
+                        tint = palette.green,
+                        modifier = Modifier.size(19.dp)
                     )
+                    Text(
+                        text = "ملفاتي الجاهزة",
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
+                        color = palette.ink
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = palette.green
+                    ) {
+                        Text(
+                            text = "${savedPdfs.size} PDF",
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
+                            color = Color.White,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
+                    }
                 }
             }
         }
     }
 
-    // Helper Modal Bottom Sheet (Does NOT lose WebView session!)
+    // Helper Modal Bottom Sheet (keeps WebView session alive)
     if (showHelperSheet) {
         ModalBottomSheet(
             onDismissRequest = { showHelperSheet = false },
@@ -610,7 +691,6 @@ fun EminhaPortalScreen(
                     .padding(bottom = 32.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                // Quick Login Helper: Copy Registration Number
                 if (!registrationNumber.isNullOrBlank()) {
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
@@ -679,7 +759,6 @@ fun EminhaPortalScreen(
                     }
                 }
 
-                // Tabs: Files vs 9-Step Guide
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -872,7 +951,7 @@ private fun WebView.setupEminhaSettings() {
         displayZoomControls = false
         allowFileAccess = false
         allowContentAccess = true
-        mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+        mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
     }
 }
 
@@ -905,10 +984,6 @@ private fun handlePortalDownload(
     }
 }
 
-/**
- * Strictly visual, non-destructive mobile CSS + viewport injection.
- * Never removes, hides, renames, or intercepts any form input, hidden token, CAPTCHA, or handler.
- */
 private fun injectSafeVisualWrapper(webView: WebView, accentHex: String) {
     val js = """
         (function() {

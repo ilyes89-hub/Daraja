@@ -63,6 +63,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.Lifecycle
@@ -287,6 +288,7 @@ fun DarajaRootApp(
     }
 
     AuroraBackground {
+        var showEminhaPortal by remember { mutableStateOf(false) }
         val boundaryError = uiState.globalErrorBoundaryMessage
         when {
             showSplash && boundaryError == null -> {
@@ -346,7 +348,6 @@ fun DarajaRootApp(
             }
 
             else -> {
-                var showEminhaPortal by remember { mutableStateOf(false) }
                 Box(modifier = Modifier.fillMaxSize()) {
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -558,17 +559,23 @@ fun DarajaRootApp(
                             modifier = Modifier.align(Alignment.BottomCenter)
                         )
                     }
-
-                    // Full-Screen E-MINHA Wrapped Portal OUTSIDE any verticalScroll container
-                    if (showEminhaPortal) {
-                        com.example.ui.screens.EminhaPortalScreen(
-                            registrationNumber = uiState.detailedInfo?.numeroInscription
-                                ?: uiState.selectedEnrollment?.numeroInscription,
-                            onBack = { showEminhaPortal = false },
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    }
                 }
+            }
+        }
+
+        // Top-Level Full-Screen E-MINHA Wrapped Portal OUTSIDE every scroll/wrapper container
+        if (showEminhaPortal) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .zIndex(100f)
+            ) {
+                com.example.ui.screens.EminhaPortalScreen(
+                    registrationNumber = uiState.detailedInfo?.numeroInscription
+                        ?: uiState.selectedEnrollment?.numeroInscription,
+                    onBack = { showEminhaPortal = false },
+                    modifier = Modifier.fillMaxSize()
+                )
             }
         }
 
