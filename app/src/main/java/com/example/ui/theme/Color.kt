@@ -1,133 +1,243 @@
 package com.example.ui.theme
 
+import androidx.compose.runtime.Immutable
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 
-// Matte Design System — Light (Default, Zero Gloss / Zero Transparency)
-val MatteBackground = Color(0xFFF1F3EE)      // Warm stone
-val MatteCardSurface = Color(0xFFFFFFFF)     // Pure matte paper
-val MatteCardBorder = Color(0xFFDCE1DA)      // Crisp 1.dp hairline border
-val MatteHeroSurface = Color(0xFF1B4D3E)     // Deep matte pine
-val MatteHeroText = Color(0xFFF4F7F4)        // Crisp off-white
-val MatteHeroSubtext = Color(0xFFB7CEC3)     // Muted sage subtitle
-val MatteHeroBadgeBg = Color(0xFF286150)     // Subtle solid badge inside dark hero
-val MatteTintedSurface = Color(0xFFE5EAE4)   // Sage-mist (pills, chips, inactive tiles)
+enum class AppThemeMode(val code: String) {
+    SYSTEM("system"),
+    LIGHT("light"),
+    DARK("dark");
 
-val MatteTextPrimary = Color(0xFF14231D)     // Deep charcoal-pine
-val MatteTextMuted = Color(0xFF596B63)       // Matte slate-sage
-val MattePrimary = Color(0xFF1B4D3E)         // Deep matte pine accent
-val MatteSecondary = Color(0xFFC06E35)       // Matte terracotta-amber accent
+    companion object {
+        fun fromCode(code: String?): AppThemeMode = when (code?.lowercase()) {
+            "light" -> LIGHT
+            "dark" -> DARK
+            else -> SYSTEM
+        }
+    }
+}
 
-// Matte Status Colors (calm, flat solid pairs)
-val StatusSuccessFg = Color(0xFF1E6B4B)
-val StatusSuccessBg = Color(0xFFE1F0E8)
-val StatusWarningFg = Color(0xFF8F4E1E)
-val StatusWarningBg = Color(0xFFF7E8DC)
-val StatusErrorFg = Color(0xFF9E2F36)
-val StatusErrorBg = Color(0xFFF8E3E4)
-val StatusInfoFg = Color(0xFF1E5B70)
-val StatusInfoBg = Color(0xFFDFEEF3)
+@Immutable
+data class DarajaPalette(
+    val isDark: Boolean,
+    val green: Color,
+    val greenDark: Color,
+    val greenLight: Color,
+    val greenSoft: Color,
+    val greenGlow: Color,
+    val bgBase: Color,
+    val bgGradientColors: List<Color>,
+    val surface: Color,
+    val surface2: Color,
+    val ink: Color,
+    val muted: Color,
+    val border: Color,
+    val danger: Color,
+    val dangerSoft: Color,
+    val validatedFg: Color,
+    val validatedBg: Color,
+    val pendingFg: Color,
+    val pendingBg: Color,
+    val unknownFg: Color,
+    val unknownBg: Color,
+    val coursFg: Color,
+    val coursBg: Color,
+    val tdFg: Color,
+    val tdBg: Color,
+    val tpFg: Color,
+    val tpBg: Color,
+    val navBg: Color,
+    val navIndicator: Color,
+    val navBorder: Color
+) {
+    val bgBrush: Brush
+        get() = Brush.verticalGradient(colors = bgGradientColors)
 
-// Distinctive Category Icon Badge Colors (solid, zero transparency)
-val BadgeAcademicFg = Color(0xFF1B4D3E)
-val BadgeAcademicBg = Color(0xFFE1ECE7)
-val BadgeMealsFg = Color(0xFFB85F24)
-val BadgeMealsBg = Color(0xFFF6E6D9)
-val BadgeTransportFg = Color(0xFF195B73)
-val BadgeTransportBg = Color(0xFFDDECF1)
-val BadgeExamsFg = Color(0xFF4B4782)
-val BadgeExamsBg = Color(0xFFE7E6F3)
-val BadgeCardFg = Color(0xFF1B4D3E)
-val BadgeCardBg = Color(0xFFD9EAE2)
-val BadgeSettingsFg = Color(0xFF3D4E47)
-val BadgeSettingsBg = Color(0xFFE4E8E5)
+    val brandGradientBrush: Brush
+        get() = Brush.linearGradient(colors = listOf(greenLight, green, greenDark))
 
-// Dark Mode Matte Foundations (Optional in Settings — flat, zero gloss)
-val MatteDarkBackground = Color(0xFF0E1915)
-val MatteDarkSurface = Color(0xFF162620)
-val MatteDarkBorder = Color(0xFF263B32)
-val MatteDarkTinted = Color(0xFF1E322B)
-val MatteDarkHero = Color(0xFF1B4D3E)
-val MatteDarkTextPrimary = Color(0xFFEDF3EE)
-val MatteDarkTextMuted = Color(0xFF9BB0A6)
-val MatteDarkPrimary = Color(0xFF56B88D)
+    val cardHeroBrush: Brush
+        get() = Brush.linearGradient(
+            colors = listOf(Color(0xFF0D8A4F), Color(0xFF0A6B3D))
+        )
+}
 
-// Backwards-compatible token aliases mapped strictly to Matte Design System
+val LightDarajaPalette = DarajaPalette(
+    isDark = false,
+    green = Color(0xFF0D8A4F),
+    greenDark = Color(0xFF0A6B3D),
+    greenLight = Color(0xFF1DBF6E),
+    greenSoft = Color(0xFFE6F7EE),
+    greenGlow = Color(0xFF0D8A4F).copy(alpha = 0.18f),
+    bgBase = Color(0xFFF0F7F3),
+    bgGradientColors = listOf(
+        Color(0xFFF5FBF7),
+        Color(0xFFE8F5EF),
+        Color(0xFFF0F7F3)
+    ),
+    surface = Color(0xFFFFFFFF),
+    surface2 = Color(0xFFF7FBF9),
+    ink = Color(0xFF0F1F18),
+    muted = Color(0xFF5E7368),
+    border = Color(0xFF0D8A4F).copy(alpha = 0.11f),
+    danger = Color(0xFFDC2626),
+    dangerSoft = Color(0xFFFEE2E2),
+    validatedFg = Color(0xFF0B6B3A),
+    validatedBg = Color(0xFFE6F6ED),
+    pendingFg = Color(0xFFB45309),
+    pendingBg = Color(0xFFFFF4E5),
+    unknownFg = Color(0xFF5E7368),
+    unknownBg = Color(0xFFF1F5F3),
+    coursFg = Color(0xFF0369A1),
+    coursBg = Color(0xFFE0F2FE),
+    tdFg = Color(0xFFB45309),
+    tdBg = Color(0xFFFEF3C7),
+    tpFg = Color(0xFF7E22CE),
+    tpBg = Color(0xFFF3E8FF),
+    navBg = Color(0xFFFFFFFF).copy(alpha = 0.82f),
+    navIndicator = Color(0xFF0D8A4F).copy(alpha = 0.13f),
+    navBorder = Color(0xFF0D8A4F).copy(alpha = 0.12f)
+)
+
+val DarkDarajaPalette = DarajaPalette(
+    isDark = true,
+    green = Color(0xFF1DBF6E),
+    greenDark = Color(0xFF0D8A4F),
+    greenLight = Color(0xFF2EE08A),
+    greenSoft = Color(0xFF1DBF6E).copy(alpha = 0.14f),
+    greenGlow = Color(0xFF1DBF6E).copy(alpha = 0.22f),
+    bgBase = Color(0xFF0A1410),
+    bgGradientColors = listOf(
+        Color(0xFF0D1A14),
+        Color(0xFF0A1410),
+        Color(0xFF08110D)
+    ),
+    surface = Color(0xFF12201A),
+    surface2 = Color(0xFF16261F),
+    ink = Color(0xFFE8F5EE),
+    muted = Color(0xFF8BA89A),
+    border = Color(0xFF1DBF6E).copy(alpha = 0.16f),
+    danger = Color(0xFFF87171),
+    dangerSoft = Color(0xFFF87171).copy(alpha = 0.16f),
+    validatedFg = Color(0xFF4ADE80),
+    validatedBg = Color(0xFF1DBF6E).copy(alpha = 0.18f),
+    pendingFg = Color(0xFFFBBF24),
+    pendingBg = Color(0xFFF59E0B).copy(alpha = 0.18f),
+    unknownFg = Color(0xFF8BA89A),
+    unknownBg = Color(0xFF8BA89A).copy(alpha = 0.14f),
+    coursFg = Color(0xFF7DD3FC),
+    coursBg = Color(0xFF0369A1).copy(alpha = 0.24f),
+    tdFg = Color(0xFFFCD34D),
+    tdBg = Color(0xFFB45309).copy(alpha = 0.24f),
+    tpFg = Color(0xFFC4B5FD),
+    tpBg = Color(0xFF7E22CE).copy(alpha = 0.24f),
+    navBg = Color(0xFF12201A).copy(alpha = 0.85f),
+    navIndicator = Color(0xFF1DBF6E).copy(alpha = 0.18f),
+    navBorder = Color(0xFF1DBF6E).copy(alpha = 0.18f)
+)
+
+// Primary semantic aliases harmonized to the new Daraja Emerald palette
+val MatteBackground = Color(0xFFF0F7F3)
+val MatteCardSurface = Color(0xFFFFFFFF)
+val MatteCardBorder = Color(0xFFD6EAE0)
+val MatteHeroSurface = Color(0xFF0D8A4F)
+val MatteHeroText = Color(0xFFFFFFFF)
+val MatteHeroSubtext = Color(0xFFD6F5E5)
+val MatteHeroBadgeBg = Color(0xFF0A6B3D)
+val MatteTintedSurface = Color(0xFFF7FBF9)
+
+val MatteTextPrimary = Color(0xFF0F1F18)
+val MatteTextMuted = Color(0xFF5E7368)
+val MattePrimary = Color(0xFF0D8A4F)
+val MatteSecondary = Color(0xFFB45309)
+
+val StatusSuccessFg = Color(0xFF0B6B3A)
+val StatusSuccessBg = Color(0xFFE6F6ED)
+val StatusWarningFg = Color(0xFFB45309)
+val StatusWarningBg = Color(0xFFFFF4E5)
+val StatusErrorFg = Color(0xFFDC2626)
+val StatusErrorBg = Color(0xFFFEE2E2)
+val StatusInfoFg = Color(0xFF0369A1)
+val StatusInfoBg = Color(0xFFE0F2FE)
+
+val BadgeAcademicFg = Color(0xFF0D8A4F)
+val BadgeAcademicBg = Color(0xFFE6F7EE)
+val BadgeMealsFg = Color(0xFFB45309)
+val BadgeMealsBg = Color(0xFFFFF4E5)
+val BadgeTransportFg = Color(0xFF0369A1)
+val BadgeTransportBg = Color(0xFFE0F2FE)
+val BadgeExamsFg = Color(0xFF7E22CE)
+val BadgeExamsBg = Color(0xFFF3E8FF)
+val BadgeCardFg = Color(0xFF0D8A4F)
+val BadgeCardBg = Color(0xFFE6F7EE)
+val BadgeSettingsFg = Color(0xFF0D8A4F)
+val BadgeSettingsBg = Color(0xFFE6F7EE)
+
+val MatteDarkBackground = Color(0xFF0A1410)
+val MatteDarkSurface = Color(0xFF12201A)
+val MatteDarkBorder = Color(0xFF1E382C)
+val MatteDarkTinted = Color(0xFF16261F)
+val MatteDarkHero = Color(0xFF0D8A4F)
+val MatteDarkTextPrimary = Color(0xFFE8F5EE)
+val MatteDarkTextMuted = Color(0xFF8BA89A)
+val MatteDarkPrimary = Color(0xFF1DBF6E)
+
+// Legacy compatibility aliases
 val MintBgTop = MatteBackground
 val MintBgMid = MatteBackground
 val MintBgEnd = MatteBackground
-val MintGlowTopEnd = MatteBackground
-val MintGlowStartMid = MatteBackground
-
+val MintGlowTopEnd = Color(0xFF1DBF6E)
+val MintGlowStartMid = Color(0xFFE6F7EE)
 val MintTextPrimary = MatteTextPrimary
 val MintTextStrong = MatteTextPrimary
 val MintTextMuted = MatteTextMuted
 val MintTextSubtle = MatteTextMuted
-
 val MintAccent = MattePrimary
-val EmeraldDeep = MattePrimary
+val EmeraldDeep = Color(0xFF0A6B3D)
 val EmeraldAction = MattePrimary
-val SageLight = MatteHeroSurface
+val SageLight = Color(0xFF1DBF6E)
 val SageEnd = MatteHeroSurface
 val MintIconBg = BadgeAcademicBg
 val MintIconFg = BadgeAcademicFg
 val MintDivider = MatteCardBorder
-val MintRingTrack = Color(0xFF2F6957)
+val MintRingTrack = Color(0xFF0A6B3D)
 val MintRingText = MatteHeroText
 val MintGradeGood = StatusSuccessFg
 val MintWarningAmber = MatteSecondary
-
-val MintShadowTint = Color.Transparent
-val MintNavShadow = Color.Transparent
+val MintShadowTint = Color(0xFF0D8A4F)
+val MintNavShadow = Color(0xFF0D8A4F)
 val MintNavInactive = MatteTextMuted
 val MintNavActiveStart = MattePrimary
 val MintNavActiveBorder = MattePrimary
-
 val AuroraDarkBackground = MatteDarkBackground
 val AuroraDarkSurface = MatteDarkSurface
 val AuroraLightBackground = MatteBackground
 val AuroraLightSurface = MatteCardSurface
-
 val AuroraViolet = MattePrimary
 val AuroraCyan = MattePrimary
 val AuroraMagenta = MatteSecondary
 
-// Grade Visual Color Cues (/20 Scale - Visual Only)
 val GradeEmerald = StatusSuccessFg
 val GradeCyan = MattePrimary
 val GradeAmber = StatusWarningFg
 val GradeCoral = StatusErrorFg
 val GradeUnpublished = MatteTextMuted
 
-/**
- * Visual-only color helper for grades on the /20 scale.
- * Never alters or rounds the grade number itself.
- */
 fun gradeColorFor(value: Double?, isDark: Boolean = false): Color {
-    if (value == null) return if (isDark) MatteDarkTextMuted else GradeUnpublished
+    if (value == null) return if (isDark) DarkDarajaPalette.unknownFg else LightDarajaPalette.unknownFg
     return if (isDark) {
-        when {
-            value >= 10.0 -> Color(0xFF6CD3A4)
-            else -> Color(0xFFE8A472)
-        }
+        if (value >= 10.0) DarkDarajaPalette.validatedFg else DarkDarajaPalette.pendingFg
     } else {
-        when {
-            value >= 10.0 -> StatusSuccessFg
-            else -> StatusWarningFg
-        }
+        if (value >= 10.0) LightDarajaPalette.validatedFg else LightDarajaPalette.pendingFg
     }
 }
 
 fun gradeBgColorFor(value: Double?, isDark: Boolean = false): Color {
-    if (value == null) return if (isDark) MatteDarkTinted else MatteTintedSurface
+    if (value == null) return if (isDark) DarkDarajaPalette.unknownBg else LightDarajaPalette.unknownBg
     return if (isDark) {
-        when {
-            value >= 10.0 -> Color(0xFF19382A)
-            else -> Color(0xFF3A281A)
-        }
+        if (value >= 10.0) DarkDarajaPalette.validatedBg else DarkDarajaPalette.pendingBg
     } else {
-        when {
-            value >= 10.0 -> StatusSuccessBg
-            else -> StatusWarningBg
-        }
+        if (value >= 10.0) LightDarajaPalette.validatedBg else LightDarajaPalette.pendingBg
     }
 }

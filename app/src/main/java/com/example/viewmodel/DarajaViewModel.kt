@@ -42,6 +42,7 @@ import com.example.notifications.PeriodicGradeNotificationDispatcher
 import com.example.security.EncryptedAcademicCache
 import com.example.transport.LocationAndGeocodingHelper
 import com.example.transport.StudentGpsLocation
+import com.example.ui.theme.AppThemeMode
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
@@ -104,6 +105,7 @@ data class DarajaUiState(
     val isSigningIn: Boolean = false,
     val language: AppLanguage = AppLanguage.ARABIC,
     val isDarkTheme: Boolean = false,
+    val themeMode: AppThemeMode = AppThemeMode.SYSTEM,
     val isAppLocked: Boolean = false,
     val isPinConfigured: Boolean = false,
     val screenshotProtectionEnabled: Boolean = false,
@@ -202,6 +204,7 @@ class DarajaViewModel(application: Application) : AndroidViewModel(application) 
             studentUuid = encryptedCache.getUuid(),
             language = AppLanguage.fromCode(encryptedCache.getLanguage()),
             isDarkTheme = encryptedCache.isDarkTheme(),
+            themeMode = AppThemeMode.fromCode(encryptedCache.getThemeMode()),
             isPinConfigured = encryptedCache.isLockEnabled(),
             isAppLocked = encryptedCache.isLockEnabled(),
             screenshotProtectionEnabled = encryptedCache.isScreenshotProtectionEnabled(),
@@ -259,8 +262,19 @@ class DarajaViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun setDarkTheme(isDark: Boolean) {
-        encryptedCache.setDarkTheme(isDark)
-        _uiState.update { it.copy(isDarkTheme = isDark) }
+        val mode = if (isDark) AppThemeMode.DARK else AppThemeMode.LIGHT
+        encryptedCache.setThemeMode(mode.code)
+        _uiState.update { it.copy(isDarkTheme = isDark, themeMode = mode) }
+    }
+
+    fun setThemeMode(mode: AppThemeMode) {
+        encryptedCache.setThemeMode(mode.code)
+        _uiState.update {
+            it.copy(
+                themeMode = mode,
+                isDarkTheme = if (mode == AppThemeMode.SYSTEM) it.isDarkTheme else (mode == AppThemeMode.DARK)
+            )
+        }
     }
 
     fun setScreenshotProtectionEnabled(enabled: Boolean) {
@@ -1601,6 +1615,7 @@ class DarajaViewModel(application: Application) : AndroidViewModel(application) 
                 isLoggedIn = false,
                 language = it.language,
                 isDarkTheme = it.isDarkTheme,
+                themeMode = it.themeMode,
                 isPinConfigured = false,
                 isAppLocked = false,
                 screenshotProtectionEnabled = it.screenshotProtectionEnabled

@@ -1,10 +1,16 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,7 +28,7 @@ import androidx.compose.material.icons.rounded.Badge
 import androidx.compose.material.icons.rounded.Book
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.DirectionsBus
-import androidx.compose.material.icons.rounded.MenuBook
+import androidx.compose.material.icons.rounded.EventNote
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Restaurant
 import androidx.compose.material.icons.rounded.School
@@ -34,10 +40,14 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
@@ -49,52 +59,27 @@ import com.example.api.Enrollment
 import com.example.i18n.AppLanguage
 import com.example.i18n.BidiText
 import com.example.ui.components.AuroraStateIllustration
+import com.example.ui.components.DarajaBrandMarkRow
 import com.example.ui.components.DarajaLoadingSkeleton
 import com.example.ui.components.DarajaTab
 import com.example.ui.components.GlassCard
-import com.example.ui.components.MintIconBadge
 import com.example.ui.components.OfficialSourceHeader
 import com.example.ui.components.VerbatimCircularAverageRing
 import com.example.ui.components.VerbatimGradeBadge
-import com.example.ui.theme.BadgeAcademicBg
-import com.example.ui.theme.BadgeAcademicFg
-import com.example.ui.theme.BadgeCardBg
-import com.example.ui.theme.BadgeCardFg
-import com.example.ui.theme.BadgeExamsBg
-import com.example.ui.theme.BadgeExamsFg
-import com.example.ui.theme.BadgeMealsBg
-import com.example.ui.theme.BadgeMealsFg
-import com.example.ui.theme.BadgeSettingsBg
-import com.example.ui.theme.BadgeSettingsFg
-import com.example.ui.theme.BadgeTransportBg
-import com.example.ui.theme.BadgeTransportFg
 import com.example.ui.theme.LocalAppLanguage
+import com.example.ui.theme.LocalDarajaPalette
 import com.example.ui.theme.LocalDarajaStrings
-import com.example.ui.theme.LocalIsDarkTheme
-import com.example.ui.theme.MatteCardBorder
-import com.example.ui.theme.MatteDarkBorder
-import com.example.ui.theme.MatteDarkHero
-import com.example.ui.theme.MatteDarkPrimary
-import com.example.ui.theme.MatteDarkTinted
-import com.example.ui.theme.MatteHeroBadgeBg
-import com.example.ui.theme.MatteHeroSubtext
-import com.example.ui.theme.MatteHeroSurface
-import com.example.ui.theme.MatteHeroText
-import com.example.ui.theme.MattePrimary
-import com.example.ui.theme.MatteTextMuted
-import com.example.ui.theme.MatteTextPrimary
-import com.example.ui.theme.MatteTintedSurface
 import com.example.ui.theme.TabularGradeTextStyle
 import com.example.viewmodel.DarajaSubScreen
 import com.example.viewmodel.DarajaUiState
 
 /**
- * Matte Design Home Dashboard:
- * 1. Compact greeting + matte sage-mist year pill + bold 44.dp refresh icon badge
- * 2. Solid deep matte pine #1B4D3E hero card (24.dp radius) with #F4F7F4 text & average ring
- * 3. 2×2 Stats Grid with solid 44.dp category icon badges (zero transparency)
- * 4. 2×2 Quick Access Grid (16.dp radius tiles) with distinct category colors
- * 5. Latest Grades card (20.dp radius, 1.dp #DCE1DA hairline dividers, matte status pills)
+ * Daraja (دارجة) Home Dashboard:
+ * 1. Top brand mark row (pulsing green dot + دارجة) + year pill + refresh button
+ * 2. Bold greeting (مرحباً بك) + real student name & program subtitle
+ * 3. Optional academic year switcher when multiple enrollments exist
+ * 4. 2-column grid of 6 tactile service cards with soft green icon badges & press scale
+ * 5. Real academic snapshot hero card (GPA / credits / meals) + latest published grades
  */
 @Composable
 fun HomeScreen(
@@ -106,129 +91,125 @@ fun HomeScreen(
     modifier: Modifier = Modifier
 ) {
     val strings = LocalDarajaStrings.current
+    val palette = LocalDarajaPalette.current
     val lang = LocalAppLanguage.current
     val isArabic = lang == AppLanguage.ARABIC
-    val isDark = LocalIsDarkTheme.current
 
     val basic = uiState.basicInfo
     val detailed = uiState.detailedInfo
     val selectedEnroll = uiState.selectedEnrollment
     val currentTranscript = uiState.transcripts.lastOrNull()
 
-    val greetingText = when (lang) {
-        AppLanguage.ARABIC -> "مرحباً"
-        AppLanguage.FRENCH -> "Bonjour"
-        AppLanguage.ENGLISH -> "Welcome"
+    val greetingTitle = when (lang) {
+        AppLanguage.ARABIC -> "مرحباً بك"
+        AppLanguage.FRENCH -> "Bienvenue"
+        AppLanguage.ENGLISH -> "Welcome back"
     }
 
-    val firstName = remember(basic, detailed, isArabic) {
+    val fullName = remember(basic, detailed, isArabic) {
         when {
-            basic != null -> if (isArabic) basic.prenomArabe else basic.prenomLatin
-            detailed != null -> if (isArabic) detailed.individuPrenomArabe else detailed.individuPrenomLatin
+            basic != null -> if (isArabic) "${basic.prenomArabe} ${basic.nomArabe}" else "${basic.prenomLatin} ${basic.nomLatin}"
+            detailed != null -> if (isArabic) "${detailed.individuPrenomArabe} ${detailed.individuNomArabe}" else "${detailed.individuPrenomLatin} ${detailed.individuNomLatin}"
             else -> ""
         }.trim()
     }
 
-    val fullName = remember(basic, detailed, isArabic, strings.missingDash) {
-        when {
-            basic != null -> if (isArabic) "${basic.prenomArabe} ${basic.nomArabe}" else "${basic.prenomLatin} ${basic.nomLatin}"
-            detailed != null -> if (isArabic) "${detailed.individuPrenomArabe} ${detailed.individuNomArabe}" else "${detailed.individuPrenomLatin} ${detailed.individuNomLatin}"
-            else -> strings.missingDash
-        }.trim()
-    }
-
-    val levelMajorLine = remember(detailed, selectedEnroll, isArabic, strings.missingDash) {
-        when {
-            detailed != null -> {
-                val lvl = if (isArabic) detailed.niveauLibelleLongAr else detailed.niveauLibelleLongLt
-                val fil = if (isArabic) selectedEnroll?.ofLlFiliereArabe ?: selectedEnroll?.ofLlFiliere else selectedEnroll?.ofLlFiliere ?: selectedEnroll?.ofLlFiliereArabe
-                listOfNotNull(lvl.takeIf { it.isNotBlank() }, fil?.takeIf { it.isNotBlank() })
-                    .joinToString(" • ")
-                    .ifBlank { strings.missingDash }
-            }
-            selectedEnroll != null -> {
-                val lvl = if (isArabic) selectedEnroll.niveauLibelleLongAr ?: selectedEnroll.niveauLibelleLongLt else selectedEnroll.niveauLibelleLongLt ?: selectedEnroll.niveauLibelleLongAr
-                val fil = if (isArabic) selectedEnroll.ofLlFiliereArabe ?: selectedEnroll.ofLlFiliere else selectedEnroll.ofLlFiliere ?: selectedEnroll.ofLlFiliereArabe
-                listOfNotNull(lvl?.takeIf { it.isNotBlank() }, fil?.takeIf { it.isNotBlank() })
-                    .joinToString(" • ")
-                    .ifBlank { strings.missingDash }
-            }
-            else -> strings.missingDash
+    val levelMajorLine = remember(detailed, selectedEnroll, isArabic) {
+        val lvl = when {
+            detailed != null -> if (isArabic) detailed.niveauLibelleLongAr else detailed.niveauLibelleLongLt
+            selectedEnroll != null -> if (isArabic) selectedEnroll.niveauLibelleLongAr ?: selectedEnroll.niveauLibelleLongLt else selectedEnroll.niveauLibelleLongLt ?: selectedEnroll.niveauLibelleLongAr
+            else -> null
         }
+        val fil = if (isArabic) selectedEnroll?.ofLlFiliereArabe ?: selectedEnroll?.ofLlFiliere else selectedEnroll?.ofLlFiliere ?: selectedEnroll?.ofLlFiliereArabe
+        listOfNotNull(lvl?.takeIf { it.isNotBlank() }, fil?.takeIf { it.isNotBlank() }).joinToString(" • ")
     }
 
     val yearLabel = selectedEnroll?.anneeAcademiqueCode ?: uiState.currentAcademicYear?.code ?: "—"
 
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
-        // 1. Compact Greeting + Year Pill + Solid Matte Refresh Button
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        // 1. Brand mark row + compact year pill + refresh button
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            DarajaBrandMarkRow()
+
             Row(
-                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Text(
-                    text = if (firstName.isNotBlank()) "$greetingText، ${BidiText.auto(firstName)}" else greetingText,
-                    style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
-                    color = if (isDark) MaterialTheme.colorScheme.onSurface else MatteTextPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(palette.surface)
+                        .border(BorderStroke(1.dp, palette.border), RoundedCornerShape(14.dp))
+                        .padding(horizontal = 12.dp, vertical = 7.dp)
+                ) {
+                    Text(
+                        text = BidiText.ltr(yearLabel),
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                        color = palette.green
+                    )
+                }
 
-                Spacer(modifier = Modifier.width(8.dp))
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                IconButton(
+                    onClick = onRefresh,
+                    modifier = Modifier.testTag("refresh_progres_button")
                 ) {
                     Box(
+                        contentAlignment = Alignment.Center,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(if (isDark) MatteDarkTinted else MatteTintedSurface)
-                            .border(
-                                BorderStroke(1.dp, if (isDark) MatteDarkBorder else MatteCardBorder),
-                                RoundedCornerShape(14.dp)
-                            )
-                            .padding(horizontal = 12.dp, vertical = 8.dp)
+                            .size(40.dp)
+                            .clip(RoundedCornerShape(13.dp))
+                            .background(palette.surface)
+                            .border(BorderStroke(1.dp, palette.border), RoundedCornerShape(13.dp))
                     ) {
-                        Text(
-                            text = BidiText.ltr(yearLabel),
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                            color = if (isDark) MaterialTheme.colorScheme.onSurface else MatteTextPrimary
+                        Icon(
+                            imageVector = Icons.Rounded.Refresh,
+                            contentDescription = strings.refreshData,
+                            tint = palette.green,
+                            modifier = Modifier.size(21.dp)
                         )
-                    }
-
-                    IconButton(
-                        onClick = onRefresh,
-                        modifier = Modifier.testTag("refresh_progres_button")
-                    ) {
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier
-                                .size(44.dp)
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(if (isDark) MatteDarkTinted else BadgeSettingsBg)
-                                .border(
-                                    BorderStroke(1.dp, if (isDark) MatteDarkBorder else MatteCardBorder),
-                                    RoundedCornerShape(14.dp)
-                                )
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Refresh,
-                                contentDescription = strings.refreshData,
-                                tint = if (isDark) MatteDarkPrimary else BadgeSettingsFg,
-                                modifier = Modifier.size(24.dp)
-                            )
-                        }
                     }
                 }
             }
+        }
 
+        // 2. Bold greeting + real student name
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                text = greetingTitle,
+                style = MaterialTheme.typography.headlineLarge.copy(
+                    fontSize = 30.sp,
+                    lineHeight = 36.sp,
+                    fontWeight = FontWeight.Bold
+                ),
+                color = palette.ink
+            )
+            if (fullName.isNotBlank()) {
+                Text(
+                    text = BidiText.auto(fullName),
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                    color = palette.muted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            if (levelMajorLine.isNotBlank()) {
+                Text(
+                    text = BidiText.auto(levelMajorLine),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.muted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
             if (uiState.lastSyncedIso != null || uiState.isStaleOffline) {
+                Spacer(modifier = Modifier.height(2.dp))
                 OfficialSourceHeader(
                     lastSyncedIso = uiState.lastSyncedIso,
                     isStaleOffline = uiState.isStaleOffline,
@@ -251,20 +232,10 @@ fun HomeScreen(
                         modifier = Modifier
                             .height(48.dp)
                             .clip(RoundedCornerShape(14.dp))
-                            .background(
-                                when {
-                                    isSelected -> MatteHeroSurface
-                                    isDark -> MatteDarkTinted
-                                    else -> MatteTintedSurface
-                                }
-                            )
+                            .background(if (isSelected) palette.green else palette.surface)
                             .border(
                                 1.dp,
-                                when {
-                                    isSelected -> MatteHeroSurface
-                                    isDark -> MatteDarkBorder
-                                    else -> MatteCardBorder
-                                },
+                                if (isSelected) palette.green else palette.border,
                                 RoundedCornerShape(14.dp)
                             )
                             .clickable { onSelectEnrollment(enrollment) }
@@ -277,22 +248,164 @@ fun HomeScreen(
                             style = MaterialTheme.typography.labelLarge.copy(
                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
                             ),
-                            color = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurface
+                            color = if (isSelected) Color.White else palette.ink
                         )
                     }
                 }
             }
         }
 
-        // 2. Deep Matte Pine Hero Card (#1B4D3E, 24.dp radius, solid matte)
-        GlassCard(
-            cornerRadius = 24.dp,
-            contentPadding = 18.dp,
-            backgroundColorOverride = if (isDark) MatteDarkHero else MatteHeroSurface,
-            borderColorOverride = MatteHeroSurface,
-            onClick = { onOpenSubScreen(DarajaSubScreen.STUDENT_CARD) },
+        // 3. 2-column grid of 6 service cards (20.dp radius, tactile press scale + accent flash)
+        val serviceGradesTitle = when (lang) {
+            AppLanguage.ARABIC -> "الدراسة والنتائج"
+            AppLanguage.FRENCH -> "Études & Notes"
+            AppLanguage.ENGLISH -> "Grades & Study"
+        }
+        val serviceExamsTitle = when (lang) {
+            AppLanguage.ARABIC -> "الامتحانات"
+            AppLanguage.FRENCH -> "Examens"
+            AppLanguage.ENGLISH -> "Exams"
+        }
+        val serviceTimetableTitle = when (lang) {
+            AppLanguage.ARABIC -> "جدول التوقيت"
+            AppLanguage.FRENCH -> "Emploi du temps"
+            AppLanguage.ENGLISH -> "Timetable"
+        }
+        val serviceCardTitle = when (lang) {
+            AppLanguage.ARABIC -> "بطاقة الطالب"
+            AppLanguage.FRENCH -> "Carte étudiant"
+            AppLanguage.ENGLISH -> "Student Card"
+        }
+        val serviceTransportTitle = when (lang) {
+            AppLanguage.ARABIC -> "النقل الجامعي"
+            AppLanguage.FRENCH -> "Transport"
+            AppLanguage.ENGLISH -> "Transport"
+        }
+        val serviceMealsTitle = when (lang) {
+            AppLanguage.ARABIC -> "الإطعام والحجز"
+            AppLanguage.FRENCH -> "Restauration"
+            AppLanguage.ENGLISH -> "Meals & Booking"
+        }
+
+        val serviceGradesSub = when (lang) {
+            AppLanguage.ARABIC -> "كشوف النقاط والمعدل"
+            AppLanguage.FRENCH -> "Relevés & moyennes"
+            AppLanguage.ENGLISH -> "Results & GPA"
+        }
+        val serviceExamsSub = when (lang) {
+            AppLanguage.ARABIC -> "المواعيد والقاعات"
+            AppLanguage.FRENCH -> "Dates & salles"
+            AppLanguage.ENGLISH -> "Dates & rooms"
+        }
+        val serviceTimetableSub = when (lang) {
+            AppLanguage.ARABIC -> "الحصص الأسبوعية"
+            AppLanguage.FRENCH -> "Séances de la semaine"
+            AppLanguage.ENGLISH -> "Weekly classes"
+        }
+        val serviceCardSub = when (lang) {
+            AppLanguage.ARABIC -> "البطاقة الرقمية و QR"
+            AppLanguage.FRENCH -> "Carte digitale & QR"
+            AppLanguage.ENGLISH -> "Digital ID & QR"
+        }
+        val serviceTransportSub = when (lang) {
+            AppLanguage.ARABIC -> "خطوط الحافلات"
+            AppLanguage.FRENCH -> "Lignes de bus"
+            AppLanguage.ENGLISH -> "Bus lines & map"
+        }
+        val serviceMealsSub = when (lang) {
+            AppLanguage.ARABIC -> "الحجز والحجز التلقائي"
+            AppLanguage.FRENCH -> "Réservation ONOU"
+            AppLanguage.ENGLISH -> "ONOU booking"
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                DarajaServiceCard(
+                    icon = Icons.Rounded.School,
+                    title = serviceGradesTitle,
+                    subtitle = serviceGradesSub,
+                    testTag = "home_service_grades",
+                    onClick = { onNavigateTab(DarajaTab.GRADES) },
+                    modifier = Modifier.weight(1f)
+                )
+                DarajaServiceCard(
+                    icon = Icons.Rounded.EventNote,
+                    title = serviceExamsTitle,
+                    subtitle = serviceExamsSub,
+                    testTag = "home_service_exams",
+                    onClick = { onNavigateTab(DarajaTab.EXAMS) },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                DarajaServiceCard(
+                    icon = Icons.Rounded.CalendarMonth,
+                    title = serviceTimetableTitle,
+                    subtitle = serviceTimetableSub,
+                    testTag = "home_service_timetable",
+                    onClick = { onNavigateTab(DarajaTab.TIMETABLE) },
+                    modifier = Modifier.weight(1f)
+                )
+                DarajaServiceCard(
+                    icon = Icons.Rounded.Badge,
+                    title = serviceCardTitle,
+                    subtitle = serviceCardSub,
+                    testTag = "home_quick_student_card",
+                    onClick = { onOpenSubScreen(DarajaSubScreen.STUDENT_CARD) },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                DarajaServiceCard(
+                    icon = Icons.Rounded.DirectionsBus,
+                    title = serviceTransportTitle,
+                    subtitle = serviceTransportSub,
+                    testTag = "home_quick_transport",
+                    onClick = { onOpenSubScreen(DarajaSubScreen.TRANSPORT) },
+                    modifier = Modifier.weight(1f)
+                )
+                DarajaServiceCard(
+                    icon = Icons.Rounded.Restaurant,
+                    title = serviceMealsTitle,
+                    subtitle = serviceMealsSub,
+                    testTag = "home_quick_meals",
+                    onClick = { onOpenSubScreen(DarajaSubScreen.MEALS) },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+
+        // 4. Real Academic Snapshot Card (Signature Emerald Gradient)
+        val creditsText = currentTranscript?.creditAcquis?.rawText
+            ?: uiState.annualSummary?.creditAcquis?.rawText
+            ?: strings.missingDash
+        val generalAvgText = uiState.annualSummary?.moyenne?.rawText
+            ?: currentTranscript?.moyenneSemestre?.rawText
+            ?: currentTranscript?.moyenne?.rawText
+            ?: strings.missingDash
+        val mealsCount = uiState.mealReservations.size
+        val semLabel = if (currentTranscript != null) {
+            if (isArabic) currentTranscript.periodeLibelleAr else currentTranscript.periodeLibelleFr
+        } else {
+            strings.semesterAverageLabel
+        }
+
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
+                .clip(RoundedCornerShape(24.dp))
+                .background(palette.cardHeroBrush)
+                .clickable { onNavigateTab(DarajaTab.GRADES) }
+                .padding(18.dp)
                 .testTag("student_identity_card")
         ) {
             Row(
@@ -302,69 +415,50 @@ fun HomeScreen(
             ) {
                 Column(
                     modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     val regNum = detailed?.numeroInscription ?: selectedEnroll?.numeroInscription
                     if (!regNum.isNullOrBlank()) {
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(10.dp))
-                                .background(MatteHeroBadgeBg)
+                                .background(Color.White.copy(alpha = 0.16f))
                                 .padding(horizontal = 10.dp, vertical = 4.dp)
                         ) {
                             Text(
                                 text = BidiText.ltr(regNum),
                                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                color = MatteHeroText
+                                color = Color.White
                             )
                         }
                     }
 
                     Text(
-                        text = BidiText.auto(fullName),
-                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                        color = MatteHeroText,
+                        text = BidiText.auto(semLabel),
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        color = Color.White,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
 
-                    Text(
-                        text = BidiText.auto(levelMajorLine),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MatteHeroSubtext,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-
-                    val semLabel = if (currentTranscript != null) {
-                        if (isArabic) currentTranscript.periodeLibelleAr else currentTranscript.periodeLibelleFr
-                    } else {
-                        strings.semesterAverageLabel
-                    }
                     Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier
-                                .size(24.dp)
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(MatteHeroBadgeBg)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.School,
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
-                        Text(
-                            text = BidiText.auto(semLabel),
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                            color = MatteHeroText,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                        HeroMiniStat(
+                            icon = Icons.Rounded.TrendingUp,
+                            value = BidiText.ltr(generalAvgText),
+                            label = if (isArabic) "المعدل" else "Moy."
+                        )
+                        HeroMiniStat(
+                            icon = Icons.Rounded.WorkspacePremium,
+                            value = BidiText.ltr(creditsText),
+                            label = if (isArabic) "الرصيد" else "Cr."
+                        )
+                        HeroMiniStat(
+                            icon = Icons.Rounded.Restaurant,
+                            value = BidiText.ltr(mealsCount.toString()),
+                            label = if (isArabic) "وجبات" else "Repas"
                         )
                     }
                 }
@@ -374,182 +468,14 @@ fun HomeScreen(
                 VerbatimCircularAverageRing(
                     average = currentTranscript?.moyenneSemestre ?: currentTranscript?.moyenne,
                     label = "",
-                    size = 90.dp,
-                    strokeWidthDp = 9.dp,
+                    size = 86.dp,
+                    strokeWidthDp = 8.dp,
                     onDarkHero = true
                 )
             }
         }
 
-        // 3. 2×2 Stats Grid (solid 44.dp rounded category icon badges)
-        val generalAvgText = uiState.annualSummary?.moyenne?.rawText
-            ?: currentTranscript?.moyenneSemestre?.rawText
-            ?: currentTranscript?.moyenne?.rawText
-            ?: strings.missingDash
-        val creditsText = currentTranscript?.creditAcquis?.rawText
-            ?: uiState.annualSummary?.creditAcquis?.rawText
-            ?: strings.missingDash
-        val enrolledModulesCount = remember(uiState.courseCoefficients, uiState.examResults, currentTranscript) {
-            when {
-                currentTranscript != null && currentTranscript.bilanUes.isNotEmpty() ->
-                    currentTranscript.bilanUes.sumOf { it.bilanMcs.size }
-                uiState.examResults.isNotEmpty() -> uiState.examResults.map { it.mcLibelleFr }.distinct().size
-                uiState.courseCoefficients.isNotEmpty() -> uiState.courseCoefficients.size
-                else -> 0
-            }
-        }
-        val mealsCount = uiState.mealReservations.size
-
-        val statAvgLabel = when (lang) {
-            AppLanguage.ARABIC -> "المعدل العام"
-            AppLanguage.FRENCH -> "Moyenne générale"
-            AppLanguage.ENGLISH -> "General Avg"
-        }
-        val statCreditsLabel = when (lang) {
-            AppLanguage.ARABIC -> "الرصيد المكتسب"
-            AppLanguage.FRENCH -> "Crédits acquis"
-            AppLanguage.ENGLISH -> "Credits Earned"
-        }
-        val statModulesLabel = when (lang) {
-            AppLanguage.ARABIC -> "المواد المسجلة"
-            AppLanguage.FRENCH -> "Modules inscrits"
-            AppLanguage.ENGLISH -> "Modules"
-        }
-        val statMealsLabel = when (lang) {
-            AppLanguage.ARABIC -> "وجبات محجوزة"
-            AppLanguage.FRENCH -> "Repas réservés"
-            AppLanguage.ENGLISH -> "Upcoming Meals"
-        }
-
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                HomeStatTile(
-                    icon = Icons.Rounded.TrendingUp,
-                    label = statAvgLabel,
-                    value = BidiText.ltr(generalAvgText),
-                    iconFg = if (isDark) MatteDarkPrimary else BadgeAcademicFg,
-                    iconBg = if (isDark) MatteDarkTinted else BadgeAcademicBg,
-                    modifier = Modifier.weight(1f)
-                )
-                HomeStatTile(
-                    icon = Icons.Rounded.WorkspacePremium,
-                    label = statCreditsLabel,
-                    value = BidiText.ltr(creditsText),
-                    iconFg = if (isDark) MatteDarkPrimary else BadgeAcademicFg,
-                    iconBg = if (isDark) MatteDarkTinted else BadgeAcademicBg,
-                    modifier = Modifier.weight(1f)
-                )
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                HomeStatTile(
-                    icon = Icons.Rounded.MenuBook,
-                    label = statModulesLabel,
-                    value = if (enrolledModulesCount > 0) BidiText.ltr(enrolledModulesCount.toString()) else strings.missingDash,
-                    iconFg = if (isDark) Color(0xFFB3AFEC) else BadgeExamsFg,
-                    iconBg = if (isDark) Color(0xFF282644) else BadgeExamsBg,
-                    modifier = Modifier.weight(1f)
-                )
-                HomeStatTile(
-                    icon = Icons.Rounded.Restaurant,
-                    label = statMealsLabel,
-                    value = BidiText.ltr(mealsCount.toString()),
-                    iconFg = if (isDark) Color(0xFFE8A472) else BadgeMealsFg,
-                    iconBg = if (isDark) Color(0xFF3A281A) else BadgeMealsBg,
-                    onClick = { onOpenSubScreen(DarajaSubScreen.MEALS) },
-                    modifier = Modifier.weight(1f)
-                )
-            }
-        }
-
-        // 4. 2×2 Quick Access Grid (16.dp tiles, distinctive 44.dp category icon badges)
-        val quickTitle = when (lang) {
-            AppLanguage.ARABIC -> "الوصول السريع"
-            AppLanguage.FRENCH -> "Accès rapide"
-            AppLanguage.ENGLISH -> "Quick Access"
-        }
-        val cardLabel = when (lang) {
-            AppLanguage.ARABIC -> "بطاقة الطالب"
-            AppLanguage.FRENCH -> "Carte étudiant"
-            AppLanguage.ENGLISH -> "Student Card"
-        }
-        val timetableLabel = when (lang) {
-            AppLanguage.ARABIC -> "جدول التوقيت"
-            AppLanguage.FRENCH -> "Emploi du temps"
-            AppLanguage.ENGLISH -> "Timetable"
-        }
-        val transportLabel = when (lang) {
-            AppLanguage.ARABIC -> "النقل الجامعي"
-            AppLanguage.FRENCH -> "Transport"
-            AppLanguage.ENGLISH -> "Transport"
-        }
-        val mealsLabel = when (lang) {
-            AppLanguage.ARABIC -> "الإطعام"
-            AppLanguage.FRENCH -> "Restauration"
-            AppLanguage.ENGLISH -> "Meals"
-        }
-
-        Text(
-            text = quickTitle,
-            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-            color = MaterialTheme.colorScheme.onSurface
-        )
-
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                HomeQuickTile(
-                    icon = Icons.Rounded.Badge,
-                    title = cardLabel,
-                    iconFg = if (isDark) MatteDarkPrimary else BadgeCardFg,
-                    iconBg = if (isDark) MatteDarkTinted else BadgeCardBg,
-                    testTag = "home_quick_student_card",
-                    onClick = { onOpenSubScreen(DarajaSubScreen.STUDENT_CARD) },
-                    modifier = Modifier.weight(1f)
-                )
-                HomeQuickTile(
-                    icon = Icons.Rounded.CalendarMonth,
-                    title = timetableLabel,
-                    iconFg = if (isDark) Color(0xFFB3AFEC) else BadgeExamsFg,
-                    iconBg = if (isDark) Color(0xFF282644) else BadgeExamsBg,
-                    testTag = "home_quick_timetable",
-                    onClick = { onNavigateTab(DarajaTab.EXAMS) },
-                    modifier = Modifier.weight(1f)
-                )
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                HomeQuickTile(
-                    icon = Icons.Rounded.DirectionsBus,
-                    title = transportLabel,
-                    iconFg = if (isDark) Color(0xFF7BC1D6) else BadgeTransportFg,
-                    iconBg = if (isDark) Color(0xFF17323C) else BadgeTransportBg,
-                    testTag = "home_quick_transport",
-                    onClick = { onOpenSubScreen(DarajaSubScreen.TRANSPORT) },
-                    modifier = Modifier.weight(1f)
-                )
-                HomeQuickTile(
-                    icon = Icons.Rounded.Restaurant,
-                    title = mealsLabel,
-                    iconFg = if (isDark) Color(0xFFE8A472) else BadgeMealsFg,
-                    iconBg = if (isDark) Color(0xFF3A281A) else BadgeMealsBg,
-                    testTag = "home_quick_meals",
-                    onClick = { onOpenSubScreen(DarajaSubScreen.MEALS) },
-                    modifier = Modifier.weight(1f)
-                )
-            }
-        }
-
-        // 5. Latest Grades Panel (20.dp matte card, crisp 1.dp #DCE1DA dividers)
+        // 5. Latest Published Grades Panel (22.dp rounded surface card, hairline dividers)
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -558,17 +484,22 @@ fun HomeScreen(
             Text(
                 text = strings.latestPublishedGrades,
                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                color = MaterialTheme.colorScheme.onSurface
+                color = palette.ink
             )
-            Text(
-                text = strings.viewAllGrades,
-                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                color = if (isDark) MatteDarkPrimary else MattePrimary,
+            Box(
+                contentAlignment = Alignment.Center,
                 modifier = Modifier
-                    .clip(RoundedCornerShape(10.dp))
+                    .height(48.dp)
+                    .clip(RoundedCornerShape(12.dp))
                     .clickable { onNavigateTab(DarajaTab.GRADES) }
-                    .padding(horizontal = 8.dp, vertical = 6.dp)
-            )
+                    .padding(horizontal = 10.dp)
+            ) {
+                Text(
+                    text = strings.viewAllGrades,
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                    color = palette.green
+                )
+            }
         }
 
         val publishedExams = remember(uiState.examResults) {
@@ -581,12 +512,12 @@ fun HomeScreen(
         } else if (latestList.isEmpty()) {
             AuroraStateIllustration(
                 title = strings.noGradesPublishedYet,
-                accentColor = BadgeAcademicFg,
-                badgeBgColor = BadgeAcademicBg
+                accentColor = palette.green,
+                badgeBgColor = palette.greenSoft
             )
         } else {
             GlassCard(
-                cornerRadius = 20.dp,
+                cornerRadius = 22.dp,
                 contentPadding = 14.dp,
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -602,14 +533,20 @@ fun HomeScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            MintIconBadge(
-                                icon = if (index % 2 == 0) Icons.Rounded.Book else Icons.Rounded.School,
-                                containerSize = 44.dp,
-                                iconSize = 24.dp,
-                                cornerRadius = 14.dp,
-                                tint = if (isDark) MatteDarkPrimary else BadgeAcademicFg,
-                                backgroundColor = if (isDark) MatteDarkTinted else BadgeAcademicBg
-                            )
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(palette.greenSoft)
+                            ) {
+                                Icon(
+                                    imageVector = if (index % 2 == 0) Icons.Rounded.Book else Icons.Rounded.School,
+                                    contentDescription = null,
+                                    tint = palette.green,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
                             Column(
                                 modifier = Modifier.weight(1f),
                                 verticalArrangement = Arrangement.spacedBy(2.dp)
@@ -617,14 +554,14 @@ fun HomeScreen(
                                 Text(
                                     text = BidiText.auto(moduleName),
                                     style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                                    color = MaterialTheme.colorScheme.onSurface,
+                                    color = palette.ink,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
                                     text = "${strings.coefficientShort}: ${BidiText.ltr(coeffStr)}",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = if (isDark) MaterialTheme.colorScheme.onSurfaceVariant else MatteTextMuted
+                                    color = palette.muted
                                 )
                             }
                             VerbatimGradeBadge(number = exam.noteExamen)
@@ -633,7 +570,7 @@ fun HomeScreen(
                         if (index < latestList.lastIndex) {
                             HorizontalDivider(
                                 thickness = 1.dp,
-                                color = if (isDark) MatteDarkBorder else MatteCardBorder
+                                color = palette.border
                             )
                         }
                     }
@@ -644,49 +581,102 @@ fun HomeScreen(
 }
 
 @Composable
-private fun HomeStatTile(
+private fun DarajaServiceCard(
     icon: ImageVector,
-    label: String,
-    value: String,
-    iconFg: Color,
-    iconBg: Color,
-    onClick: (() -> Unit)? = null,
+    title: String,
+    subtitle: String,
+    testTag: String,
+    onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val isDark = LocalIsDarkTheme.current
-    GlassCard(
-        cornerRadius = 20.dp,
-        contentPadding = 14.dp,
-        onClick = onClick,
+    val palette = LocalDarajaPalette.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+
+    val scale by animateFloatAsState(
+        targetValue = if (isPressed) 0.955f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "service_card_scale"
+    )
+    val accentBarAlpha by animateFloatAsState(
+        targetValue = if (isPressed) 1f else 0f,
+        animationSpec = tween(durationMillis = 150),
+        label = "service_card_bar_alpha"
+    )
+
+    val shape = RoundedCornerShape(20.dp)
+    Box(
         modifier = modifier
+            .scale(scale)
+            .clip(shape)
+            .background(palette.surface)
+            .border(BorderStroke(1.dp, palette.border), shape)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = androidx.compose.material3.ripple(color = palette.green.copy(alpha = 0.16f)),
+                onClick = onClick
+            )
+            .testTag(testTag)
     ) {
+        // Subtle top emerald accent bar flash on press
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(3.dp)
+                .alpha(accentBarAlpha)
+                .background(
+                    Brush.horizontalGradient(
+                        colors = listOf(palette.greenLight, palette.green, palette.greenDark)
+                    )
+                )
+        )
+
         Column(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            MintIconBadge(
-                icon = icon,
-                containerSize = 44.dp,
-                iconSize = 24.dp,
-                cornerRadius = 14.dp,
-                tint = iconFg,
-                backgroundColor = iconBg
-            )
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(
+                        Brush.linearGradient(
+                            colors = listOf(
+                                palette.greenSoft,
+                                palette.green.copy(alpha = if (palette.isDark) 0.22f else 0.14f)
+                            )
+                        )
+                    )
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = palette.green,
+                    modifier = Modifier.size(23.dp)
+                )
+            }
+
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
-                    text = value,
-                    style = TabularGradeTextStyle.copy(
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.Bold
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall.copy(
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 14.5.sp
                     ),
-                    color = if (isDark) MaterialTheme.colorScheme.onSurface else MatteTextPrimary,
+                    color = palette.ink,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    text = label,
+                    text = subtitle,
                     style = MaterialTheme.typography.labelSmall,
-                    color = if (isDark) MaterialTheme.colorScheme.onSurfaceVariant else MatteTextMuted,
+                    color = palette.muted,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -696,44 +686,35 @@ private fun HomeStatTile(
 }
 
 @Composable
-private fun HomeQuickTile(
+private fun HeroMiniStat(
     icon: ImageVector,
-    title: String,
-    iconFg: Color,
-    iconBg: Color,
-    testTag: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    value: String,
+    label: String
 ) {
-    GlassCard(
-        cornerRadius = 16.dp,
-        contentPadding = 12.dp,
-        onClick = onClick,
-        modifier = modifier.testTag(testTag)
-    ) {
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(48.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            MintIconBadge(
-                icon = icon,
-                containerSize = 44.dp,
-                iconSize = 24.dp,
-                cornerRadius = 14.dp,
-                backgroundColor = iconBg,
-                tint = iconFg
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = Color.White.copy(alpha = 0.86f),
+                modifier = Modifier.size(13.dp)
             )
             Text(
-                text = title,
-                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
+                text = value,
+                style = TabularGradeTextStyle.copy(
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold
+                ),
+                color = Color.White
             )
         }
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+            color = Color.White.copy(alpha = 0.78f)
+        )
     }
 }

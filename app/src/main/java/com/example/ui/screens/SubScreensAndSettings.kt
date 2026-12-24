@@ -1,6 +1,10 @@
 package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -12,22 +16,28 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.rounded.Logout
+import androidx.compose.material.icons.rounded.Badge
+import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -37,6 +47,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -47,6 +58,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -61,30 +73,13 @@ import com.example.ui.components.AuroraStateIllustration
 import com.example.ui.components.DarajaLoadingSkeleton
 import com.example.ui.components.DarajaScreenHeader
 import com.example.ui.components.GlassCard
-import com.example.ui.components.MintIconBadge
 import com.example.ui.components.OfficialSourceHeader
 import com.example.ui.components.VerbatimCircularAverageRing
 import com.example.ui.components.VerbatimGradeBadge
-import com.example.ui.theme.BadgeSettingsBg
-import com.example.ui.theme.BadgeSettingsFg
+import com.example.ui.theme.AppThemeMode
 import com.example.ui.theme.LocalAppLanguage
+import com.example.ui.theme.LocalDarajaPalette
 import com.example.ui.theme.LocalDarajaStrings
-import com.example.ui.theme.LocalIsDarkTheme
-import com.example.ui.theme.MatteCardBorder
-import com.example.ui.theme.MatteCardSurface
-import com.example.ui.theme.MatteDarkBorder
-import com.example.ui.theme.MatteDarkPrimary
-import com.example.ui.theme.MatteDarkSurface
-import com.example.ui.theme.MatteDarkTinted
-import com.example.ui.theme.MatteHeroSurface
-import com.example.ui.theme.MattePrimary
-import com.example.ui.theme.MatteTintedSurface
-import com.example.ui.theme.StatusErrorBg
-import com.example.ui.theme.StatusErrorFg
-import com.example.ui.theme.StatusSuccessBg
-import com.example.ui.theme.StatusSuccessFg
-import com.example.ui.theme.StatusWarningBg
-import com.example.ui.theme.StatusWarningFg
 import com.example.ui.theme.TabularGradeTextStyle
 import com.example.viewmodel.DarajaSubScreen
 import com.example.viewmodel.DarajaUiState
@@ -96,6 +91,7 @@ fun SettingsScreen(
     uiState: DarajaUiState,
     onSelectLanguage: (AppLanguage) -> Unit,
     onToggleTheme: (Boolean) -> Unit,
+    onSelectThemeMode: (AppThemeMode) -> Unit = {},
     onConfigurePin: (String) -> Unit,
     onDisablePin: () -> Unit,
     onToggleScreenshotProtection: (Boolean) -> Unit = {},
@@ -106,67 +102,241 @@ fun SettingsScreen(
     modifier: Modifier = Modifier
 ) {
     val strings = LocalDarajaStrings.current
-    val isDark = LocalIsDarkTheme.current
-    val accentColor = if (isDark) MatteDarkPrimary else MattePrimary
-    val borderColor = if (isDark) MatteDarkBorder else MatteCardBorder
-    val tintedBg = if (isDark) MatteDarkTinted else MatteTintedSurface
-    val settingsFg = if (isDark) MatteDarkPrimary else BadgeSettingsFg
-    val settingsBg = if (isDark) MatteDarkTinted else BadgeSettingsBg
-    val successFg = if (isDark) Color(0xFF6CD3A4) else StatusSuccessFg
-    val warningFg = if (isDark) Color(0xFFE8A472) else StatusWarningFg
-    val warningBg = if (isDark) Color(0xFF3A281A) else StatusWarningBg
-    val errorFg = if (isDark) Color(0xFFE58288) else StatusErrorFg
-    val errorBg = if (isDark) Color(0xFF3C1A1E) else StatusErrorBg
+    val palette = LocalDarajaPalette.current
+    val lang = LocalAppLanguage.current
+    val isArabic = lang == AppLanguage.ARABIC
+
     var showPinSetupInput by rememberSaveable { mutableStateOf(false) }
     var newPinValue by rememberSaveable { mutableStateOf("") }
-    // Settings -> About -> Diagnostics: collapsed and off by default
     var showDiagnostics by rememberSaveable { mutableStateOf(false) }
+
+    val basic = uiState.basicInfo
+    val detailed = uiState.detailedInfo
+    val studentName = remember(basic, detailed, isArabic) {
+        when {
+            basic != null -> if (isArabic) "${basic.prenomArabe} ${basic.nomArabe}" else "${basic.prenomLatin} ${basic.nomLatin}"
+            detailed != null -> if (isArabic) "${detailed.individuPrenomArabe} ${detailed.individuNomArabe}" else "${detailed.individuPrenomLatin} ${detailed.individuNomLatin}"
+            else -> ""
+        }.trim()
+    }
+    val regNum = detailed?.numeroInscription ?: uiState.selectedEnrollment?.numeroInscription
+
+    val darkStatusSubtitle = when (uiState.themeMode) {
+        AppThemeMode.DARK -> when (lang) {
+            AppLanguage.ARABIC -> "مفعّل"
+            AppLanguage.FRENCH -> "Activé"
+            AppLanguage.ENGLISH -> "Enabled"
+        }
+        AppThemeMode.LIGHT -> when (lang) {
+            AppLanguage.ARABIC -> "معطّل"
+            AppLanguage.FRENCH -> "Désactivé"
+            AppLanguage.ENGLISH -> "Disabled"
+        }
+        AppThemeMode.SYSTEM -> when (lang) {
+            AppLanguage.ARABIC -> "يتبع النظام حالياً"
+            AppLanguage.FRENCH -> "Suit le système"
+            AppLanguage.ENGLISH -> "Following system"
+        }
+    }
 
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         DarajaScreenHeader(
-            title = strings.settingsScreenTitle,
+            title = if (isArabic) "المزيد" else strings.settingsScreenTitle,
             lastSyncedIso = uiState.lastSyncedIso,
             isStaleOffline = uiState.isStaleOffline
         )
 
-        // 1. Language
-        GlassCard(modifier = Modifier.fillMaxWidth()) {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(
-                    text = strings.languageSection,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface
+        // 1. Account Group (الحساب)
+        SettingsGroupTitle(
+            text = when (lang) {
+                AppLanguage.ARABIC -> "الحساب"
+                AppLanguage.FRENCH -> "Compte"
+                AppLanguage.ENGLISH -> "Account"
+            }
+        )
+        GlassCard(cornerRadius = 22.dp, contentPadding = 6.dp, modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                // Digital student card shortcut
+                SettingsActionRow(
+                    icon = Icons.Rounded.Badge,
+                    title = if (studentName.isNotBlank()) BidiText.auto(studentName) else strings.digitalCardTitle,
+                    subtitle = if (!regNum.isNullOrBlank()) BidiText.ltr(regNum) else strings.digitalCardSubtitle,
+                    onClick = { onOpenSubScreen(DarajaSubScreen.STUDENT_CARD) },
+                    testTag = "settings_open_student_card"
                 )
+                HorizontalDivider(thickness = 1.dp, color = palette.border, modifier = Modifier.padding(horizontal = 12.dp))
+                // Logout row in danger red
+                SettingsActionRow(
+                    icon = Icons.AutoMirrored.Rounded.Logout,
+                    title = if (isArabic) "تسجيل الخروج" else strings.wipeAndLogoutButton,
+                    subtitle = if (isArabic) "مسح الجلسة والبيانات المحلية" else null,
+                    tint = palette.danger,
+                    iconBg = palette.dangerSoft,
+                    onClick = onWipeAndLogout,
+                    testTag = "wipe_and_logout_button"
+                )
+            }
+        }
+
+        // 2. Appearance Group (المظهر)
+        SettingsGroupTitle(
+            text = when (lang) {
+                AppLanguage.ARABIC -> "المظهر"
+                AppLanguage.FRENCH -> "Apparence"
+                AppLanguage.ENGLISH -> "Appearance"
+            }
+        )
+        GlassCard(cornerRadius = 22.dp, contentPadding = 14.dp, modifier = Modifier.fillMaxWidth()) {
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                // Animated 44.dp × 26.dp pill Dark Mode toggle row
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            val nextDark = !palette.isDark
+                            onToggleTheme(nextDark)
+                            onSelectThemeMode(if (nextDark) AppThemeMode.DARK else AppThemeMode.LIGHT)
+                        }
+                        .padding(vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(RoundedCornerShape(13.dp))
+                                .background(palette.greenSoft)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.DarkMode,
+                                contentDescription = null,
+                                tint = palette.green,
+                                modifier = Modifier.size(21.dp)
+                            )
+                        }
+                        Column {
+                            Text(
+                                text = when (lang) {
+                                    AppLanguage.ARABIC -> "الوضع الداكن"
+                                    AppLanguage.FRENCH -> "Mode sombre"
+                                    AppLanguage.ENGLISH -> "Dark Mode"
+                                },
+                                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
+                                color = palette.ink
+                            )
+                            Text(
+                                text = darkStatusSubtitle,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = palette.muted
+                            )
+                        }
+                    }
+
+                    DarajaPillToggle(
+                        checked = palette.isDark,
+                        onCheckedChange = { checked ->
+                            onToggleTheme(checked)
+                            onSelectThemeMode(if (checked) AppThemeMode.DARK else AppThemeMode.LIGHT)
+                        },
+                        testTag = "dark_mode_pill_toggle"
+                    )
+                }
+
+                // Compact 3-chip mode selector (النظام / فاتح / داكن)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(palette.surface2)
+                        .border(1.dp, palette.border, RoundedCornerShape(14.dp))
+                        .padding(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    val modes = listOf(
+                        AppThemeMode.SYSTEM to (if (isArabic) "النظام" else if (lang == AppLanguage.FRENCH) "Système" else "System"),
+                        AppThemeMode.LIGHT to (if (isArabic) "فاتح" else if (lang == AppLanguage.FRENCH) "Clair" else "Light"),
+                        AppThemeMode.DARK to (if (isArabic) "داكن" else if (lang == AppLanguage.FRENCH) "Sombre" else "Dark")
+                    )
+                    modes.forEach { (mode, label) ->
+                        val active = uiState.themeMode == mode
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .clip(RoundedCornerShape(11.dp))
+                                .background(if (active) palette.green else Color.Transparent)
+                                .clickable { onSelectThemeMode(mode) }
+                                .testTag("theme_mode_${mode.code}")
+                        ) {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium
+                                ),
+                                color = if (active) Color.White else palette.muted,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+
+                HorizontalDivider(thickness = 1.dp, color = palette.border)
+
+                // Language selector
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Language,
+                        contentDescription = null,
+                        tint = palette.green,
+                        modifier = Modifier.size(19.dp)
+                    )
+                    Text(
+                        text = strings.languageSection,
+                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = palette.ink
+                    )
+                }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    AppLanguage.entries.forEach { lang ->
-                        val selected = uiState.language == lang
+                    AppLanguage.entries.forEach { l ->
+                        val selected = uiState.language == l
                         Box(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier
                                 .weight(1f)
                                 .height(48.dp)
                                 .clip(RoundedCornerShape(14.dp))
-                                .background(if (selected) MatteHeroSurface else tintedBg)
+                                .background(if (selected) palette.green else palette.surface2)
                                 .border(
                                     1.dp,
-                                    if (selected) MatteHeroSurface else borderColor,
+                                    if (selected) palette.green else palette.border,
                                     RoundedCornerShape(14.dp)
                                 )
-                                .clickable { onSelectLanguage(lang) }
+                                .clickable { onSelectLanguage(l) }
                                 .padding(horizontal = 4.dp)
-                                .testTag("settings_lang_${lang.code}")
+                                .testTag("settings_lang_${l.code}")
                         ) {
                             Text(
-                                text = lang.nativeLabel,
-                                style = MaterialTheme.typography.labelLarge,
-                                color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface,
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                text = l.nativeLabel,
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                                ),
+                                color = if (selected) Color.White else palette.ink,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -176,99 +346,10 @@ fun SettingsScreen(
             }
         }
 
-        // 2. Theme
-        GlassCard(modifier = Modifier.fillMaxWidth()) {
+        // 3. Notifications Group (الإشعارات)
+        SettingsGroupTitle(text = strings.notificationsSection)
+        GlassCard(cornerRadius = 22.dp, contentPadding = 14.dp, modifier = Modifier.fillMaxWidth()) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(
-                    text = strings.themeSection,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    val darkSelected = uiState.isDarkTheme
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(48.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(if (darkSelected) MatteHeroSurface else tintedBg)
-                            .border(
-                                1.dp,
-                                if (darkSelected) MatteHeroSurface else borderColor,
-                                RoundedCornerShape(14.dp)
-                            )
-                            .clickable { onToggleTheme(true) }
-                            .testTag("theme_aurora_dark_button")
-                    ) {
-                        Text(
-                            text = strings.auroraDarkTheme,
-                            style = MaterialTheme.typography.labelLarge,
-                            color = if (darkSelected) Color.White else MaterialTheme.colorScheme.onSurface,
-                            fontWeight = if (darkSelected) FontWeight.Bold else FontWeight.Medium
-                        )
-                    }
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(48.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(if (!darkSelected) MatteHeroSurface else tintedBg)
-                            .border(
-                                1.dp,
-                                if (!darkSelected) MatteHeroSurface else borderColor,
-                                RoundedCornerShape(14.dp)
-                            )
-                            .clickable { onToggleTheme(false) }
-                            .testTag("theme_pearl_light_button")
-                    ) {
-                        Text(
-                            text = strings.pearlLightTheme,
-                            style = MaterialTheme.typography.labelLarge,
-                            color = if (!darkSelected) Color.White else MaterialTheme.colorScheme.onSurface,
-                            fontWeight = if (!darkSelected) FontWeight.Bold else FontWeight.Medium
-                        )
-                    }
-                }
-            }
-        }
-
-        // 3. Security & Privacy
-        GlassCard(modifier = Modifier.fillMaxWidth()) {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    MintIconBadge(
-                        icon = Icons.Rounded.Shield,
-                        tint = settingsFg,
-                        backgroundColor = settingsBg,
-                        containerSize = 44.dp,
-                        iconSize = 24.dp,
-                        cornerRadius = 14.dp
-                    )
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Text(
-                        text = strings.securitySection,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                }
-
-                Text(
-                    text = strings.appLockPinTitle,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    fontWeight = FontWeight.Medium
-                )
-                Text(
-                    text = strings.appLockPinSubtitle,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -276,62 +357,162 @@ fun SettingsScreen(
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
                         modifier = Modifier.weight(1f)
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.CheckCircle,
-                            contentDescription = null,
-                            tint = if (uiState.screenshotProtectionEnabled) successFg else settingsFg,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = strings.screenshotProtectionActive,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(RoundedCornerShape(13.dp))
+                                .background(palette.greenSoft)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Notifications,
+                                contentDescription = null,
+                                tint = palette.green,
+                                modifier = Modifier.size(21.dp)
+                            )
+                        }
+                        Column {
+                            Text(
+                                text = strings.backgroundGradeCheckTitle,
+                                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
+                                color = palette.ink
+                            )
+                            Text(
+                                text = strings.backgroundGradeCheckSubtitle,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = palette.muted
+                            )
+                        }
+                    }
+                    Switch(
+                        checked = uiState.notificationsEnabled,
+                        onCheckedChange = onToggleNotifications,
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = Color.White,
+                            checkedTrackColor = palette.green
+                        ),
+                        modifier = Modifier.testTag("notifications_toggle_switch")
+                    )
+                }
+
+                Text(
+                    text = "${strings.nextScheduledCheckPrefix} ${BidiText.ltr(uiState.nextBackgroundCheckMinutes.toString())} ${strings.minutesUnit}",
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = palette.green
+                )
+
+                OutlinedButton(
+                    onClick = onCheckGradesNow,
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, palette.green.copy(alpha = 0.25f)),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = palette.greenSoft,
+                        contentColor = palette.green
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("manual_check_grades_button")
+                ) {
+                    Text(strings.checkGradesNowButton, color = palette.green, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+
+        // 4. Security & Privacy (الأمان والخصوصية)
+        SettingsGroupTitle(text = strings.securitySection)
+        GlassCard(cornerRadius = 22.dp, contentPadding = 14.dp, modifier = Modifier.fillMaxWidth()) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(RoundedCornerShape(13.dp))
+                                .background(palette.greenSoft)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Shield,
+                                contentDescription = null,
+                                tint = palette.green,
+                                modifier = Modifier.size(21.dp)
+                            )
+                        }
+                        Column {
+                            Text(
+                                text = strings.screenshotProtectionActive,
+                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                                color = palette.ink
+                            )
+                            Text(
+                                text = strings.aesGcmCacheActive,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = palette.muted
+                            )
+                        }
                     }
                     Switch(
                         checked = uiState.screenshotProtectionEnabled,
                         onCheckedChange = onToggleScreenshotProtection,
                         colors = SwitchDefaults.colors(
                             checkedThumbColor = Color.White,
-                            checkedTrackColor = MatteHeroSurface
+                            checkedTrackColor = palette.green
                         ),
                         modifier = Modifier.testTag("flag_secure_toggle_switch")
                     )
                 }
 
+                HorizontalDivider(thickness = 1.dp, color = palette.border)
+
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
                         imageVector = Icons.Rounded.Lock,
                         contentDescription = null,
-                        tint = settingsFg,
+                        tint = palette.green,
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = strings.aesGcmCacheActive,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    Column {
+                        Text(
+                            text = strings.appLockPinTitle,
+                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = palette.ink
+                        )
+                        Text(
+                            text = strings.appLockPinSubtitle,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = palette.muted
+                        )
+                    }
                 }
 
                 if (uiState.isPinConfigured) {
                     OutlinedButton(
                         onClick = onDisablePin,
                         shape = RoundedCornerShape(14.dp),
-                        border = BorderStroke(1.dp, warningFg),
+                        border = BorderStroke(1.dp, palette.pendingFg.copy(alpha = 0.5f)),
                         colors = ButtonDefaults.outlinedButtonColors(
-                            containerColor = warningBg,
-                            contentColor = warningFg
+                            containerColor = palette.pendingBg,
+                            contentColor = palette.pendingFg
                         ),
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(48.dp)
                             .testTag("disable_pin_button")
                     ) {
-                        Text(strings.disablePinButton, color = warningFg, fontWeight = FontWeight.SemiBold)
+                        Text(strings.disablePinButton, color = palette.pendingFg, fontWeight = FontWeight.Bold)
                     }
                 } else if (showPinSetupInput) {
                     Row(
@@ -352,10 +533,12 @@ fun SettingsScreen(
                             singleLine = true,
                             shape = RoundedCornerShape(14.dp),
                             colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = MattePrimary,
-                                unfocusedBorderColor = borderColor,
-                                focusedContainerColor = tintedBg,
-                                unfocusedContainerColor = tintedBg
+                                focusedBorderColor = palette.green,
+                                unfocusedBorderColor = palette.border,
+                                focusedContainerColor = palette.surface2,
+                                unfocusedContainerColor = palette.surface2,
+                                focusedTextColor = palette.ink,
+                                unfocusedTextColor = palette.ink
                             ),
                             modifier = Modifier
                                 .weight(1f)
@@ -372,7 +555,7 @@ fun SettingsScreen(
                             enabled = newPinValue.length == 4,
                             shape = RoundedCornerShape(14.dp),
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = MatteHeroSurface,
+                                containerColor = palette.green,
                                 contentColor = Color.White
                             ),
                             elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp),
@@ -380,141 +563,76 @@ fun SettingsScreen(
                                 .height(48.dp)
                                 .testTag("save_pin_button")
                         ) {
-                            Text(strings.confirmButton)
+                            Text(strings.confirmButton, fontWeight = FontWeight.Bold)
                         }
                     }
                 } else {
                     OutlinedButton(
                         onClick = { showPinSetupInput = true },
                         shape = RoundedCornerShape(14.dp),
-                        border = BorderStroke(1.dp, borderColor),
+                        border = BorderStroke(1.dp, palette.border),
                         colors = ButtonDefaults.outlinedButtonColors(
-                            containerColor = tintedBg,
-                            contentColor = accentColor
+                            containerColor = palette.surface2,
+                            contentColor = palette.green
                         ),
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(48.dp)
                             .testTag("enable_pin_button")
                     ) {
-                        Text(strings.setPinButton, color = accentColor, fontWeight = FontWeight.SemiBold)
+                        Text(strings.setPinButton, color = palette.green, fontWeight = FontWeight.Bold)
                     }
                 }
             }
         }
 
-        // 4. Notifications
-        GlassCard(modifier = Modifier.fillMaxWidth()) {
+        // 5. App Group (التطبيق)
+        SettingsGroupTitle(
+            text = when (lang) {
+                AppLanguage.ARABIC -> "التطبيق"
+                AppLanguage.FRENCH -> "Application"
+                AppLanguage.ENGLISH -> "App"
+            }
+        )
+        GlassCard(cornerRadius = 22.dp, contentPadding = 14.dp, modifier = Modifier.fillMaxWidth()) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.weight(1f)
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(RoundedCornerShape(13.dp))
+                            .background(palette.greenSoft)
                     ) {
-                        MintIconBadge(
-                            icon = Icons.Rounded.Notifications,
-                            tint = settingsFg,
-                            backgroundColor = settingsBg,
-                            containerSize = 44.dp,
-                            iconSize = 24.dp,
-                            cornerRadius = 14.dp
-                        )
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Text(
-                            text = strings.notificationsSection,
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurface
+                        Icon(
+                            imageVector = Icons.Rounded.Info,
+                            contentDescription = null,
+                            tint = palette.green,
+                            modifier = Modifier.size(21.dp)
                         )
                     }
-                    Switch(
-                        checked = uiState.notificationsEnabled,
-                        onCheckedChange = onToggleNotifications,
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = Color.White,
-                            checkedTrackColor = MatteHeroSurface
-                        ),
-                        modifier = Modifier.testTag("notifications_toggle_switch")
-                    )
+                    Column {
+                        Text(
+                            text = "${strings.appName} — ${strings.appSubtitle}",
+                            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
+                            color = palette.ink
+                        )
+                        Text(
+                            text = strings.officialSource,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = palette.muted
+                        )
+                    }
                 }
 
-                Text(
-                    text = strings.backgroundGradeCheckTitle,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    fontWeight = FontWeight.Medium
-                )
-                Text(
-                    text = strings.backgroundGradeCheckSubtitle,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Text(
-                    text = "${strings.nextScheduledCheckPrefix} ${BidiText.ltr(uiState.nextBackgroundCheckMinutes.toString())} ${strings.minutesUnit}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = accentColor,
-                    fontWeight = FontWeight.SemiBold
-                )
-
-                OutlinedButton(
-                    onClick = onCheckGradesNow,
-                    shape = RoundedCornerShape(14.dp),
-                    border = BorderStroke(1.dp, borderColor),
-                    colors = ButtonDefaults.outlinedButtonColors(
-                        containerColor = tintedBg,
-                        contentColor = accentColor
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp)
-                        .testTag("manual_check_grades_button")
-                ) {
-                    Text(strings.checkGradesNowButton, color = accentColor, fontWeight = FontWeight.SemiBold)
-                }
-            }
-        }
-
-        // 5. About (Unofficial Disclaimer appears ONCE here + Collapsed Diagnostics off by default)
-        GlassCard(modifier = Modifier.fillMaxWidth()) {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    MintIconBadge(
-                        icon = Icons.Rounded.Info,
-                        tint = settingsFg,
-                        backgroundColor = settingsBg,
-                        containerSize = 44.dp,
-                        iconSize = 24.dp,
-                        cornerRadius = 14.dp
-                    )
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Text(
-                        text = strings.aboutSectionTitle,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                }
-
-                Text(
-                    text = "${strings.appName} — ${strings.appSubtitle}",
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    fontWeight = FontWeight.Medium
-                )
-
-                Text(
-                    text = strings.officialSource,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-
-                // Mandatory Disclaimer (appears once, in Settings -> About)
+                // Mandatory Unofficial Disclaimer
                 Text(
                     text = strings.unofficialDisclaimer,
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = palette.muted,
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("settings_unofficial_disclaimer")
@@ -524,10 +642,10 @@ fun SettingsScreen(
                 OutlinedButton(
                     onClick = { showDiagnostics = !showDiagnostics },
                     shape = RoundedCornerShape(14.dp),
-                    border = BorderStroke(1.dp, borderColor),
+                    border = BorderStroke(1.dp, palette.border),
                     colors = ButtonDefaults.outlinedButtonColors(
-                        containerColor = tintedBg,
-                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+                        containerColor = palette.surface2,
+                        contentColor = palette.muted
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -537,7 +655,7 @@ fun SettingsScreen(
                     Text(
                         text = if (showDiagnostics) strings.hideDiagnosticsLabel else strings.showDiagnosticsLabel,
                         style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = palette.muted
                     )
                 }
 
@@ -547,29 +665,29 @@ fun SettingsScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(14.dp))
-                            .background(tintedBg)
-                            .border(1.dp, borderColor, RoundedCornerShape(14.dp))
+                            .background(palette.surface2)
+                            .border(1.dp, palette.border, RoundedCornerShape(14.dp))
                             .padding(12.dp)
                             .testTag("settings_diagnostics_panel")
                     ) {
                         Text(
                             text = strings.diagnosticsTitle,
-                            style = MaterialTheme.typography.labelLarge,
-                            color = accentColor
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                            color = palette.green
                         )
                         if (uiState.syncStepDiagnostics.isEmpty()) {
                             Text(
                                 text = strings.noDiagnosticsRecorded,
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = palette.muted
                             )
                         } else {
                             uiState.syncStepDiagnostics.forEach { diag ->
                                 val statusColor = when (diag.status) {
-                                    StepStatus.SUCCESS -> successFg
-                                    StepStatus.CACHED_OFFLINE -> warningFg
-                                    StepStatus.LOADING -> accentColor
-                                    StepStatus.FAILED -> errorFg
+                                    StepStatus.SUCCESS -> palette.validatedFg
+                                    StepStatus.CACHED_OFFLINE -> palette.pendingFg
+                                    StepStatus.LOADING -> palette.green
+                                    StepStatus.FAILED -> palette.danger
                                 }
                                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                     Row(
@@ -580,13 +698,13 @@ fun SettingsScreen(
                                         Text(
                                             text = BidiText.ltr(diag.stepName),
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            color = palette.muted,
                                             modifier = Modifier.weight(1f)
                                         )
                                         Spacer(modifier = Modifier.width(8.dp))
                                         Text(
                                             text = BidiText.ltr(diag.detail),
-                                            style = MaterialTheme.typography.labelSmall,
+                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                                             color = statusColor
                                         )
                                     }
@@ -594,7 +712,7 @@ fun SettingsScreen(
                                         Text(
                                             text = BidiText.ltr(diag.technicalDetails.formatMultiLineReport()),
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            color = palette.muted
                                         )
                                     }
                                 }
@@ -604,38 +722,129 @@ fun SettingsScreen(
                 }
             }
         }
+    }
+}
 
-        // 6. Wipe All Data & Sign Out
-        Button(
-            onClick = onWipeAndLogout,
-            shape = RoundedCornerShape(14.dp),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = errorBg,
-                contentColor = errorFg
-            ),
-            border = BorderStroke(1.dp, borderColor),
-            elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp),
+@Composable
+private fun SettingsGroupTitle(text: String) {
+    val palette = LocalDarajaPalette.current
+    Text(
+        text = text,
+        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+        color = palette.muted,
+        modifier = Modifier.padding(horizontal = 4.dp)
+    )
+}
+
+@Composable
+private fun SettingsActionRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String? = null,
+    tint: Color? = null,
+    iconBg: Color? = null,
+    testTag: String,
+    onClick: () -> Unit
+) {
+    val palette = LocalDarajaPalette.current
+    val resolvedTint = tint ?: palette.green
+    val resolvedBg = iconBg ?: palette.greenSoft
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 12.dp)
+            .testTag(testTag),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
             modifier = Modifier
-                .fillMaxWidth()
-                .height(48.dp)
-                .testTag("wipe_and_logout_button")
+                .size(40.dp)
+                .clip(RoundedCornerShape(13.dp))
+                .background(resolvedBg)
         ) {
             Icon(
-                imageVector = Icons.Rounded.DeleteOutline,
+                imageVector = icon,
                 contentDescription = null,
+                tint = resolvedTint,
                 modifier = Modifier.size(20.dp)
             )
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(strings.wipeAndLogoutButton, fontWeight = FontWeight.SemiBold)
         }
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
+                color = tint ?: palette.ink,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (!subtitle.isNullOrBlank()) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = palette.muted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+        Icon(
+            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
+            contentDescription = null,
+            tint = tint ?: palette.muted,
+            modifier = Modifier.size(22.dp)
+        )
     }
 }
 
 /**
- * Separate "Estimated average" screen labeled "Estimate – not official",
- * computed ONLY from official coefficients/credits and published marks in the data.
- * Never replaces official averages.
+ * Custom animated 44.dp × 26.dp pill toggle with 48.dp minimum interactive target.
  */
+@Composable
+private fun DarajaPillToggle(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    testTag: String
+) {
+    val palette = LocalDarajaPalette.current
+    val trackColor by animateColorAsState(
+        targetValue = if (checked) palette.green else palette.border.copy(alpha = if (palette.isDark) 0.45f else 0.85f),
+        label = "pill_track_color"
+    )
+    val thumbOffset by animateDpAsState(
+        targetValue = if (checked) 18.dp else 0.dp,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "pill_thumb_offset"
+    )
+
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .minimumInteractiveComponentSize()
+            .size(width = 44.dp, height = 26.dp)
+            .clip(RoundedCornerShape(99.dp))
+            .background(trackColor)
+            .clickable { onCheckedChange(!checked) }
+            .padding(3.dp)
+            .testTag(testTag)
+    ) {
+        Box(
+            modifier = Modifier
+                .align(Alignment.CenterStart)
+                .offset(x = thumbOffset)
+                .size(20.dp)
+                .clip(CircleShape)
+                .background(Color.White)
+        )
+    }
+}
+
 @Composable
 fun EstimatedAverageSubScreen(
     uiState: DarajaUiState,
@@ -644,6 +853,7 @@ fun EstimatedAverageSubScreen(
 ) {
     BackHandler(onBack = onBack)
     val strings = LocalDarajaStrings.current
+    val palette = LocalDarajaPalette.current
     val isArabic = LocalAppLanguage.current == AppLanguage.ARABIC
 
     val estimate = remember(
@@ -662,22 +872,14 @@ fun EstimatedAverageSubScreen(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        SubScreenTopBar(
-            title = strings.estimateScreenTitle,
-            onBack = onBack
-        )
+        SubScreenTopBar(title = strings.estimateScreenTitle, onBack = onBack)
 
-        // Prominent Badge: "Estimate – not official"
-        val isDark = LocalIsDarkTheme.current
-        val warnFg = if (isDark) Color(0xFFE8A472) else StatusWarningFg
-        val warnBg = if (isDark) Color(0xFF3A281A) else StatusWarningBg
-        val borderColor = if (isDark) MatteDarkBorder else MatteCardBorder
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
-                .background(warnBg)
-                .border(1.dp, borderColor, RoundedCornerShape(16.dp))
+                .clip(RoundedCornerShape(18.dp))
+                .background(palette.pendingBg)
+                .border(1.dp, palette.pendingFg.copy(alpha = 0.35f), RoundedCornerShape(18.dp))
                 .padding(16.dp)
                 .testTag("estimate_not_official_banner")
         ) {
@@ -686,25 +888,25 @@ fun EstimatedAverageSubScreen(
                     Icon(
                         imageVector = Icons.Rounded.WarningAmber,
                         contentDescription = null,
-                        tint = warnFg,
+                        tint = palette.pendingFg,
                         modifier = Modifier.size(20.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = strings.estimateNotOfficialBadge,
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                        color = warnFg
+                        color = palette.pendingFg
                     )
                 }
                 Text(
                     text = strings.estimateExplanation,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurface
+                    color = palette.ink
                 )
             }
         }
 
-        GlassCard(modifier = Modifier.fillMaxWidth()) {
+        GlassCard(cornerRadius = 22.dp, modifier = Modifier.fillMaxWidth()) {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -722,20 +924,22 @@ fun EstimatedAverageSubScreen(
                 )
                 Text(
                     text = "${strings.publishedModulesCountLabel} ${BidiText.ltr("${estimate.completeModulesCount} / ${estimate.totalModulesCount}")}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                    color = palette.green
                 )
             }
         }
 
         if (estimate.items.isEmpty()) {
             AuroraStateIllustration(
-                title = strings.notPublishedYet
+                title = strings.notPublishedYet,
+                accentColor = palette.green,
+                badgeBgColor = palette.greenSoft
             )
         } else {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 estimate.items.forEach { item ->
-                    GlassCard(modifier = Modifier.fillMaxWidth()) {
+                    GlassCard(cornerRadius = 18.dp, modifier = Modifier.fillMaxWidth()) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -747,9 +951,8 @@ fun EstimatedAverageSubScreen(
                             ) {
                                 Text(
                                     text = BidiText.auto(if (isArabic) item.subjectLabelAr else item.subjectLabelFr),
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    fontWeight = FontWeight.Medium,
+                                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
+                                    color = palette.ink,
                                     maxLines = 2,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -757,7 +960,7 @@ fun EstimatedAverageSubScreen(
                                 Text(
                                     text = "${strings.coefficientShort}: ${BidiText.ltr(coeffDisplay)}",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = palette.muted
                                 )
                             }
                             Spacer(modifier = Modifier.width(12.dp))
@@ -784,6 +987,7 @@ fun AcademicDebtsSubScreen(
 ) {
     BackHandler(onBack = onBack)
     val strings = LocalDarajaStrings.current
+    val palette = LocalDarajaPalette.current
     val isArabic = LocalAppLanguage.current == AppLanguage.ARABIC
 
     Column(
@@ -799,22 +1003,21 @@ fun AcademicDebtsSubScreen(
         if (uiState.isLoading && uiState.academicDebts.isEmpty()) {
             DarajaLoadingSkeleton(cardCount = 2)
         } else if (uiState.academicDebts.isEmpty()) {
-            val isDark = LocalIsDarkTheme.current
             AuroraStateIllustration(
                 title = strings.noDebtsRecorded,
-                accentColor = if (isDark) Color(0xFF6CD3A4) else StatusSuccessFg,
-                badgeBgColor = if (isDark) Color(0xFF19382A) else StatusSuccessBg
+                accentColor = palette.validatedFg,
+                badgeBgColor = palette.validatedBg
             )
         } else {
             uiState.academicDebts.forEach { yearDebt ->
                 Text(
                     text = BidiText.ltr(yearDebt.annee),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.primary
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    color = palette.green
                 )
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     yearDebt.dette.forEach { course ->
-                        GlassCard(modifier = Modifier.fillMaxWidth()) {
+                        GlassCard(cornerRadius = 18.dp, modifier = Modifier.fillMaxWidth()) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -826,9 +1029,8 @@ fun AcademicDebtsSubScreen(
                                 ) {
                                     Text(
                                         text = BidiText.auto(if (isArabic) course.mcAr else course.mcFr),
-                                        style = MaterialTheme.typography.bodyLarge,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        fontWeight = FontWeight.Medium,
+                                        style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
+                                        color = palette.ink,
                                         maxLines = 2,
                                         overflow = TextOverflow.Ellipsis
                                     )
@@ -840,7 +1042,7 @@ fun AcademicDebtsSubScreen(
                                     Text(
                                         text = subText,
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        color = palette.muted
                                     )
                                 }
                                 Spacer(modifier = Modifier.width(12.dp))
@@ -862,6 +1064,7 @@ fun AcademicDischargeSubScreen(
 ) {
     BackHandler(onBack = onBack)
     val strings = LocalDarajaStrings.current
+    val palette = LocalDarajaPalette.current
     val discharge = uiState.studentDischarge
 
     Column(
@@ -878,7 +1081,9 @@ fun AcademicDischargeSubScreen(
             DarajaLoadingSkeleton(cardCount = 3)
         } else if (discharge == null) {
             AuroraStateIllustration(
-                title = strings.notPublishedYet
+                title = strings.notPublishedYet,
+                accentColor = palette.green,
+                badgeBgColor = palette.greenSoft
             )
         } else {
             val rows = listOf(
@@ -888,46 +1093,42 @@ fun AcademicDischargeSubScreen(
                 strings.residenceStatus to discharge.sitRu,
                 strings.scholarshipStatus to discharge.sitBrs
             )
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                rows.forEach { (label, cleared) ->
-                    GlassCard(modifier = Modifier.fillMaxWidth()) {
+            GlassCard(cornerRadius = 22.dp, contentPadding = 6.dp, modifier = Modifier.fillMaxWidth()) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    rows.forEachIndexed { idx, (label, cleared) ->
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 12.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
                                 text = label,
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                fontWeight = FontWeight.Medium,
+                                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
+                                color = palette.ink,
                                 modifier = Modifier.weight(1f)
                             )
                             Spacer(modifier = Modifier.width(8.dp))
-                            val isDark = LocalIsDarkTheme.current
-                            val badgeFg = if (cleared) {
-                                if (isDark) Color(0xFF6CD3A4) else StatusSuccessFg
-                            } else {
-                                if (isDark) Color(0xFFE8A472) else StatusWarningFg
-                            }
-                            val badgeBg = if (cleared) {
-                                if (isDark) Color(0xFF19382A) else StatusSuccessBg
-                            } else {
-                                if (isDark) Color(0xFF3A281A) else StatusWarningBg
-                            }
                             Box(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(badgeBg)
-                                    .padding(horizontal = 12.dp, vertical = 6.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(if (cleared) palette.validatedBg else palette.pendingBg)
+                                    .padding(horizontal = 12.dp, vertical = 5.dp)
                             ) {
                                 Text(
                                     text = if (cleared) strings.clearedBadge else strings.pendingBadge,
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = badgeFg
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = if (cleared) palette.validatedFg else palette.pendingFg
                                 )
                             }
+                        }
+                        if (idx < rows.lastIndex) {
+                            HorizontalDivider(
+                                thickness = 1.dp,
+                                color = palette.border,
+                                modifier = Modifier.padding(horizontal = 12.dp)
+                            )
                         }
                     }
                 }
@@ -943,6 +1144,7 @@ fun ServerContractAuditSubScreen(
 ) {
     BackHandler(onBack = onBack)
     val strings = LocalDarajaStrings.current
+    val palette = LocalDarajaPalette.current
 
     val verifiedEndpoints = listOf(
         "POST /authentication/v1/",
@@ -970,18 +1172,15 @@ fun ServerContractAuditSubScreen(
             .testTag("server_contract_audit_screen"),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        SubScreenTopBar(
-            title = strings.diagnosticsTitle,
-            onBack = onBack
-        )
+        SubScreenTopBar(title = strings.diagnosticsTitle, onBack = onBack)
 
-        GlassCard(modifier = Modifier.fillMaxWidth()) {
+        GlassCard(cornerRadius = 22.dp, modifier = Modifier.fillMaxWidth()) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 verifiedEndpoints.forEach { ep ->
                     Text(
                         text = BidiText.ltr(ep),
                         style = TabularGradeTextStyle,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = palette.ink
                     )
                 }
             }
@@ -994,8 +1193,7 @@ private fun SubScreenTopBar(
     title: String,
     onBack: () -> Unit
 ) {
-    val isDark = LocalIsDarkTheme.current
-    val borderColor = if (isDark) MatteDarkBorder else MatteCardBorder
+    val palette = LocalDarajaPalette.current
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier.fillMaxWidth()
@@ -1007,24 +1205,24 @@ private fun SubScreenTopBar(
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
-                    .size(44.dp)
+                    .size(42.dp)
                     .clip(RoundedCornerShape(14.dp))
-                    .background(if (isDark) MatteDarkSurface else MatteCardSurface)
-                    .border(1.dp, borderColor, RoundedCornerShape(14.dp))
+                    .background(palette.surface)
+                    .border(1.dp, palette.border, RoundedCornerShape(14.dp))
             ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                     contentDescription = title,
-                    tint = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.size(22.dp)
+                    tint = palette.ink,
+                    modifier = Modifier.size(21.dp)
                 )
             }
         }
         Spacer(modifier = Modifier.width(8.dp))
         Text(
             text = title,
-            style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
-            color = MaterialTheme.colorScheme.onSurface
+            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+            color = palette.ink
         )
     }
 }

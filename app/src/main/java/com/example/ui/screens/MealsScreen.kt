@@ -59,27 +59,10 @@ import com.example.ui.components.AuroraStateIllustration
 import com.example.ui.components.DarajaLoadingSkeleton
 import com.example.ui.components.GlassCard
 import com.example.ui.components.MealAutoBookSection
-import com.example.ui.components.MintIconBadge
 import com.example.ui.components.QrCodeCanvas
-import com.example.ui.theme.BadgeMealsBg
-import com.example.ui.theme.BadgeMealsFg
-import com.example.ui.theme.BadgeSettingsBg
-import com.example.ui.theme.BadgeSettingsFg
 import com.example.ui.theme.LocalAppLanguage
+import com.example.ui.theme.LocalDarajaPalette
 import com.example.ui.theme.LocalDarajaStrings
-import com.example.ui.theme.LocalIsDarkTheme
-import com.example.ui.theme.MatteCardBorder
-import com.example.ui.theme.MatteDarkBorder
-import com.example.ui.theme.MatteDarkPrimary
-import com.example.ui.theme.MatteDarkTinted
-import com.example.ui.theme.MatteHeroSurface
-import com.example.ui.theme.MattePrimary
-import com.example.ui.theme.MatteSecondary
-import com.example.ui.theme.MatteTintedSurface
-import com.example.ui.theme.StatusErrorBg
-import com.example.ui.theme.StatusErrorFg
-import com.example.ui.theme.StatusSuccessBg
-import com.example.ui.theme.StatusSuccessFg
 import com.example.viewmodel.DarajaUiState
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -101,8 +84,8 @@ fun MealsScreen(
     BackHandler(onBack = onBack)
 
     val strings = LocalDarajaStrings.current
+    val palette = LocalDarajaPalette.current
     val isArabic = LocalAppLanguage.current == AppLanguage.ARABIC
-    val isDark = LocalIsDarkTheme.current
     val hasWilayaOrResidence = !uiState.wilayaInscription?.wilayaCode.isNullOrBlank() ||
         uiState.accommodations.any {
             !it.wilayaId.isNullOrBlank() ||
@@ -161,30 +144,39 @@ fun MealsScreen(
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.weight(1f)
             ) {
                 IconButton(
                     onClick = onBack,
                     modifier = Modifier.testTag("meals_back_button")
                 ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                        contentDescription = strings.backButtonLabel,
-                        tint = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.size(24.dp)
-                    )
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(42.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(palette.surface)
+                            .border(1.dp, palette.border, RoundedCornerShape(14.dp))
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = strings.backButtonLabel,
+                            tint = palette.ink,
+                            modifier = Modifier.size(21.dp)
+                        )
+                    }
                 }
                 Column {
                     Text(
                         text = strings.mealsTitle,
-                        style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.onSurface
+                        style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+                        color = palette.ink
                     )
                     Text(
                         text = strings.mealsSubtitle,
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = palette.muted
                     )
                 }
             }
@@ -195,19 +187,16 @@ fun MealsScreen(
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .size(44.dp)
+                        .size(42.dp)
                         .clip(RoundedCornerShape(14.dp))
-                        .background(if (isDark) MatteDarkTinted else BadgeSettingsBg)
-                        .border(
-                            BorderStroke(1.dp, if (isDark) MatteDarkBorder else MatteCardBorder),
-                            RoundedCornerShape(14.dp)
-                        )
+                        .background(palette.surface)
+                        .border(BorderStroke(1.dp, palette.border), RoundedCornerShape(14.dp))
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Refresh,
                         contentDescription = strings.refreshData,
-                        tint = if (isDark) MatteDarkPrimary else BadgeSettingsFg,
-                        modifier = Modifier.size(24.dp)
+                        tint = palette.green,
+                        modifier = Modifier.size(21.dp)
                     )
                 }
             }
@@ -217,17 +206,17 @@ fun MealsScreen(
         val mealsError = uiState.mealsErrorMessage
         if (!mealsError.isNullOrBlank()) {
             Surface(
-                color = if (isDark) Color(0xFF3C1A1E) else StatusErrorBg,
-                shape = RoundedCornerShape(14.dp),
-                border = BorderStroke(1.dp, if (isDark) Color(0xFF6B2A31) else StatusErrorFg),
+                color = palette.dangerSoft,
+                shape = RoundedCornerShape(16.dp),
+                border = BorderStroke(1.dp, palette.danger.copy(alpha = 0.35f)),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("meals_error_banner")
             ) {
                 Text(
                     text = BidiText.ltr(mealsError),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (isDark) Color(0xFFE58288) else StatusErrorFg,
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+                    color = palette.danger,
                     modifier = Modifier.padding(14.dp)
                 )
             }
@@ -237,16 +226,8 @@ fun MealsScreen(
         val feedbackKey = uiState.mealFeedbackMessage
         if (feedbackKey != null) {
             val isErr = uiState.mealFeedbackIsError
-            val fg = if (isErr) {
-                if (isDark) Color(0xFFE58288) else StatusErrorFg
-            } else {
-                if (isDark) Color(0xFF6CD3A4) else StatusSuccessFg
-            }
-            val bg = if (isErr) {
-                if (isDark) Color(0xFF3C1A1E) else StatusErrorBg
-            } else {
-                if (isDark) Color(0xFF19382A) else StatusSuccessBg
-            }
+            val fg = if (isErr) palette.danger else palette.validatedFg
+            val bg = if (isErr) palette.dangerSoft else palette.validatedBg
             val msg = when (feedbackKey) {
                 "meal_reserved" -> strings.mealReservedSuccess
                 "meal_cancelled" -> strings.mealCancelledSuccess
@@ -254,15 +235,15 @@ fun MealsScreen(
             }
             Surface(
                 color = bg,
-                shape = RoundedCornerShape(14.dp),
-                border = BorderStroke(1.dp, fg),
+                shape = RoundedCornerShape(16.dp),
+                border = BorderStroke(1.dp, fg.copy(alpha = 0.35f)),
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable { onClearFeedback() }
             ) {
                 Text(
                     text = msg,
-                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
                     color = fg,
                     modifier = Modifier.padding(14.dp)
                 )
@@ -283,18 +264,22 @@ fun MealsScreen(
         if (!hasWilayaOrResidence) {
             AuroraStateIllustration(
                 title = strings.noResidenceForMeals,
-                accentColor = BadgeMealsFg,
-                badgeBgColor = BadgeMealsBg
+                accentColor = palette.pendingFg,
+                badgeBgColor = palette.pendingBg
             )
         } else {
-            // Booking Card
-            GlassCard(modifier = Modifier.fillMaxWidth()) {
+            // Booking Card (22.dp radius)
+            GlassCard(
+                cornerRadius = 22.dp,
+                contentPadding = 16.dp,
+                modifier = Modifier.fillMaxWidth()
+            ) {
                 Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     // Date selection (strictly tomorrow to today + 3, Algeria GMT+1)
                     Text(
                         text = strings.selectDateLabel,
                         style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = palette.ink
                     )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -308,20 +293,10 @@ fun MealsScreen(
                                     .weight(1f)
                                     .height(48.dp)
                                     .clip(RoundedCornerShape(14.dp))
-                                    .background(
-                                        when {
-                                            active -> MatteSecondary
-                                            isDark -> MatteDarkTinted
-                                            else -> MatteTintedSurface
-                                        }
-                                    )
+                                    .background(if (active) palette.pendingFg else palette.surface2)
                                     .border(
                                         1.dp,
-                                        when {
-                                            active -> MatteSecondary
-                                            isDark -> MatteDarkBorder
-                                            else -> MatteCardBorder
-                                        },
+                                        if (active) palette.pendingFg else palette.border,
                                         RoundedCornerShape(14.dp)
                                     )
                                     .clickable {
@@ -336,7 +311,7 @@ fun MealsScreen(
                                 Text(
                                     text = BidiText.ltr(display),
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = if (active) Color.White else MaterialTheme.colorScheme.onSurface,
+                                    color = if (active) Color.White else palette.ink,
                                     fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                                     maxLines = 1
                                 )
@@ -357,20 +332,10 @@ fun MealsScreen(
                                     .weight(1f)
                                     .height(48.dp)
                                     .clip(RoundedCornerShape(14.dp))
-                                    .background(
-                                        when {
-                                            active -> MatteHeroSurface
-                                            isDark -> MatteDarkTinted
-                                            else -> MatteTintedSurface
-                                        }
-                                    )
+                                    .background(if (active) palette.green else palette.surface2)
                                     .border(
                                         1.dp,
-                                        when {
-                                            active -> MatteHeroSurface
-                                            isDark -> MatteDarkBorder
-                                            else -> MatteCardBorder
-                                        },
+                                        if (active) palette.green else palette.border,
                                         RoundedCornerShape(14.dp)
                                     )
                                     .clickable {
@@ -385,7 +350,7 @@ fun MealsScreen(
                                 Text(
                                     text = mealTypeLabel(menuType),
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = if (active) Color.White else MaterialTheme.colorScheme.onSurface,
+                                    color = if (active) Color.White else palette.ink,
                                     fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
@@ -397,12 +362,12 @@ fun MealsScreen(
                     // Restaurant dropdown
                     Box(modifier = Modifier.fillMaxWidth()) {
                         Surface(
-                            color = if (isDark) MatteDarkTinted else MatteTintedSurface,
+                            color = palette.surface2,
                             shape = RoundedCornerShape(14.dp),
-                            border = BorderStroke(1.dp, if (isDark) MatteDarkBorder else MatteCardBorder),
+                            border = BorderStroke(1.dp, palette.border),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(48.dp)
+                                .height(50.dp)
                                 .clickable {
                                     if (uiState.onouDepots.isNotEmpty()) depotMenuExpanded = true
                                 }
@@ -421,8 +386,8 @@ fun MealsScreen(
                                     Icon(
                                         imageVector = Icons.Rounded.Restaurant,
                                         contentDescription = null,
-                                        tint = if (isDark) Color(0xFFE8A472) else BadgeMealsFg,
-                                        modifier = Modifier.size(22.dp)
+                                        tint = palette.green,
+                                        modifier = Modifier.size(21.dp)
                                     )
                                     val selectedDepotLabel = selectedDepot?.let {
                                         if (isArabic) it.nameAr ?: it.nameFr ?: it.name
@@ -430,8 +395,8 @@ fun MealsScreen(
                                     } ?: strings.selectRestaurantLabel
                                     Text(
                                         text = BidiText.auto(selectedDepotLabel),
-                                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                                        color = MaterialTheme.colorScheme.onSurface,
+                                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                                        color = palette.ink,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
@@ -439,7 +404,7 @@ fun MealsScreen(
                                 Icon(
                                     imageVector = Icons.Rounded.ArrowDropDown,
                                     contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    tint = palette.muted,
                                     modifier = Modifier.size(24.dp)
                                 )
                             }
@@ -453,7 +418,7 @@ fun MealsScreen(
                                 val itemLabel = if (isArabic) depot.nameAr ?: depot.nameFr ?: depot.name
                                 else depot.nameFr ?: depot.nameAr ?: depot.name
                                 DropdownMenuItem(
-                                    text = { Text(BidiText.auto(itemLabel)) },
+                                    text = { Text(BidiText.auto(itemLabel), color = palette.ink) },
                                     onClick = {
                                         selectedDepotId = depot.idDepot
                                         depotMenuExpanded = false
@@ -478,12 +443,14 @@ fun MealsScreen(
                         enabled = !uiState.isMealSubmitting && selectedDepot != null,
                         shape = RoundedCornerShape(14.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = MatteHeroSurface,
-                            contentColor = Color.White
+                            containerColor = palette.green,
+                            contentColor = Color.White,
+                            disabledContainerColor = palette.greenSoft,
+                            disabledContentColor = palette.muted
                         ),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(50.dp)
+                            .height(52.dp)
                             .testTag("reserve_meals_button")
                     ) {
                         if (uiState.isMealSubmitting) {
@@ -505,8 +472,8 @@ fun MealsScreen(
         // Upcoming reservations list grouped by date
         Text(
             text = strings.upcomingReservationsTitle,
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurface
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+            color = palette.ink
         )
 
         when {
@@ -516,8 +483,8 @@ fun MealsScreen(
             uiState.mealReservations.isEmpty() -> {
                 AuroraStateIllustration(
                     title = strings.noMealReservations,
-                    accentColor = BadgeMealsFg,
-                    badgeBgColor = BadgeMealsBg
+                    accentColor = palette.green,
+                    badgeBgColor = palette.greenSoft
                 )
             }
             else -> {
@@ -526,7 +493,7 @@ fun MealsScreen(
                     Text(
                         text = BidiText.ltr(dateStr),
                         style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                        color = if (isDark) Color(0xFFE8A472) else BadgeMealsFg
+                        color = palette.green
                     )
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         items.forEach { res ->
@@ -545,20 +512,25 @@ fun MealsScreen(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                                     ) {
-                                        MintIconBadge(
-                                            icon = Icons.Rounded.Restaurant,
-                                            containerSize = 44.dp,
-                                            iconSize = 24.dp,
-                                            cornerRadius = 14.dp,
-                                            tint = if (isDark) Color(0xFFE8A472) else BadgeMealsFg,
-                                            backgroundColor = if (isDark) Color(0xFF3A281A) else BadgeMealsBg
-                                        )
+                                        Box(
+                                            contentAlignment = Alignment.Center,
+                                            modifier = Modifier
+                                                .size(44.dp)
+                                                .clip(RoundedCornerShape(14.dp))
+                                                .background(palette.pendingBg)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Restaurant,
+                                                contentDescription = null,
+                                                tint = palette.pendingFg,
+                                                modifier = Modifier.size(22.dp)
+                                            )
+                                        }
                                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                             Text(
                                                 text = mealTypeLabel(res.menuType),
-                                                style = MaterialTheme.typography.bodyLarge,
-                                                fontWeight = FontWeight.Bold,
-                                                color = MaterialTheme.colorScheme.onSurface
+                                                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
+                                                color = palette.ink
                                             )
                                             val displayDepot = if (isArabic) {
                                                 res.depotNameAr ?: res.depotNameFr ?: res.depotName
@@ -569,7 +541,7 @@ fun MealsScreen(
                                                 Text(
                                                     text = BidiText.auto(displayDepot),
                                                     style = MaterialTheme.typography.labelSmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    color = palette.muted,
                                                     maxLines = 1,
                                                     overflow = TextOverflow.Ellipsis
                                                 )
@@ -585,7 +557,7 @@ fun MealsScreen(
                                             Icon(
                                                 imageVector = Icons.Rounded.QrCode2,
                                                 contentDescription = strings.showTicketQrButton,
-                                                tint = if (isDark) MatteDarkPrimary else MattePrimary,
+                                                tint = palette.green,
                                                 modifier = Modifier.size(24.dp)
                                             )
                                         }
@@ -597,7 +569,7 @@ fun MealsScreen(
                                                 Icon(
                                                     imageVector = Icons.Rounded.DeleteOutline,
                                                     contentDescription = strings.cancelReservationButton,
-                                                    tint = if (isDark) Color(0xFFE58288) else StatusErrorFg,
+                                                    tint = palette.danger,
                                                     modifier = Modifier.size(24.dp)
                                                 )
                                             }
@@ -617,36 +589,52 @@ fun MealsScreen(
         val qrPayload = "MEAL:${res.id}:${uiState.studentUuid.orEmpty()}"
         AlertDialog(
             onDismissRequest = { ticketReservation = null },
-            title = { Text(strings.onouTicketTitle) },
+            containerColor = palette.surface,
+            shape = RoundedCornerShape(24.dp),
+            title = {
+                Text(
+                    strings.onouTicketTitle,
+                    fontWeight = FontWeight.Bold,
+                    color = palette.ink
+                )
+            },
             text = {
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    QrCodeCanvas(
-                        content = qrPayload,
-                        foregroundColor = Color.Black,
-                        contentDescriptionText = "Meal ticket QR",
-                        modifier = Modifier.size(196.dp)
-                    )
+                    Surface(
+                        color = Color.White,
+                        shape = RoundedCornerShape(18.dp),
+                        border = BorderStroke(1.dp, palette.border)
+                    ) {
+                        QrCodeCanvas(
+                            content = qrPayload,
+                            foregroundColor = Color(0xFF0F1F18),
+                            contentDescriptionText = "Meal ticket QR",
+                            modifier = Modifier
+                                .padding(12.dp)
+                                .size(196.dp)
+                        )
+                    }
                     Text(
                         text = "${mealTypeLabel(res.menuType)} • ${BidiText.ltr(res.dateReserve)}",
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold
+                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = palette.ink
                     )
                     if (!res.depotName.isNullOrBlank()) {
                         Text(
                             text = BidiText.auto(res.depotName),
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = palette.muted
                         )
                     }
                 }
             },
             confirmButton = {
                 TextButton(onClick = { ticketReservation = null }) {
-                    Text(strings.confirmButton)
+                    Text(strings.confirmButton, color = palette.green, fontWeight = FontWeight.Bold)
                 }
             }
         )
@@ -656,9 +644,20 @@ fun MealsScreen(
     pendingCancelReservation?.let { res ->
         AlertDialog(
             onDismissRequest = { pendingCancelReservation = null },
-            title = { Text(strings.cancelMealConfirmTitle) },
+            containerColor = palette.surface,
+            shape = RoundedCornerShape(24.dp),
+            title = {
+                Text(
+                    strings.cancelMealConfirmTitle,
+                    fontWeight = FontWeight.Bold,
+                    color = palette.ink
+                )
+            },
             text = {
-                Text("${strings.cancelMealConfirmBody}\n${mealTypeLabel(res.menuType)} — ${BidiText.ltr(res.dateReserve)}")
+                Text(
+                    "${strings.cancelMealConfirmBody}\n${mealTypeLabel(res.menuType)} — ${BidiText.ltr(res.dateReserve)}",
+                    color = palette.muted
+                )
             },
             confirmButton = {
                 OutlinedButton(
@@ -667,14 +666,18 @@ fun MealsScreen(
                         pendingCancelReservation = null
                     },
                     shape = RoundedCornerShape(14.dp),
-                    border = BorderStroke(1.dp, StatusErrorFg)
+                    border = BorderStroke(1.dp, palette.danger.copy(alpha = 0.5f)),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = palette.dangerSoft,
+                        contentColor = palette.danger
+                    )
                 ) {
-                    Text(strings.cancelReservationButton, color = StatusErrorFg)
+                    Text(strings.cancelReservationButton, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { pendingCancelReservation = null }) {
-                    Text(strings.cancelLabel)
+                    Text(strings.cancelLabel, color = palette.muted)
                 }
             }
         )

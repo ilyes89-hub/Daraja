@@ -7,6 +7,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -58,6 +59,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.ui.components.AuroraBackground
+import com.example.ui.components.DarajaSplashScreen
 import com.example.ui.components.DarajaTab
 import com.example.ui.components.FloatingGlassBottomNav
 import com.example.ui.components.GlobalErrorBoundaryScreen
@@ -73,10 +75,12 @@ import com.example.ui.screens.MealsScreen
 import com.example.ui.screens.ServerContractAuditSubScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.StudentCardScreen
-import com.example.ui.screens.TranscriptsScreen
+import com.example.ui.screens.TimetableScreen
 import com.example.ui.screens.TransportScreen
 import androidx.compose.ui.graphics.Color
+import com.example.ui.theme.AppThemeMode
 import com.example.ui.theme.DarajaAuroraTheme
+import com.example.ui.theme.LocalDarajaPalette
 import com.example.ui.theme.LocalDarajaStrings
 import com.example.ui.theme.LocalIsDarkTheme
 import com.example.ui.theme.MatteCardBorder
@@ -117,12 +121,18 @@ class MainActivity : ComponentActivity() {
         setContent {
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
             val lifecycleOwner = LocalLifecycleOwner.current
+            val systemDark = isSystemInDarkTheme()
+            val effectiveDark = when (uiState.themeMode) {
+                AppThemeMode.SYSTEM -> systemDark
+                AppThemeMode.LIGHT -> false
+                AppThemeMode.DARK -> true
+            }
 
             val view = LocalView.current
             SideEffect {
                 val controller = WindowCompat.getInsetsController(window, view)
-                controller.isAppearanceLightStatusBars = !uiState.isDarkTheme
-                controller.isAppearanceLightNavigationBars = !uiState.isDarkTheme
+                controller.isAppearanceLightStatusBars = !effectiveDark
+                controller.isAppearanceLightNavigationBars = !effectiveDark
             }
 
             // Apply FLAG_SECURE only when explicitly enabled in Settings so streaming emulators
@@ -153,7 +163,7 @@ class MainActivity : ComponentActivity() {
             }
 
             DarajaAuroraTheme(
-                darkTheme = uiState.isDarkTheme,
+                darkTheme = effectiveDark,
                 language = uiState.language
             ) {
                 DarajaRootApp(
@@ -171,6 +181,7 @@ fun DarajaRootApp(
     viewModel: DarajaViewModel
 ) {
     var selectedTab by rememberSaveable { mutableStateOf(DarajaTab.HOME) }
+    var showSplash by rememberSaveable { mutableStateOf(true) }
     val scrollState = rememberScrollState()
     var previousScrollOffset by remember { mutableIntStateOf(0) }
 
@@ -186,6 +197,10 @@ fun DarajaRootApp(
     AuroraBackground {
         val boundaryError = uiState.globalErrorBoundaryMessage
         when {
+            showSplash && boundaryError == null -> {
+                DarajaSplashScreen(onFinished = { showSplash = false })
+            }
+
             boundaryError != null -> {
                 GlobalErrorBoundaryScreen(
                     diagnosticMessage = boundaryError,
@@ -355,20 +370,20 @@ fun DarajaRootApp(
                                         DarajaTab.EXAMS -> ExamsScreen(
                                             uiState = uiState,
                                             onRefresh = { viewModel.refreshAllOfficialData(false) },
-                                            onTriggerUnverifiedExamSchedule = viewModel::refreshExamSchedule
+                                            onTriggerUnverifiedExamSchedule = viewModel::refreshExamSchedule,
+                                            onOpenAppeals = { selectedTab = DarajaTab.GRADES }
                                         )
 
-                                        DarajaTab.TRANSCRIPTS -> TranscriptsScreen(
+                                        DarajaTab.TIMETABLE -> TimetableScreen(
                                             uiState = uiState,
-                                            onRefresh = { viewModel.refreshAllOfficialData(false) },
-                                            onAttemptPdfDownload = viewModel::attemptTranscriptPdfDownload,
-                                            onOpenSubScreen = viewModel::openSubScreen
+                                            onRefresh = { viewModel.refreshAllOfficialData(false) }
                                         )
 
                                         DarajaTab.SETTINGS -> SettingsScreen(
                                             uiState = uiState,
                                             onSelectLanguage = viewModel::setLanguage,
                                             onToggleTheme = viewModel::setDarkTheme,
+                                            onSelectThemeMode = viewModel::setThemeMode,
                                             onConfigurePin = viewModel::configurePinLock,
                                             onDisablePin = viewModel::disablePinLock,
                                             onToggleScreenshotProtection = viewModel::setScreenshotProtectionEnabled,
@@ -381,8 +396,8 @@ fun DarajaRootApp(
                                 }
                             }
 
-                            // Generous bottom padding so nothing is hidden behind the Floating Glass Bottom Nav
-                            Spacer(modifier = Modifier.height(120.dp))
+                            // Generous bottom padding so nothing is hidden behind the Floating Pill Nav
+                            Spacer(modifier = Modifier.height(128.dp))
                         }
                     }
 

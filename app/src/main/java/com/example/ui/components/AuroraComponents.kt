@@ -110,30 +110,27 @@ fun rememberReducedMotion(): Boolean {
 }
 
 /**
- * Solid flat Matte background (#F1F3EE warm stone / #0E1915 matte dark).
- * Zero gradients, zero radial glows, zero transparency.
+ * Daraja emerald-tinted vertical gradient background matching Light & Dark specs.
  */
 @Composable
 fun AuroraBackground(
     modifier: Modifier = Modifier,
     content: @Composable BoxScope.() -> Unit
 ) {
-    val isDark = LocalIsDarkTheme.current
-    val bgColor = if (isDark) MatteDarkBackground else MatteBackground
+    val palette = com.example.ui.theme.LocalDarajaPalette.current
 
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(bgColor),
+            .background(palette.bgBrush),
         content = content
     )
 }
 
 /**
- * Flat tactile Matte Card (elevation = 0.dp):
- * - Default 20.dp radius (pass 24.dp for hero, 16.dp for quick tiles)
- * - Solid #FFFFFF paper surface with crisp 1.dp #DCE1DA hairline border
- * - Zero blur, zero transparency, zero shadows
+ * Tactile Daraja Card:
+ * - Default 20.dp radius (pass 22.dp/24.dp for hero & grouped cards, 16.dp for item cards)
+ * - Surface token with 1.dp emerald-tinted hairline border
  */
 @Composable
 fun GlassCard(
@@ -147,25 +144,21 @@ fun GlassCard(
     onClick: (() -> Unit)? = null,
     content: @Composable BoxScope.() -> Unit
 ) {
-    val isDark = LocalIsDarkTheme.current
+    val palette = com.example.ui.theme.LocalDarajaPalette.current
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
         targetValue = if (onClick != null && isPressed) 0.985f else 1f,
         animationSpec = tween(durationMillis = 100),
-        label = "matte_press_scale"
+        label = "daraja_card_press_scale"
     )
 
     val shape = RoundedCornerShape(cornerRadius)
-    val surfaceColor = backgroundColorOverride ?: if (isDark) MatteDarkSurface else MatteCardSurface
-    val borderColor = borderColorOverride ?: when {
-        glowColor != null -> glowColor
-        isDark -> MatteDarkBorder
-        else -> MatteCardBorder
-    }
+    val surfaceColor = backgroundColorOverride ?: palette.surface
+    val borderColor = borderColorOverride ?: glowColor ?: palette.border
 
     val baseMod = modifier
-        .scale(scale.coerceIn(0.97f, 1.0f))
+        .scale(scale.coerceIn(0.95f, 1.0f))
         .clip(shape)
         .let { m ->
             if (backgroundBrush != null) m.background(backgroundBrush)

@@ -1,9 +1,17 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -18,10 +26,12 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Visibility
@@ -36,6 +46,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -44,7 +55,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -54,39 +69,28 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.i18n.AppLanguage
 import com.example.i18n.BidiText
 import com.example.network.NetworkFailureCategory
+import com.example.ui.components.DarajaLogoMark
+import com.example.ui.components.DarajaWordmark
 import com.example.ui.components.GlassCard
 import com.example.ui.components.MintIconBadge
-import com.example.ui.theme.BadgeSettingsBg
-import com.example.ui.theme.BadgeSettingsFg
+import com.example.ui.theme.LocalAppLanguage
+import com.example.ui.theme.LocalDarajaPalette
 import com.example.ui.theme.LocalDarajaStrings
-import com.example.ui.theme.LocalIsDarkTheme
-import com.example.ui.theme.MatteCardBorder
-import com.example.ui.theme.MatteDarkBorder
-import com.example.ui.theme.MatteDarkPrimary
-import com.example.ui.theme.MatteDarkTinted
-import com.example.ui.theme.MatteHeroSurface
-import com.example.ui.theme.MattePrimary
-import com.example.ui.theme.MatteTextMuted
-import com.example.ui.theme.MatteTextPrimary
-import com.example.ui.theme.MatteTintedSurface
-import com.example.ui.theme.StatusErrorBg
-import com.example.ui.theme.StatusErrorFg
 import com.example.viewmodel.BannerNotice
 import com.example.viewmodel.DarajaUiState
 
 /**
- * Clean, distraction-free Login Screen:
- * Only:
- * 1. App logo & app name
- * 2. Title
- * 3. Registration number field
- * 4. Password field (with show/hide toggle)
- * 5. One small error line under the fields (in the selected language only)
- * 6. Login button
- * Handles keyboard insets (`imePadding()` + `verticalScroll`) so the focused field and button stay visible.
+ * Daraja Login Screen:
+ * - Centered 100.dp animated logo with halo pulse
+ * - "دارجة" (34.sp bold) & "منصة الجامعة الذكية"
+ * - 54.dp height inputs (16.dp radius, 1.5.dp border with green focus ring + password toggle)
+ * - Terms checkbox (22.dp, 7.dp radius)
+ * - Full-width 56.dp gradient login button (#1DBF6E → #0D8A4F → #0A6B3D)
+ * - Diagnostic summary shown below error banner when login fails
  */
 @Composable
 fun LoginScreen(
@@ -98,13 +102,15 @@ fun LoginScreen(
     modifier: Modifier = Modifier
 ) {
     val strings = LocalDarajaStrings.current
-    val isDark = LocalIsDarkTheme.current
+    val lang = LocalAppLanguage.current
+    val palette = LocalDarajaPalette.current
     val focusManager = LocalFocusManager.current
     val scrollState = rememberScrollState()
 
     var username by rememberSaveable { mutableStateOf("") }
     var password by rememberSaveable { mutableStateOf("") }
     var showPassword by rememberSaveable { mutableStateOf(false) }
+    var acceptedTerms by rememberSaveable { mutableStateOf(true) }
     var localValidationError by remember { mutableStateOf<String?>(null) }
 
     val errorLineText: String? = when (val notice = uiState.loginErrorNotice) {
@@ -142,11 +148,28 @@ fun LoginScreen(
     }?.takeIf { it.isNotBlank() }
 
     val displayedError = backoffLineText ?: errorLineText
-    val canSubmit = !uiState.isSigningIn && uiState.loginBackoffRemainingSeconds == 0
+    val canSubmit = !uiState.isSigningIn && uiState.loginBackoffRemainingSeconds == 0 && acceptedTerms
+
+    val termsLabel = when (lang) {
+        AppLanguage.ARABIC -> "أوافق على استخدام بياناتي للاتصال المباشر والآمن بمنصة PROGRES دون حفظ كلمة المرور"
+        AppLanguage.FRENCH -> "J'accepte la connexion directe et sécurisée à PROGRES sans enregistrer le mot de passe"
+        AppLanguage.ENGLISH -> "I agree to direct, secure PROGRES login without saving my password"
+    }
+    val subtitleLabel = when (lang) {
+        AppLanguage.ARABIC -> "منصة الجامعة الذكية"
+        AppLanguage.FRENCH -> "Plateforme universitaire intelligente"
+        AppLanguage.ENGLISH -> "Smart University Companion"
+    }
 
     val submitAction = {
         focusManager.clearFocus()
-        if (username.isBlank() || password.isEmpty()) {
+        if (!acceptedTerms) {
+            localValidationError = when (lang) {
+                AppLanguage.ARABIC -> "يرجى الموافقة على شروط الاستخدام أولاً"
+                AppLanguage.FRENCH -> "Veuillez accepter les conditions d'utilisation"
+                AppLanguage.ENGLISH -> "Please accept the terms first"
+            }
+        } else if (username.isBlank() || password.isEmpty()) {
             localValidationError = strings.emptyCredentialsError
         } else {
             onLogin(username, password)
@@ -160,41 +183,36 @@ fun LoginScreen(
             .windowInsetsPadding(WindowInsets.safeDrawing)
             .imePadding()
             .verticalScroll(scrollState)
-            .padding(16.dp)
+            .padding(horizontal = 20.dp, vertical = 16.dp)
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            verticalArrangement = Arrangement.spacedBy(18.dp),
             modifier = Modifier
                 .fillMaxWidth()
                 .widthIn(max = 420.dp)
-                .padding(vertical = 16.dp)
+                .padding(vertical = 12.dp)
         ) {
-            // Clean typographic header (no decorative logo or spinning artwork)
+            // Centered 100.dp animated logo with halo pulse + brand wordmark
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Text(
-                    text = strings.appName,
-                    style = MaterialTheme.typography.headlineLarge.copy(fontWeight = FontWeight.Bold),
-                    color = if (isDark) MaterialTheme.colorScheme.onSurface else MatteTextPrimary,
-                    textAlign = TextAlign.Center
+                DarajaLogoMark(
+                    size = 100.dp,
+                    animated = true,
+                    showHalo = true
                 )
+                DarajaWordmark(fontSize = 34.sp)
                 Text(
-                    text = strings.appSubtitle,
+                    text = subtitleLabel,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = if (isDark) MaterialTheme.colorScheme.onSurfaceVariant else MatteTextMuted,
+                    color = palette.muted,
                     textAlign = TextAlign.Center
                 )
             }
 
-            // Login Card
-            val accentColor = if (isDark) MatteDarkPrimary else MattePrimary
-            val borderColor = if (isDark) MatteDarkBorder else MatteCardBorder
-            val fieldBg = if (isDark) MatteDarkTinted else MatteTintedSurface
-            val errorFg = if (isDark) Color(0xFFE58288) else StatusErrorFg
-
+            // Login Form Card
             GlassCard(
                 cornerRadius = 24.dp,
                 contentPadding = 20.dp,
@@ -207,67 +225,33 @@ fun LoginScreen(
                     Text(
                         text = strings.loginTitle,
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = palette.ink
                     )
 
-                    OutlinedTextField(
+                    DarajaInputField(
                         value = username,
                         onValueChange = {
                             username = it
                             localValidationError = null
                         },
-                        label = { Text(strings.registrationNumberLabel) },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.Rounded.Person,
-                                contentDescription = strings.registrationNumberLabel,
-                                tint = accentColor,
-                                modifier = Modifier.size(22.dp)
-                            )
-                        },
-                        singleLine = true,
+                        placeholder = strings.registrationNumberLabel,
+                        leadingIcon = Icons.Rounded.Person,
                         keyboardOptions = KeyboardOptions(
                             keyboardType = KeyboardType.Text,
                             imeAction = ImeAction.Next
                         ),
-                        shape = RoundedCornerShape(14.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = accentColor,
-                            unfocusedBorderColor = borderColor,
-                            focusedContainerColor = fieldBg,
-                            unfocusedContainerColor = fieldBg
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("login_username_input")
+                        modifier = Modifier.testTag("login_username_input")
                     )
 
-                    OutlinedTextField(
+                    DarajaInputField(
                         value = password,
                         onValueChange = {
                             password = it
                             localValidationError = null
                         },
-                        label = { Text(strings.passwordLabel) },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.Rounded.Lock,
-                                contentDescription = strings.passwordLabel,
-                                tint = accentColor,
-                                modifier = Modifier.size(22.dp)
-                            )
-                        },
-                        trailingIcon = {
-                            IconButton(onClick = { showPassword = !showPassword }) {
-                                Icon(
-                                    imageVector = if (showPassword) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
-                                    contentDescription = if (showPassword) strings.hidePasswordLabel else strings.showPasswordLabel,
-                                    modifier = Modifier.size(22.dp)
-                                )
-                            }
-                        },
+                        placeholder = strings.passwordLabel,
+                        leadingIcon = Icons.Rounded.Lock,
                         visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
-                        singleLine = true,
                         keyboardOptions = KeyboardOptions(
                             keyboardType = KeyboardType.Password,
                             imeAction = ImeAction.Done
@@ -277,29 +261,76 @@ fun LoginScreen(
                                 if (canSubmit) submitAction()
                             }
                         ),
-                        shape = RoundedCornerShape(14.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = accentColor,
-                            unfocusedBorderColor = borderColor,
-                            focusedContainerColor = fieldBg,
-                            unfocusedContainerColor = fieldBg
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("login_password_input")
+                        trailingContent = {
+                            IconButton(onClick = { showPassword = !showPassword }) {
+                                Icon(
+                                    imageVector = if (showPassword) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                    contentDescription = if (showPassword) strings.hidePasswordLabel else strings.showPasswordLabel,
+                                    tint = palette.muted,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        },
+                        modifier = Modifier.testTag("login_password_input")
                     )
 
-                    // Single small error line under the fields
+                    // Terms checkbox (22.dp, 7.dp radius) with 48.dp touch target row
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable {
+                                acceptedTerms = !acceptedTerms
+                                localValidationError = null
+                            }
+                            .padding(vertical = 6.dp)
+                            .testTag("login_terms_checkbox")
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(22.dp)
+                                .clip(RoundedCornerShape(7.dp))
+                                .background(if (acceptedTerms) palette.green else palette.surface2)
+                                .border(
+                                    width = 1.5.dp,
+                                    color = if (acceptedTerms) palette.green else palette.border,
+                                    shape = RoundedCornerShape(7.dp)
+                                )
+                        ) {
+                            if (acceptedTerms) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Check,
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                            }
+                        }
+                        Text(
+                            text = termsLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = palette.muted,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+
+                    // Error banner + diagnostic summary
                     if (displayedError != null) {
                         Column(
                             verticalArrangement = Arrangement.spacedBy(4.dp),
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(palette.dangerSoft)
+                                .padding(horizontal = 12.dp, vertical = 10.dp)
                         ) {
                             Text(
                                 text = displayedError,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = errorFg,
-                                fontWeight = FontWeight.Medium,
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                color = palette.danger,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .testTag("login_error_banner")
@@ -308,7 +339,7 @@ fun LoginScreen(
                                 Text(
                                     text = BidiText.ltr(diagnosticDetailText),
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    color = palette.muted,
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .testTag("login_error_diagnostic")
@@ -317,39 +348,48 @@ fun LoginScreen(
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(4.dp))
-
-                    Button(
-                        onClick = submitAction,
-                        enabled = canSubmit,
-                        shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MatteHeroSurface,
-                            contentColor = Color.White
-                        ),
-                        elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp),
+                    // Full-width gradient login button (56.dp, 16.dp radius)
+                    val buttonShape = RoundedCornerShape(16.dp)
+                    Box(
+                        contentAlignment = Alignment.Center,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(50.dp)
+                            .height(56.dp)
+                            .shadow(
+                                elevation = if (canSubmit) 8.dp else 0.dp,
+                                shape = buttonShape,
+                                ambientColor = palette.greenGlow,
+                                spotColor = palette.greenGlow
+                            )
+                            .clip(buttonShape)
+                            .background(
+                                brush = palette.brandGradientBrush,
+                                alpha = if (canSubmit) 1f else 0.5f
+                            )
+                            .clickable(enabled = canSubmit, onClick = submitAction)
                             .testTag("login_submit_button")
                     ) {
                         if (uiState.isSigningIn) {
-                            CircularProgressIndicator(
-                                color = Color.White,
-                                strokeWidth = 2.dp,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = strings.signingIn,
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.SemiBold
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                CircularProgressIndicator(
+                                    color = Color.White,
+                                    strokeWidth = 2.dp,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = strings.signingIn,
+                                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
+                                    color = Color.White
+                                )
+                            }
                         } else {
                             Text(
                                 text = strings.signInButton,
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.SemiBold
+                                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
+                                color = Color.White
                             )
                         }
                     }
@@ -359,6 +399,80 @@ fun LoginScreen(
     }
 }
 
+@Composable
+private fun DarajaInputField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    placeholder: String,
+    leadingIcon: ImageVector,
+    modifier: Modifier = Modifier,
+    visualTransformation: VisualTransformation = VisualTransformation.None,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    keyboardActions: KeyboardActions = KeyboardActions.Default,
+    trailingContent: (@Composable () -> Unit)? = null
+) {
+    val palette = LocalDarajaPalette.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val isFocused by interactionSource.collectIsFocusedAsState()
+    val borderColor by animateColorAsState(
+        targetValue = if (isFocused) palette.green else palette.border,
+        animationSpec = tween(durationMillis = 160),
+        label = "login_field_border"
+    )
+    val bgColor by animateColorAsState(
+        targetValue = if (isFocused) palette.surface else palette.surface2,
+        animationSpec = tween(durationMillis = 160),
+        label = "login_field_bg"
+    )
+
+    val shape = RoundedCornerShape(16.dp)
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = modifier
+            .fillMaxWidth()
+            .height(54.dp)
+            .clip(shape)
+            .background(bgColor)
+            .border(BorderStroke(1.5.dp, borderColor), shape = shape)
+            .padding(start = 14.dp, end = if (trailingContent != null) 4.dp else 14.dp)
+    ) {
+        Icon(
+            imageVector = leadingIcon,
+            contentDescription = placeholder,
+            tint = if (isFocused) palette.green else palette.muted,
+            modifier = Modifier.size(20.dp)
+        )
+        Spacer(modifier = Modifier.width(10.dp))
+        Box(
+            contentAlignment = Alignment.CenterStart,
+            modifier = Modifier.weight(1f)
+        ) {
+            if (value.isEmpty()) {
+                Text(
+                    text = placeholder,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = palette.muted,
+                    maxLines = 1
+                )
+            }
+            BasicTextField(
+                value = value,
+                onValueChange = onValueChange,
+                singleLine = true,
+                textStyle = MaterialTheme.typography.bodyMedium.copy(color = palette.ink),
+                cursorBrush = SolidColor(palette.green),
+                visualTransformation = visualTransformation,
+                keyboardOptions = keyboardOptions,
+                keyboardActions = keyboardActions,
+                interactionSource = interactionSource,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+        if (trailingContent != null) {
+            trailingContent()
+        }
+    }
+}
 
 /**
  * Full-screen PIN Lock Overlay shown when the app returns from >60s in background
@@ -371,11 +485,7 @@ fun AppLockOverlayScreen(
     modifier: Modifier = Modifier
 ) {
     val strings = LocalDarajaStrings.current
-    val isDark = LocalIsDarkTheme.current
-    val borderColor = if (isDark) MatteDarkBorder else MatteCardBorder
-    val fieldBg = if (isDark) MatteDarkTinted else MatteTintedSurface
-    val errorFg = if (isDark) Color(0xFFE58288) else StatusErrorFg
-    val errorBg = if (isDark) Color(0xFF3C1A1E) else StatusErrorBg
+    val palette = LocalDarajaPalette.current
     var pinInput by rememberSaveable { mutableStateOf("") }
     var pinError by remember { mutableStateOf(false) }
 
@@ -403,22 +513,22 @@ fun AppLockOverlayScreen(
                 MintIconBadge(
                     icon = Icons.Rounded.Lock,
                     contentDescription = strings.lockScreenTitle,
-                    tint = if (isDark) MatteDarkPrimary else BadgeSettingsFg,
-                    backgroundColor = if (isDark) MatteDarkTinted else BadgeSettingsBg,
+                    tint = palette.green,
+                    backgroundColor = palette.greenSoft,
                     containerSize = 52.dp,
                     iconSize = 26.dp,
-                    cornerRadius = 14.dp
+                    cornerRadius = 16.dp
                 )
                 Text(
                     text = strings.lockScreenTitle,
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                    color = MaterialTheme.colorScheme.onSurface,
+                    color = palette.ink,
                     textAlign = TextAlign.Center
                 )
                 Text(
                     text = strings.enterPinPrompt,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = palette.muted,
                     textAlign = TextAlign.Center
                 )
 
@@ -438,12 +548,12 @@ fun AppLockOverlayScreen(
                     ),
                     isError = pinError,
                     singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(16.dp),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = MattePrimary,
-                        unfocusedBorderColor = borderColor,
-                        focusedContainerColor = fieldBg,
-                        unfocusedContainerColor = fieldBg
+                        focusedBorderColor = palette.green,
+                        unfocusedBorderColor = palette.border,
+                        focusedContainerColor = palette.surface,
+                        unfocusedContainerColor = palette.surface2
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -457,33 +567,33 @@ fun AppLockOverlayScreen(
                             pinInput = ""
                         }
                     },
-                    shape = RoundedCornerShape(14.dp),
+                    shape = RoundedCornerShape(16.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = MatteHeroSurface,
+                        containerColor = palette.green,
                         contentColor = Color.White
                     ),
                     elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(48.dp)
+                        .height(50.dp)
                         .testTag("unlock_pin_button")
                 ) {
-                    Text(strings.unlockButton, fontWeight = FontWeight.SemiBold)
+                    Text(strings.unlockButton, fontWeight = FontWeight.Bold)
                 }
 
                 OutlinedButton(
                     onClick = onWipeAndLogout,
-                    shape = RoundedCornerShape(14.dp),
-                    border = BorderStroke(1.dp, borderColor),
+                    shape = RoundedCornerShape(16.dp),
+                    border = BorderStroke(1.dp, palette.danger.copy(alpha = 0.35f)),
                     colors = ButtonDefaults.outlinedButtonColors(
-                        containerColor = errorBg,
-                        contentColor = errorFg
+                        containerColor = palette.dangerSoft,
+                        contentColor = palette.danger
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(48.dp)
                 ) {
-                    Text(strings.wipeAndLogoutButton, color = errorFg, fontWeight = FontWeight.SemiBold)
+                    Text(strings.wipeAndLogoutButton, color = palette.danger, fontWeight = FontWeight.SemiBold)
                 }
             }
         }

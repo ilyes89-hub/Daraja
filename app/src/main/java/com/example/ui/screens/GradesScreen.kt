@@ -16,9 +16,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AssignmentLate
 import androidx.compose.material.icons.rounded.Calculate
 import androidx.compose.material.icons.rounded.Feedback
 import androidx.compose.material.icons.rounded.School
+import androidx.compose.material.icons.rounded.Verified
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -42,53 +44,27 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.i18n.AppLanguage
 import com.example.i18n.BidiText
 import com.example.ui.components.AuroraStateIllustration
 import com.example.ui.components.DarajaLoadingSkeleton
 import com.example.ui.components.DarajaScreenHeader
 import com.example.ui.components.GlassCard
-import com.example.ui.components.MintIconBadge
 import com.example.ui.components.VerbatimCircularAverageRing
 import com.example.ui.components.VerbatimGradeBadge
-import com.example.ui.theme.BadgeAcademicBg
-import com.example.ui.theme.BadgeAcademicFg
 import com.example.ui.theme.LocalAppLanguage
+import com.example.ui.theme.LocalDarajaPalette
 import com.example.ui.theme.LocalDarajaStrings
-import com.example.ui.theme.LocalIsDarkTheme
-import com.example.ui.theme.MatteCardBorder
-import com.example.ui.theme.MatteDarkBorder
-import com.example.ui.theme.MatteDarkHero
-import com.example.ui.theme.MatteDarkPrimary
-import com.example.ui.theme.MatteDarkSurface
-import com.example.ui.theme.MatteDarkTinted
-import com.example.ui.theme.MatteHeroBadgeBg
-import com.example.ui.theme.MatteHeroSubtext
-import com.example.ui.theme.MatteHeroSurface
-import com.example.ui.theme.MatteHeroText
-import com.example.ui.theme.MattePrimary
-import com.example.ui.theme.MatteTintedSurface
-import com.example.ui.theme.StatusErrorBg
-import com.example.ui.theme.StatusErrorFg
-import com.example.ui.theme.StatusSuccessBg
-import com.example.ui.theme.StatusSuccessFg
-import com.example.ui.theme.StatusWarningBg
-import com.example.ui.theme.StatusWarningFg
+import com.example.ui.theme.TabularGradeTextStyle
 import com.example.viewmodel.DarajaSubScreen
 import com.example.viewmodel.DarajaUiState
 
-/**
- * Clean Grades Screen:
- * 1. Screen header with discreet "Last synced" & "Stale – offline" badge
- * 2. Semester selector as a segmented control at the top
- * 3. One summary card (semester average + decision + link to non-official estimate calculator)
- * 4. Clean list of modules grouped by teaching unit with a simple section title:
- *    module name at the start, grade at the end, coefficient and credit as small captions (12.sp).
- */
 private data class PendingAppealTarget(
     val category: String, // "noteExamens" or "noteCC"
     val diaId: Int,
@@ -96,6 +72,14 @@ private data class PendingAppealTarget(
     val subjectName: String
 )
 
+/**
+ * Daraja Results Screen (النتائج):
+ * - Header with sync status & refresh
+ * - Compact quick links for Debts, Discharge (Quitus), and Estimated Average Calculator
+ * - Vertical list of semester-card items (22.dp radius) with colored status chips
+ *   (مصادق / قيد الانتظار / غير متوفر), GPA, module count, and full-width emerald-soft "عرض التفاصيل" button
+ * - Detailed module/UE/exam/CC/coefficient view for the selected semester + Grade Appeal submission
+ */
 @Composable
 fun GradesScreen(
     uiState: DarajaUiState,
@@ -106,11 +90,9 @@ fun GradesScreen(
     modifier: Modifier = Modifier
 ) {
     val strings = LocalDarajaStrings.current
-    val isArabic = LocalAppLanguage.current == AppLanguage.ARABIC
-    val isDark = LocalIsDarkTheme.current
-    val accentColor = if (isDark) MatteDarkPrimary else MattePrimary
-    val borderColor = if (isDark) MatteDarkBorder else MatteCardBorder
-    val tintedBg = if (isDark) MatteDarkTinted else MatteTintedSurface
+    val palette = LocalDarajaPalette.current
+    val lang = LocalAppLanguage.current
+    val isArabic = lang == AppLanguage.ARABIC
 
     var selectedSemesterIdx by rememberSaveable { mutableIntStateOf(0) }
     var selectedSubTab by rememberSaveable { mutableIntStateOf(0) }
@@ -134,6 +116,7 @@ fun GradesScreen(
 
     val safeSemesterIndex = if (semesterLabels.isEmpty()) 0 else selectedSemesterIdx.coerceIn(0, semesterLabels.lastIndex)
     val selectedTranscript = uiState.transcripts.getOrNull(safeSemesterIndex)
+    val academicYearCode = uiState.selectedEnrollment?.anneeAcademiqueCode ?: uiState.currentAcademicYear?.code ?: strings.missingDash
 
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -150,20 +133,12 @@ fun GradesScreen(
         val appealFeedback = uiState.appealFeedbackMessage
         if (appealFeedback != null) {
             val isErr = uiState.appealFeedbackIsError
-            val fg = if (isErr) {
-                if (isDark) Color(0xFFE58288) else StatusErrorFg
-            } else {
-                if (isDark) Color(0xFF6CD3A4) else StatusSuccessFg
-            }
-            val bg = if (isErr) {
-                if (isDark) Color(0xFF3C1A1E) else StatusErrorBg
-            } else {
-                if (isDark) Color(0xFF19382A) else StatusSuccessBg
-            }
+            val fg = if (isErr) palette.danger else palette.validatedFg
+            val bg = if (isErr) palette.dangerSoft else palette.validatedBg
             Surface(
                 color = bg,
-                shape = RoundedCornerShape(14.dp),
-                border = BorderStroke(1.dp, borderColor),
+                shape = RoundedCornerShape(16.dp),
+                border = BorderStroke(1.dp, palette.border),
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable { onClearAppealFeedback() }
@@ -171,21 +146,198 @@ fun GradesScreen(
                 Text(
                     text = if (appealFeedback == "appeal_ok") strings.appealSubmittedSuccess else strings.appealSubmitFailed,
                     style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Medium,
+                    fontWeight = FontWeight.SemiBold,
                     color = fg,
                     modifier = Modifier.padding(14.dp)
                 )
             }
         }
 
-        // 1. Semester Selector as a Segmented Control at the Top
-        if (semesterLabels.isNotEmpty()) {
+        // Quick academic tools row (Debts, Discharge, Estimated Average)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            CompactToolPill(
+                icon = Icons.Rounded.AssignmentLate,
+                label = if (isArabic) "الديون" else strings.academicDebtsTool,
+                testTag = "quick_tool_debts",
+                onClick = { onOpenSubScreen(DarajaSubScreen.ACADEMIC_DEBTS) },
+                modifier = Modifier.weight(1f)
+            )
+            CompactToolPill(
+                icon = Icons.Rounded.Verified,
+                label = if (isArabic) "تبرئة الذمة" else strings.academicDischargeTool,
+                testTag = "quick_tool_discharge",
+                onClick = { onOpenSubScreen(DarajaSubScreen.ACADEMIC_DISCHARGE) },
+                modifier = Modifier.weight(1f)
+            )
+            CompactToolPill(
+                icon = Icons.Rounded.Calculate,
+                label = if (isArabic) "التقديري" else strings.openEstimatedCalculator,
+                testTag = "open_estimate_screen_button",
+                onClick = { onOpenSubScreen(DarajaSubScreen.ESTIMATED_AVERAGE) },
+                modifier = Modifier.weight(1f)
+            )
+        }
+
+        // 1. Vertical list of semester-cards (22.dp radius) with status chips & "عرض التفاصيل"
+        if (uiState.transcripts.isNotEmpty()) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                uiState.transcripts.forEachIndexed { index, transcript ->
+                    val isSelected = safeSemesterIndex == index
+                    val avg = transcript.moyenneSemestre ?: transcript.moyenne
+                    val avgVal = avg?.numericValue
+                    val (statusText, statusFg, statusBg) = when {
+                        avgVal == null -> Triple(
+                            if (isArabic) "غير متوفر" else if (lang == AppLanguage.FRENCH) "Indisponible" else "N/A",
+                            palette.unknownFg,
+                            palette.unknownBg
+                        )
+                        avgVal >= 10.0 -> Triple(
+                            if (isArabic) "مصادق" else if (lang == AppLanguage.FRENCH) "Validé" else "Validated",
+                            palette.validatedFg,
+                            palette.validatedBg
+                        )
+                        else -> Triple(
+                            if (isArabic) "قيد الانتظار" else if (lang == AppLanguage.FRENCH) "En attente" else "Pending",
+                            palette.pendingFg,
+                            palette.pendingBg
+                        )
+                    }
+                    val semTitle = if (isArabic) transcript.periodeLibelleAr else transcript.periodeLibelleFr
+                    val moduleCount = transcript.bilanUes.sumOf { it.bilanMcs.size }
+
+                    GlassCard(
+                        cornerRadius = 22.dp,
+                        contentPadding = 16.dp,
+                        borderColorOverride = if (isSelected) palette.green.copy(alpha = 0.45f) else palette.border,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("semester_segment_$index")
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.Top
+                            ) {
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Text(
+                                        text = BidiText.auto(semTitle),
+                                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                        color = palette.ink,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = "${BidiText.ltr(academicYearCode)} • $moduleCount ${if (isArabic) "مادة" else "mod."}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = palette.muted
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(statusBg)
+                                        .padding(horizontal = 10.dp, vertical = 5.dp)
+                                ) {
+                                    Text(
+                                        text = statusText,
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = statusFg
+                                    )
+                                }
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column {
+                                        Text(
+                                            text = if (isArabic) "المعدل" else "Moyenne",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = palette.muted
+                                        )
+                                        Text(
+                                            text = BidiText.ltr(avg?.rawText ?: strings.missingDash),
+                                            style = TabularGradeTextStyle.copy(
+                                                fontSize = 18.sp,
+                                                fontWeight = FontWeight.Bold
+                                            ),
+                                            color = palette.ink
+                                        )
+                                    }
+                                    Column {
+                                        Text(
+                                            text = strings.creditsAcquiredLabel,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = palette.muted
+                                        )
+                                        Text(
+                                            text = BidiText.ltr(transcript.creditAcquis?.rawText ?: strings.missingDash),
+                                            style = TabularGradeTextStyle.copy(
+                                                fontSize = 18.sp,
+                                                fontWeight = FontWeight.Bold
+                                            ),
+                                            color = palette.ink
+                                        )
+                                    }
+                                }
+
+                                VerbatimCircularAverageRing(
+                                    average = avg,
+                                    label = "",
+                                    size = 56.dp,
+                                    strokeWidthDp = 6.dp
+                                )
+                            }
+
+                            // Full-width palette.greenSoft button ("عرض التفاصيل", 14.dp radius)
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(if (isSelected) palette.green else palette.greenSoft)
+                                    .clickable { selectedSemesterIdx = index }
+                                    .testTag("semester_details_btn_$index")
+                            ) {
+                                Text(
+                                    text = if (isArabic) {
+                                        if (isSelected) "يتم عرض التفاصيل أدناه" else "عرض التفاصيل"
+                                    } else if (lang == AppLanguage.FRENCH) {
+                                        if (isSelected) "Détails affichés ci-dessous" else "Voir les détails"
+                                    } else {
+                                        if (isSelected) "Showing details below" else "View details"
+                                    },
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                    color = if (isSelected) Color.White else palette.green
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        } else if (semesterLabels.isNotEmpty()) {
+            // Fallback semester selector when transcripts are unavailable yet
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(tintedBg)
-                    .border(1.dp, borderColor, RoundedCornerShape(14.dp))
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(palette.surface2)
+                    .border(1.dp, palette.border, RoundedCornerShape(16.dp))
                     .padding(4.dp),
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
@@ -196,8 +348,8 @@ fun GradesScreen(
                         modifier = Modifier
                             .weight(1f)
                             .height(48.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(if (active) MatteHeroSurface else Color.Transparent)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (active) palette.green else Color.Transparent)
                             .clickable { selectedSemesterIdx = index }
                             .padding(horizontal = 8.dp)
                             .testTag("semester_segment_$index")
@@ -205,7 +357,7 @@ fun GradesScreen(
                         Text(
                             text = BidiText.auto(label),
                             style = MaterialTheme.typography.labelLarge,
-                            color = if (active) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = if (active) Color.White else palette.muted,
                             fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -215,116 +367,34 @@ fun GradesScreen(
             }
         }
 
-        // 2. One Solid Matte Pine Hero Summary Card (Semester Average + Decision)
-        GlassCard(
-            cornerRadius = 24.dp,
-            contentPadding = 18.dp,
-            backgroundColorOverride = if (isDark) MatteDarkHero else MatteHeroSurface,
-            borderColorOverride = MatteHeroBadgeBg,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        // Annual Decision Summary badge when available
+        val decisionText = uiState.annualSummary?.let { summary ->
+            if (isArabic) summary.typeDecisionLibelleAr ?: summary.typeDecisionLibelleFr
+            else summary.typeDecisionLibelleFr ?: summary.typeDecisionLibelleAr
+        }
+        if (!decisionText.isNullOrBlank()) {
+            Surface(
+                color = palette.greenSoft,
+                shape = RoundedCornerShape(16.dp),
+                border = BorderStroke(1.dp, palette.green.copy(alpha = 0.2f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        val semTitle = selectedTranscript?.let {
-                            if (isArabic) it.periodeLibelleAr else it.periodeLibelleFr
-                        } ?: semesterLabels.getOrNull(safeSemesterIndex) ?: strings.semesterAverageLabel
-
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            MintIconBadge(
-                                icon = Icons.Rounded.School,
-                                containerSize = 44.dp,
-                                iconSize = 24.dp,
-                                cornerRadius = 14.dp,
-                                tint = Color.White,
-                                backgroundColor = MatteHeroBadgeBg
-                            )
-                            Text(
-                                text = BidiText.auto(semTitle),
-                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                color = MatteHeroText,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-
-                        val creditsVal = selectedTranscript?.creditAcquis?.rawText ?: strings.missingDash
-                        Text(
-                            text = "${strings.creditsAcquiredLabel}: ${BidiText.ltr(creditsVal)}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MatteHeroSubtext
-                        )
-
-                        val decisionText = uiState.annualSummary?.let { summary ->
-                            if (isArabic) {
-                                summary.typeDecisionLibelleAr ?: summary.typeDecisionLibelleFr
-                            } else {
-                                summary.typeDecisionLibelleFr ?: summary.typeDecisionLibelleAr
-                            }
-                        }
-                        if (!decisionText.isNullOrBlank()) {
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(MatteHeroBadgeBg)
-                                    .padding(horizontal = 10.dp, vertical = 4.dp)
-                            ) {
-                                Text(
-                                    text = "${strings.juryDecisionLabel}: ${BidiText.auto(decisionText)}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MatteHeroText,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                            }
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.width(12.dp))
-                    VerbatimCircularAverageRing(
-                        average = selectedTranscript?.moyenneSemestre ?: selectedTranscript?.moyenne,
-                        label = "",
-                        size = 86.dp,
-                        onDarkHero = true
-                    )
-                }
-
-                Button(
-                    onClick = { onOpenSubScreen(DarajaSubScreen.ESTIMATED_AVERAGE) },
-                    shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MatteHeroBadgeBg,
-                        contentColor = Color.White
-                    ),
-                    elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp)
-                        .testTag("open_estimate_screen_button")
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.Calculate,
+                        imageVector = Icons.Rounded.School,
                         contentDescription = null,
-                        tint = Color.White,
+                        tint = palette.green,
                         modifier = Modifier.size(20.dp)
                     )
-                    Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = strings.openEstimatedCalculator,
-                        style = MaterialTheme.typography.labelLarge,
-                        color = Color.White,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        text = "${strings.juryDecisionLabel}: ${BidiText.auto(decisionText)}",
+                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                        color = palette.greenDark,
+                        modifier = Modifier.weight(1f)
                     )
                 }
             }
@@ -334,9 +404,9 @@ fun GradesScreen(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
-                .background(tintedBg)
-                .border(1.dp, borderColor, RoundedCornerShape(14.dp))
+                .clip(RoundedCornerShape(16.dp))
+                .background(palette.surface2)
+                .border(1.dp, palette.border, RoundedCornerShape(16.dp))
                 .padding(4.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
@@ -352,8 +422,8 @@ fun GradesScreen(
                     modifier = Modifier
                         .weight(1f)
                         .height(48.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(if (active) MatteHeroSurface else Color.Transparent)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (active) palette.green else Color.Transparent)
                         .clickable { selectedSubTab = index }
                         .padding(horizontal = 4.dp)
                         .testTag("grades_subtab_$index")
@@ -361,7 +431,7 @@ fun GradesScreen(
                     Text(
                         text = title,
                         style = MaterialTheme.typography.labelSmall,
-                        color = if (active) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = if (active) Color.White else palette.muted,
                         fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -370,13 +440,12 @@ fun GradesScreen(
             }
         }
 
-        // 3. Clean List of Modules Grouped by Teaching Unit
+        // Detailed List of Modules / Exams / CC / Coefficients
         when (selectedSubTab) {
             0 -> {
                 if (uiState.isLoading && selectedTranscript == null && uiState.examResults.isEmpty()) {
                     DarajaLoadingSkeleton(cardCount = 3)
                 } else if (selectedTranscript != null && selectedTranscript.bilanUes.isNotEmpty()) {
-                    // Grouped by Teaching Unit (UE) with a simple section title
                     selectedTranscript.bilanUes.forEach { ue ->
                         val ueName = if (isArabic) ue.ueLibelleAr else ue.ueLibelleFr
                         val ueAvgStr = ue.moyenne?.rawText ?: strings.missingDash
@@ -387,21 +456,21 @@ fun GradesScreen(
                         ) {
                             Text(
                                 text = BidiText.auto(ueName),
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onSurface,
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                color = palette.ink,
                                 modifier = Modifier.weight(1f)
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
                                 text = BidiText.ltr(ueAvgStr),
-                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                                color = accentColor
+                                style = TabularGradeTextStyle.copy(fontWeight = FontWeight.Bold),
+                                color = palette.green
                             )
                         }
 
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             ue.bilanMcs.forEach { mc ->
-                                GlassCard(modifier = Modifier.fillMaxWidth()) {
+                                GlassCard(cornerRadius = 18.dp, modifier = Modifier.fillMaxWidth()) {
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -414,9 +483,8 @@ fun GradesScreen(
                                             val mcName = if (isArabic) mc.mcLibelleAr else mc.mcLibelleFr
                                             Text(
                                                 text = BidiText.auto(mcName),
-                                                style = MaterialTheme.typography.bodyLarge,
-                                                color = MaterialTheme.colorScheme.onSurface,
-                                                fontWeight = FontWeight.Medium,
+                                                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
+                                                color = palette.ink,
                                                 maxLines = 2,
                                                 overflow = TextOverflow.Ellipsis
                                             )
@@ -425,7 +493,7 @@ fun GradesScreen(
                                             Text(
                                                 text = "${strings.coefficientShort}: ${BidiText.ltr(coeffStr)} • ${strings.creditShort}: ${BidiText.ltr(credStr)}",
                                                 style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                color = palette.muted
                                             )
                                         }
                                         Spacer(modifier = Modifier.width(12.dp))
@@ -435,21 +503,87 @@ fun GradesScreen(
                             }
                         }
                     }
+
+                    // Show published exam appeals below transcript if any allow appeals
+                    val appealableExams = remember(uiState.examResults) {
+                        uiState.examResults.filter { it.autorisationDemandeRecours && it.recoursDemande != true }
+                    }
+                    if (appealableExams.isNotEmpty()) {
+                        Text(
+                            text = if (isArabic) "طعون الامتحانات المتاحة" else strings.submitAppealButton,
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            color = palette.ink
+                        )
+                        appealableExams.forEach { exam ->
+                            val name = if (isArabic) exam.mcLibelleAr else exam.mcLibelleFr
+                            GlassCard(cornerRadius = 18.dp, modifier = Modifier.fillMaxWidth()) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = BidiText.auto(name),
+                                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                                            color = palette.ink,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = strings.appealAllowed,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = palette.pendingFg
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    OutlinedButton(
+                                        onClick = {
+                                            appealMotif = ""
+                                            pendingAppeal = PendingAppealTarget(
+                                                category = "noteExamens",
+                                                diaId = if (exam.idDia > 0) exam.idDia else (uiState.selectedEnrollment?.id ?: 0),
+                                                mcId = if (exam.rattachementMcId > 0) exam.rattachementMcId else exam.id,
+                                                subjectName = name
+                                            )
+                                        },
+                                        shape = RoundedCornerShape(12.dp),
+                                        border = BorderStroke(1.dp, palette.pendingFg.copy(alpha = 0.5f)),
+                                        colors = ButtonDefaults.outlinedButtonColors(
+                                            containerColor = palette.pendingBg,
+                                            contentColor = palette.pendingFg
+                                        ),
+                                        modifier = Modifier.height(48.dp).testTag("appeal_exam_${exam.id}")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Feedback,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text(strings.submitAppealButton, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            }
+                        }
+                    }
                 } else if (uiState.examResults.isEmpty()) {
                     AuroraStateIllustration(
-                        title = strings.noGradesPublishedYet
+                        title = strings.noGradesPublishedYet,
+                        accentColor = palette.green,
+                        badgeBgColor = palette.greenSoft
                     )
                 } else {
                     val groupedBySession = uiState.examResults.groupBy { it.planningSessionIntitule }
                     groupedBySession.forEach { (sessionTitle, exams) ->
                         Text(
                             text = BidiText.auto(sessionTitle),
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurface
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            color = palette.ink
                         )
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             exams.forEach { exam ->
-                                GlassCard(modifier = Modifier.fillMaxWidth()) {
+                                GlassCard(cornerRadius = 18.dp, modifier = Modifier.fillMaxWidth()) {
                                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
@@ -463,25 +597,21 @@ fun GradesScreen(
                                                 val name = if (isArabic) exam.mcLibelleAr else exam.mcLibelleFr
                                                 Text(
                                                     text = BidiText.auto(name),
-                                                    style = MaterialTheme.typography.bodyLarge,
-                                                    color = MaterialTheme.colorScheme.onSurface,
-                                                    fontWeight = FontWeight.Medium,
+                                                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
+                                                    color = palette.ink,
                                                     maxLines = 2,
                                                     overflow = TextOverflow.Ellipsis
                                                 )
                                                 val coeffStr = exam.rattachementMcCoefficient?.rawText ?: strings.missingDash
                                                 val captionText = buildString {
                                                     append("${strings.coefficientShort}: ${BidiText.ltr(coeffStr)}")
-                                                    if (exam.recoursDemande == true) {
-                                                        append(" • ${strings.appealRequestedBadge}")
-                                                    } else if (exam.autorisationDemandeRecours) {
-                                                        append(" • ${strings.appealAllowed}")
-                                                    }
+                                                    if (exam.recoursDemande == true) append(" • ${strings.appealRequestedBadge}")
+                                                    else if (exam.autorisationDemandeRecours) append(" • ${strings.appealAllowed}")
                                                 }
                                                 Text(
                                                     text = captionText,
                                                     style = MaterialTheme.typography.labelSmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    color = palette.muted
                                                 )
                                             }
                                             Spacer(modifier = Modifier.width(12.dp))
@@ -501,10 +631,10 @@ fun GradesScreen(
                                                     )
                                                 },
                                                 shape = RoundedCornerShape(14.dp),
-                                                border = BorderStroke(1.dp, StatusWarningFg),
+                                                border = BorderStroke(1.dp, palette.pendingFg.copy(alpha = 0.5f)),
                                                 colors = ButtonDefaults.outlinedButtonColors(
-                                                    containerColor = if (isDark) Color(0xFF3A281A) else StatusWarningBg,
-                                                    contentColor = if (isDark) Color(0xFFE8A472) else StatusWarningFg
+                                                    containerColor = palette.pendingBg,
+                                                    contentColor = palette.pendingFg
                                                 ),
                                                 modifier = Modifier
                                                     .fillMaxWidth()
@@ -517,7 +647,7 @@ fun GradesScreen(
                                                     modifier = Modifier.size(18.dp)
                                                 )
                                                 Spacer(modifier = Modifier.width(6.dp))
-                                                Text(strings.submitAppealButton, fontWeight = FontWeight.SemiBold)
+                                                Text(strings.submitAppealButton, fontWeight = FontWeight.Bold)
                                             }
                                         }
                                     }
@@ -533,7 +663,9 @@ fun GradesScreen(
                     DarajaLoadingSkeleton(cardCount = 3)
                 } else if (uiState.continuousAssessments.isEmpty()) {
                     AuroraStateIllustration(
-                        title = strings.noGradesPublishedYet
+                        title = strings.noGradesPublishedYet,
+                        accentColor = palette.green,
+                        badgeBgColor = palette.greenSoft
                     )
                 } else {
                     val groupedByPeriod = uiState.continuousAssessments.groupBy {
@@ -542,12 +674,12 @@ fun GradesScreen(
                     groupedByPeriod.forEach { (periodLabel, assessments) ->
                         Text(
                             text = BidiText.auto(periodLabel),
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurface
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            color = palette.ink
                         )
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             assessments.forEach { cc ->
-                                GlassCard(modifier = Modifier.fillMaxWidth()) {
+                                GlassCard(cornerRadius = 18.dp, modifier = Modifier.fillMaxWidth()) {
                                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
@@ -561,9 +693,8 @@ fun GradesScreen(
                                                 val subjectName = if (isArabic) cc.rattachementMcMcLibelleAr else cc.rattachementMcMcLibelleFr
                                                 Text(
                                                     text = BidiText.auto(subjectName),
-                                                    style = MaterialTheme.typography.bodyLarge,
-                                                    color = MaterialTheme.colorScheme.onSurface,
-                                                    fontWeight = FontWeight.Medium,
+                                                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
+                                                    color = palette.ink,
                                                     maxLines = 2,
                                                     overflow = TextOverflow.Ellipsis
                                                 )
@@ -573,23 +704,21 @@ fun GradesScreen(
                                                 ) {
                                                     Text(
                                                         text = BidiText.ltr(cc.apCode),
-                                                        style = MaterialTheme.typography.labelSmall,
-                                                        color = accentColor
+                                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                                        color = palette.green
                                                     )
                                                     if (cc.absent == true) {
                                                         Text(
                                                             text = strings.absentBadge,
-                                                            style = MaterialTheme.typography.labelSmall,
-                                                            color = if (isDark) Color(0xFFE58288) else StatusErrorFg,
-                                                            fontWeight = FontWeight.SemiBold
+                                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                                            color = palette.danger
                                                         )
                                                     }
                                                     if (cc.recoursDemande == true) {
                                                         Text(
                                                             text = strings.appealRequestedBadge,
-                                                            style = MaterialTheme.typography.labelSmall,
-                                                            color = if (isDark) Color(0xFF6CD3A4) else StatusSuccessFg,
-                                                            fontWeight = FontWeight.SemiBold
+                                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                                            color = palette.validatedFg
                                                         )
                                                     }
                                                 }
@@ -611,10 +740,10 @@ fun GradesScreen(
                                                     )
                                                 },
                                                 shape = RoundedCornerShape(14.dp),
-                                                border = BorderStroke(1.dp, StatusWarningFg),
+                                                border = BorderStroke(1.dp, palette.pendingFg.copy(alpha = 0.5f)),
                                                 colors = ButtonDefaults.outlinedButtonColors(
-                                                    containerColor = if (isDark) Color(0xFF3A281A) else StatusWarningBg,
-                                                    contentColor = if (isDark) Color(0xFFE8A472) else StatusWarningFg
+                                                    containerColor = palette.pendingBg,
+                                                    contentColor = palette.pendingFg
                                                 ),
                                                 modifier = Modifier
                                                     .fillMaxWidth()
@@ -627,7 +756,7 @@ fun GradesScreen(
                                                     modifier = Modifier.size(18.dp)
                                                 )
                                                 Spacer(modifier = Modifier.width(6.dp))
-                                                Text(strings.submitAppealButton, fontWeight = FontWeight.SemiBold)
+                                                Text(strings.submitAppealButton, fontWeight = FontWeight.Bold)
                                             }
                                         }
                                     }
@@ -643,7 +772,9 @@ fun GradesScreen(
                     DarajaLoadingSkeleton(cardCount = 3)
                 } else if (uiState.courseCoefficients.isEmpty()) {
                     AuroraStateIllustration(
-                        title = strings.notPublishedYet
+                        title = strings.notPublishedYet,
+                        accentColor = palette.green,
+                        badgeBgColor = palette.greenSoft
                     )
                 } else {
                     val groupedByPeriod = uiState.courseCoefficients.groupBy {
@@ -652,18 +783,17 @@ fun GradesScreen(
                     groupedByPeriod.forEach { (periodTitle, coeffs) ->
                         Text(
                             text = BidiText.auto(periodTitle),
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurface
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            color = palette.ink
                         )
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             coeffs.forEach { coeff ->
-                                GlassCard(modifier = Modifier.fillMaxWidth()) {
-                                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                GlassCard(cornerRadius = 18.dp, modifier = Modifier.fillMaxWidth()) {
+                                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                         Text(
                                             text = BidiText.auto(if (isArabic) coeff.mcLibelleAr else coeff.mcLibelleFr),
-                                            style = MaterialTheme.typography.bodyLarge,
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                            fontWeight = FontWeight.Medium
+                                            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
+                                            color = palette.ink
                                         )
                                         val exW = BidiText.ltr(coeff.coefficientExamen?.rawText ?: strings.missingDash)
                                         val ccW = BidiText.ltr(coeff.coefficientControleContinu?.rawText ?: strings.missingDash)
@@ -671,7 +801,7 @@ fun GradesScreen(
                                         Text(
                                             text = "${strings.examWeightLabel}: $exW • ${strings.ccWeightLabel}: $ccW • ${strings.intermediaryWeightLabel}: $ciW",
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            color = palette.muted
                                         )
                                     }
                                 }
@@ -687,28 +817,36 @@ fun GradesScreen(
     pendingAppeal?.let { target ->
         AlertDialog(
             onDismissRequest = { if (!uiState.isAppealSubmitting) pendingAppeal = null },
-            containerColor = if (isDark) MatteDarkSurface else Color.White,
-            shape = RoundedCornerShape(20.dp),
-            title = { Text(strings.appealDialogTitle, fontWeight = FontWeight.Bold) },
+            containerColor = palette.surface,
+            shape = RoundedCornerShape(22.dp),
+            title = {
+                Text(
+                    strings.appealDialogTitle,
+                    fontWeight = FontWeight.Bold,
+                    color = palette.ink
+                )
+            },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
                         text = BidiText.auto(target.subjectName),
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.SemiBold
+                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = palette.ink
                     )
                     OutlinedTextField(
                         value = appealMotif,
                         onValueChange = { appealMotif = it },
-                        placeholder = { Text(strings.appealMotifHint) },
+                        placeholder = { Text(strings.appealMotifHint, color = palette.muted) },
                         minLines = 2,
                         maxLines = 4,
                         shape = RoundedCornerShape(14.dp),
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = MattePrimary,
-                            unfocusedBorderColor = borderColor,
-                            focusedContainerColor = if (isDark) MatteDarkTinted else MatteTintedSurface,
-                            unfocusedContainerColor = if (isDark) MatteDarkTinted else MatteTintedSurface
+                            focusedBorderColor = palette.green,
+                            unfocusedBorderColor = palette.border,
+                            focusedContainerColor = palette.surface2,
+                            unfocusedContainerColor = palette.surface2,
+                            focusedTextColor = palette.ink,
+                            unfocusedTextColor = palette.ink
                         ),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -725,7 +863,7 @@ fun GradesScreen(
                     enabled = appealMotif.isNotBlank() && !uiState.isAppealSubmitting,
                     shape = RoundedCornerShape(14.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = MatteHeroSurface,
+                        containerColor = palette.green,
                         contentColor = Color.White
                     )
                 ) {
@@ -736,15 +874,56 @@ fun GradesScreen(
                             modifier = Modifier.size(16.dp)
                         )
                     } else {
-                        Text(strings.confirmButton)
+                        Text(strings.confirmButton, fontWeight = FontWeight.Bold)
                     }
                 }
             },
             dismissButton = {
                 TextButton(onClick = { pendingAppeal = null }) {
-                    Text(strings.cancelLabel)
+                    Text(strings.cancelLabel, color = palette.muted)
                 }
             }
         )
+    }
+}
+
+@Composable
+private fun CompactToolPill(
+    icon: ImageVector,
+    label: String,
+    testTag: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val palette = LocalDarajaPalette.current
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .height(48.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(palette.surface)
+            .border(BorderStroke(1.dp, palette.border), RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 8.dp)
+            .testTag(testTag)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = palette.green,
+                modifier = Modifier.size(16.dp)
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                color = palette.ink,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
     }
 }

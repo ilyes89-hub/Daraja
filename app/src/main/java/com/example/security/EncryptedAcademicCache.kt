@@ -221,10 +221,22 @@ class EncryptedAcademicCache(
     fun getLanguage(): String = prefs.getString(KEY_LANGUAGE, "ar") ?: "ar"
 
     fun setDarkTheme(isDark: Boolean) {
-        prefs.edit().putBoolean(KEY_DARK_THEME, isDark).apply()
+        prefs.edit()
+            .putBoolean(KEY_DARK_THEME, isDark)
+            .putString(KEY_THEME_MODE, if (isDark) "dark" else "light")
+            .apply()
     }
 
     fun isDarkTheme(): Boolean = prefs.getBoolean(KEY_DARK_THEME, false)
+
+    fun setThemeMode(modeCode: String) {
+        prefs.edit()
+            .putString(KEY_THEME_MODE, modeCode)
+            .putBoolean(KEY_DARK_THEME, modeCode == "dark")
+            .apply()
+    }
+
+    fun getThemeMode(): String = prefs.getString(KEY_THEME_MODE, "system") ?: "system"
 
     fun setNotificationsEnabled(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_NOTIFICATIONS_ENABLED, enabled).apply()
@@ -321,9 +333,11 @@ class EncryptedAcademicCache(
     fun wipeAllSessionAndAcademicData() {
         val lang = getLanguage()
         val dark = isDarkTheme()
+        val mode = getThemeMode()
         prefs.edit().clear()
             .putString(KEY_LANGUAGE, lang)
             .putBoolean(KEY_DARK_THEME, dark)
+            .putString(KEY_THEME_MODE, mode)
             .apply()
         try {
             val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
@@ -362,6 +376,7 @@ class EncryptedAcademicCache(
         private const val KEY_PIN_LOCK = "app_lock_pin"
         private const val KEY_LANGUAGE = "pref_lang"
         private const val KEY_DARK_THEME = "pref_dark_theme"
+        private const val KEY_THEME_MODE = "pref_theme_mode"
         private const val KEY_NOTIFICATIONS_ENABLED = "pref_notif_enabled"
         private const val KEY_SCREENSHOT_PROTECT = "pref_screenshot_protect"
         private const val KEY_ONOU_TOKEN = "onou_token"

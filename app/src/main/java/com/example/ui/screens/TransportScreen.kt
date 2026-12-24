@@ -24,7 +24,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.CloseFullscreen
-import androidx.compose.material.icons.rounded.DirectionsBus
 import androidx.compose.material.icons.rounded.LocationSearching
 import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.MyLocation
@@ -52,7 +51,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -72,28 +70,12 @@ import com.example.ui.components.AuroraStateIllustration
 import com.example.ui.components.BusMapView
 import com.example.ui.components.DarajaLoadingSkeleton
 import com.example.ui.components.GlassCard
-import com.example.ui.components.MintIconBadge
-import com.example.ui.theme.BadgeTransportBg
-import com.example.ui.theme.BadgeTransportFg
 import com.example.ui.theme.LocalAppLanguage
+import com.example.ui.theme.LocalDarajaPalette
 import com.example.ui.theme.LocalDarajaStrings
-import com.example.ui.theme.LocalIsDarkTheme
-import com.example.ui.theme.MatteCardBorder
-import com.example.ui.theme.MatteCardSurface
-import com.example.ui.theme.MatteDarkBorder
-import com.example.ui.theme.MatteDarkSurface
-import com.example.ui.theme.MatteDarkTinted
-import com.example.ui.theme.MatteHeroSurface
-import com.example.ui.theme.MatteSecondary
-import com.example.ui.theme.MatteTintedSurface
-import com.example.ui.theme.StatusErrorBg
-import com.example.ui.theme.StatusErrorFg
-import com.example.ui.theme.StatusSuccessBg
-import com.example.ui.theme.StatusSuccessFg
-import com.example.ui.theme.StatusWarningBg
-import com.example.ui.theme.StatusWarningFg
 import com.example.ui.theme.TabularGradeTextStyle
 import com.example.viewmodel.DarajaUiState
+import kotlinx.coroutines.delay
 import java.util.Calendar
 import java.util.Locale
 import java.util.TimeZone
@@ -115,19 +97,10 @@ fun TransportScreen(
 
     val context = LocalContext.current
     val strings = LocalDarajaStrings.current
+    val palette = LocalDarajaPalette.current
     val language = LocalAppLanguage.current
     val isArabic = language == AppLanguage.ARABIC
-    val isDark = LocalIsDarkTheme.current
-    val transportFg = if (isDark) Color(0xFF7EC5DB) else BadgeTransportFg
-    val transportBg = if (isDark) Color(0xFF173540) else BadgeTransportBg
-    val borderColor = if (isDark) MatteDarkBorder else MatteCardBorder
-    val tintedBg = if (isDark) MatteDarkTinted else MatteTintedSurface
-    val successFg = if (isDark) Color(0xFF6CD3A4) else StatusSuccessFg
-    val successBg = if (isDark) Color(0xFF19382A) else StatusSuccessBg
-    val warningFg = if (isDark) Color(0xFFE8A472) else StatusWarningFg
-    val warningBg = if (isDark) Color(0xFF3A281A) else StatusWarningBg
-    val errorFg = if (isDark) Color(0xFFE58288) else StatusErrorFg
-    val errorBg = if (isDark) Color(0xFF3C1A1E) else StatusErrorBg
+
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var filterFavoritesOnly by rememberSaveable { mutableStateOf(false) }
     var showMap by rememberSaveable { mutableStateOf(true) }
@@ -206,7 +179,7 @@ fun TransportScreen(
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             IconButton(
                 onClick = onBack,
@@ -215,62 +188,56 @@ fun TransportScreen(
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .size(44.dp)
+                        .size(42.dp)
                         .clip(RoundedCornerShape(14.dp))
-                        .background(if (isDark) MatteDarkSurface else MatteCardSurface)
-                        .border(1.dp, borderColor, RoundedCornerShape(14.dp))
+                        .background(palette.surface)
+                        .border(1.dp, palette.border, RoundedCornerShape(14.dp))
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
                         contentDescription = strings.backButtonLabel,
-                        tint = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.size(22.dp)
+                        tint = palette.ink,
+                        modifier = Modifier.size(21.dp)
                     )
                 }
             }
-            MintIconBadge(
-                icon = Icons.Rounded.DirectionsBus,
-                containerSize = 44.dp,
-                iconSize = 24.dp,
-                cornerRadius = 14.dp,
-                tint = transportFg,
-                backgroundColor = transportBg
-            )
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = strings.transportTitle,
-                    style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
-                    color = MaterialTheme.colorScheme.onSurface
+                    style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+                    color = palette.ink
                 )
                 Text(
                     text = strings.transportSubtitle,
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = palette.muted
                 )
             }
         }
 
-        // Search + Auto-suggest card
-        GlassCard(modifier = Modifier.fillMaxWidth()) {
+        // Search + Auto-suggest card (22.dp radius)
+        GlassCard(cornerRadius = 22.dp, contentPadding = 16.dp, modifier = Modifier.fillMaxWidth()) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 OutlinedTextField(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
-                    placeholder = { Text(strings.searchBusPlaceholder) },
+                    placeholder = { Text(strings.searchBusPlaceholder, color = palette.muted) },
                     leadingIcon = {
                         Icon(
                             imageVector = Icons.Rounded.Search,
                             contentDescription = null,
-                            tint = transportFg
+                            tint = palette.green
                         )
                     },
                     singleLine = true,
                     shape = RoundedCornerShape(14.dp),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = BadgeTransportFg,
-                        unfocusedBorderColor = borderColor,
-                        focusedContainerColor = tintedBg,
-                        unfocusedContainerColor = tintedBg
+                        focusedBorderColor = palette.green,
+                        unfocusedBorderColor = palette.border,
+                        focusedContainerColor = palette.surface2,
+                        unfocusedContainerColor = palette.surface2,
+                        focusedTextColor = palette.ink,
+                        unfocusedTextColor = palette.ink
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -286,8 +253,10 @@ fun TransportScreen(
                         enabled = searchQuery.isNotBlank(),
                         shape = RoundedCornerShape(14.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = BadgeTransportFg,
-                            contentColor = Color.White
+                            containerColor = palette.green,
+                            contentColor = Color.White,
+                            disabledContainerColor = palette.greenSoft,
+                            disabledContentColor = palette.muted
                         ),
                         elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp),
                         modifier = Modifier
@@ -295,16 +264,16 @@ fun TransportScreen(
                             .height(48.dp)
                             .testTag("bus_search_button")
                     ) {
-                        Text(strings.searchButton, fontWeight = FontWeight.SemiBold)
+                        Text(strings.searchButton, fontWeight = FontWeight.Bold)
                     }
 
                     OutlinedButton(
                         onClick = onAutoSuggestWilaya,
                         shape = RoundedCornerShape(14.dp),
-                        border = BorderStroke(1.dp, borderColor),
+                        border = BorderStroke(1.dp, palette.border),
                         colors = ButtonDefaults.outlinedButtonColors(
-                            containerColor = tintedBg,
-                            contentColor = transportFg
+                            containerColor = palette.surface2,
+                            contentColor = palette.green
                         ),
                         modifier = Modifier
                             .weight(1f)
@@ -314,13 +283,14 @@ fun TransportScreen(
                         Icon(
                             imageVector = Icons.Rounded.LocationSearching,
                             contentDescription = null,
-                            tint = transportFg,
+                            tint = palette.green,
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
                             text = wilayaDisplay ?: strings.autoSuggestWilayaButton,
-                            color = transportFg,
+                            color = palette.green,
+                            fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -344,10 +314,10 @@ fun TransportScreen(
                     enabled = !uiState.isLocatingUser,
                     shape = RoundedCornerShape(14.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = transportBg,
-                        contentColor = transportFg
+                        containerColor = palette.greenSoft,
+                        contentColor = palette.green
                     ),
-                    border = BorderStroke(1.dp, borderColor),
+                    border = BorderStroke(1.dp, palette.green.copy(alpha = 0.22f)),
                     elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -356,7 +326,7 @@ fun TransportScreen(
                 ) {
                     if (uiState.isLocatingUser) {
                         CircularProgressIndicator(
-                            color = transportFg,
+                            color = palette.green,
                             strokeWidth = 2.dp,
                             modifier = Modifier.size(16.dp)
                         )
@@ -365,19 +335,18 @@ fun TransportScreen(
                         Icon(
                             imageVector = Icons.Rounded.MyLocation,
                             contentDescription = null,
-                            modifier = Modifier.size(20.dp)
+                            modifier = Modifier.size(19.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                     }
                     Text(
                         text = gpsButtonLabel,
-                        fontWeight = FontWeight.SemiBold,
+                        fontWeight = FontWeight.Bold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
 
-                // Detected GPS Commune/Wilaya badge & hydration progress
                 val loc = uiState.userLocation
                 if (loc != null) {
                     val commune = if (isArabic) loc.communeAr ?: loc.communeFr else loc.communeFr ?: loc.communeAr
@@ -387,42 +356,39 @@ fun TransportScreen(
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(10.dp))
-                            .background(successBg)
+                            .background(palette.validatedBg)
                             .padding(horizontal = 10.dp, vertical = 6.dp)
                     ) {
                         Text(
                             text = BidiText.auto(if (placeText.isNotBlank()) "$placeText ($coords)" else coords),
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = successFg
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            color = palette.validatedFg
                         )
                     }
                 }
                 if (uiState.totalLinesToHydrate > 0 && uiState.hydratedLinesCount < uiState.totalLinesToHydrate) {
                     Text(
                         text = BidiText.ltr("${uiState.hydratedLinesCount} / ${uiState.totalLinesToHydrate} lines"),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = transportFg
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = palette.green
                     )
                 }
             }
         }
 
-        // Offline / Permission-denied fallback banners
         if (uiState.isTransportOffline) {
             Surface(
-                color = warningBg,
-                shape = RoundedCornerShape(14.dp),
-                border = BorderStroke(1.dp, borderColor),
+                color = palette.pendingBg,
+                shape = RoundedCornerShape(16.dp),
+                border = BorderStroke(1.dp, palette.pendingFg.copy(alpha = 0.3f)),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("transport_offline_banner")
             ) {
                 Text(
                     text = offlineBannerText,
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Medium,
-                    color = warningFg,
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = palette.pendingFg,
                     modifier = Modifier.padding(12.dp)
                 )
             }
@@ -430,25 +396,24 @@ fun TransportScreen(
         val locError = uiState.locationErrorMessage
         if (!locError.isNullOrBlank()) {
             Surface(
-                color = errorBg,
-                shape = RoundedCornerShape(14.dp),
-                border = BorderStroke(1.dp, borderColor),
+                color = palette.dangerSoft,
+                shape = RoundedCornerShape(16.dp),
+                border = BorderStroke(1.dp, palette.danger.copy(alpha = 0.3f)),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("transport_location_error_banner")
             ) {
                 Text(
                     text = locError,
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Medium,
-                    color = errorFg,
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = palette.danger,
                     modifier = Modifier.padding(12.dp)
                 )
             }
         }
 
         // Interactive Leaflet.js + OpenStreetMap Card
-        GlassCard(modifier = Modifier.fillMaxWidth()) {
+        GlassCard(cornerRadius = 22.dp, contentPadding = 14.dp, modifier = Modifier.fillMaxWidth()) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -459,23 +424,29 @@ fun TransportScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier
+                            .height(48.dp)
                             .clickable { showMap = !showMap }
-                            .padding(vertical = 4.dp)
+                            .padding(horizontal = 4.dp)
                             .testTag("transport_map_toggle")
                     ) {
-                        MintIconBadge(
-                            icon = Icons.Rounded.Map,
-                            containerSize = 36.dp,
-                            iconSize = 20.dp,
-                            cornerRadius = 10.dp,
-                            tint = transportFg,
-                            backgroundColor = transportBg
-                        )
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(palette.greenSoft)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Map,
+                                contentDescription = null,
+                                tint = palette.green,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
                         Text(
                             text = showMapLabel,
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.SemiBold,
-                            color = transportFg
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                            color = palette.green
                         )
                     }
                     if (showMap) {
@@ -486,7 +457,7 @@ fun TransportScreen(
                             Icon(
                                 imageVector = if (mapExpanded) Icons.Rounded.CloseFullscreen else Icons.Rounded.OpenInFull,
                                 contentDescription = if (mapExpanded) "Collapse map" else "Expand map",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                tint = palette.muted
                             )
                         }
                     }
@@ -497,7 +468,7 @@ fun TransportScreen(
                             .fillMaxWidth()
                             .height(if (mapExpanded) 420.dp else 240.dp)
                             .clip(RoundedCornerShape(16.dp))
-                            .border(1.dp, borderColor, RoundedCornerShape(16.dp))
+                            .border(1.dp, palette.border, RoundedCornerShape(16.dp))
                             .testTag("transport_leaflet_map")
                     ) {
                         BusMapView(
@@ -519,9 +490,9 @@ fun TransportScreen(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(14.dp))
-                .background(tintedBg)
-                .border(1.dp, borderColor, RoundedCornerShape(14.dp))
+                .clip(RoundedCornerShape(16.dp))
+                .background(palette.surface2)
+                .border(1.dp, palette.border, RoundedCornerShape(16.dp))
                 .padding(4.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
@@ -535,15 +506,15 @@ fun TransportScreen(
                     modifier = Modifier
                         .weight(1f)
                         .height(48.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(if (active) BadgeTransportFg else Color.Transparent)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (active) palette.green else Color.Transparent)
                         .clickable { filterFavoritesOnly = isFavTab }
                         .testTag(if (isFavTab) "transport_filter_favorites" else "transport_filter_all")
                 ) {
                     Text(
                         text = label,
                         style = MaterialTheme.typography.labelLarge,
-                        color = if (active) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = if (active) Color.White else palette.muted,
                         fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -552,12 +523,11 @@ fun TransportScreen(
             }
         }
 
-        // Favorite lines (shown in Favorites tab or above results in All tab)
         if (uiState.favoriteBusLines.isNotEmpty() && (filterFavoritesOnly || uiState.busSearchResults.isEmpty())) {
             Text(
                 text = strings.favoriteLinesTitle,
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurface
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                color = palette.ink
             )
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 uiState.favoriteBusLines.forEach { fav ->
@@ -579,7 +549,7 @@ fun TransportScreen(
         // Departure Times for Selected Line
         val selectedLine = uiState.selectedBusLine
         if (selectedLine != null) {
-            GlassCard(modifier = Modifier.fillMaxWidth()) {
+            GlassCard(cornerRadius = 22.dp, modifier = Modifier.fillMaxWidth()) {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -590,12 +560,12 @@ fun TransportScreen(
                             Text(
                                 text = strings.busDeparturesTitle,
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = palette.muted
                             )
                             Text(
                                 text = BidiText.auto(selectedLine.name),
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onSurface,
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                color = palette.ink,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -604,14 +574,13 @@ fun TransportScreen(
                             Box(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(12.dp))
-                                    .background(successBg)
+                                    .background(palette.validatedBg)
                                     .padding(horizontal = 10.dp, vertical = 6.dp)
                             ) {
                                 Text(
                                     text = "${strings.nextBusLabel}: ${BidiText.ltr("${nextDeparture.first.time} (${nextDeparture.second} ${strings.minutesUnit})")}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = successFg,
-                                    fontWeight = FontWeight.SemiBold
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = palette.validatedFg
                                 )
                             }
                         }
@@ -625,7 +594,7 @@ fun TransportScreen(
                             Text(
                                 text = strings.noBusDepartures,
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = palette.muted
                             )
                         }
                         else -> {
@@ -636,15 +605,15 @@ fun TransportScreen(
                             ) {
                                 uiState.busStartTimes.forEach { start ->
                                     val isNext = nextDeparture?.first == start
-                                    val chipFg = if (isNext) successFg else transportFg
-                                    val chipBg = if (isNext) successBg else transportBg
+                                    val chipFg = if (isNext) palette.validatedFg else palette.green
+                                    val chipBg = if (isNext) palette.validatedBg else palette.greenSoft
                                     Box(
                                         modifier = Modifier
                                             .clip(RoundedCornerShape(12.dp))
                                             .background(chipBg)
                                             .border(
                                                 1.dp,
-                                                if (isNext) successFg else borderColor,
+                                                if (isNext) palette.validatedFg.copy(alpha = 0.5f) else palette.border,
                                                 RoundedCornerShape(12.dp)
                                             )
                                             .padding(horizontal = 12.dp, vertical = 8.dp)
@@ -676,7 +645,6 @@ fun TransportScreen(
             }
         }
 
-        // Search Results (hidden when filtering Favorites only)
         if (!filterFavoritesOnly) {
             when {
                 uiState.isBusLoading && uiState.busSearchResults.isEmpty() && selectedLine == null -> {
@@ -701,16 +669,16 @@ fun TransportScreen(
                 uiState.favoriteBusLines.isEmpty() -> {
                     AuroraStateIllustration(
                         title = strings.noBusLinesFound,
-                        accentColor = transportFg,
-                        badgeBgColor = transportBg
+                        accentColor = palette.green,
+                        badgeBgColor = palette.greenSoft
                     )
                 }
             }
         } else if (uiState.favoriteBusLines.isEmpty()) {
             AuroraStateIllustration(
                 title = strings.noBusLinesFound,
-                accentColor = transportFg,
-                badgeBgColor = transportBg
+                accentColor = palette.green,
+                badgeBgColor = palette.greenSoft
             )
         }
     }
@@ -728,6 +696,7 @@ private fun BusLineCard(
     onToggleFavorite: () -> Unit
 ) {
     val strings = LocalDarajaStrings.current
+    val palette = LocalDarajaPalette.current
     val nextBus = remember(starts, nowMinutes) {
         starts.mapNotNull { s ->
             val m = parseTimeToMinutes(s.time) ?: return@mapNotNull null
@@ -742,13 +711,8 @@ private fun BusLineCard(
     }
     val displayCode = line.code?.takeIf { it.isNotBlank() } ?: "L${line.id}"
 
-    val isDark = LocalIsDarkTheme.current
-    val transportFg = if (isDark) Color(0xFF7EC5DB) else BadgeTransportFg
-    val transportBg = if (isDark) Color(0xFF173540) else BadgeTransportBg
-    val successFg = if (isDark) Color(0xFF6CD3A4) else StatusSuccessFg
-    val starColor = if (isDark) Color(0xFFE8A472) else MatteSecondary
     GlassCard(
-        borderColorOverride = if (isSelected) BadgeTransportFg else null,
+        borderColorOverride = if (isSelected) palette.green else palette.border,
         cornerRadius = 20.dp,
         contentPadding = 14.dp,
         onClick = onSelect,
@@ -771,22 +735,20 @@ private fun BusLineCard(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
                             .clip(RoundedCornerShape(14.dp))
-                            .background(if (isSelected) BadgeTransportFg else transportBg)
+                            .background(if (isSelected) palette.green else palette.greenSoft)
                             .padding(horizontal = 12.dp, vertical = 10.dp)
                     ) {
                         Text(
                             text = BidiText.ltr(displayCode),
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = if (isSelected) Color.White else transportFg
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            color = if (isSelected) Color.White else palette.green
                         )
                     }
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
                             text = BidiText.auto(displayName),
-                            style = MaterialTheme.typography.bodyLarge,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface,
+                            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
+                            color = palette.ink,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -795,7 +757,7 @@ private fun BusLineCard(
                             Text(
                                 text = BidiText.auto(route),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = palette.muted,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -809,7 +771,7 @@ private fun BusLineCard(
                     Icon(
                         imageVector = if (isFavorite) Icons.Rounded.Star else Icons.Rounded.StarBorder,
                         contentDescription = if (isFavorite) strings.removeFavoriteLabel else strings.saveFavoriteLabel,
-                        tint = if (isFavorite) starColor else MaterialTheme.colorScheme.onSurfaceVariant
+                        tint = if (isFavorite) palette.pendingFg else palette.muted
                     )
                 }
             }
@@ -824,7 +786,7 @@ private fun BusLineCard(
                         Text(
                             text = BidiText.auto(line.stops.take(4).joinToString(" • ")),
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = palette.muted,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f)
@@ -836,9 +798,8 @@ private fun BusLineCard(
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = BidiText.ltr("${nextBus.first.time} (${nextBus.second} ${strings.minutesUnit})"),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = successFg,
-                            fontWeight = FontWeight.SemiBold
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            color = palette.validatedFg
                         )
                     }
                 }

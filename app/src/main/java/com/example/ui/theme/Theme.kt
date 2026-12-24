@@ -11,45 +11,46 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import com.example.i18n.AppLanguage
 import com.example.i18n.AppTranslations
 
-private val DarkMatteColorScheme = darkColorScheme(
-    primary = MatteDarkPrimary,
-    onPrimary = Color(0xFF0A1D16),
-    secondary = Color(0xFFD98B52),
-    onSecondary = Color(0xFF281506),
-    tertiary = Color(0xFF5CA3BA),
-    onTertiary = Color(0xFF082028),
-    background = MatteDarkBackground,
-    onBackground = MatteDarkTextPrimary,
-    surface = MatteDarkSurface,
-    onSurface = MatteDarkTextPrimary,
-    surfaceVariant = MatteDarkTinted,
-    onSurfaceVariant = MatteDarkTextMuted,
-    outline = MatteDarkBorder,
-    error = Color(0xFFE58288),
+private val DarkDarajaColorScheme = darkColorScheme(
+    primary = DarkDarajaPalette.green,
+    onPrimary = Color(0xFF062114),
+    secondary = DarkDarajaPalette.greenLight,
+    onSecondary = Color(0xFF062114),
+    tertiary = DarkDarajaPalette.coursFg,
+    onTertiary = Color(0xFF032336),
+    background = DarkDarajaPalette.bgBase,
+    onBackground = DarkDarajaPalette.ink,
+    surface = DarkDarajaPalette.surface,
+    onSurface = DarkDarajaPalette.ink,
+    surfaceVariant = DarkDarajaPalette.surface2,
+    onSurfaceVariant = DarkDarajaPalette.muted,
+    outline = Color(0xFF1E382C),
+    error = DarkDarajaPalette.danger,
     onError = Color(0xFF2D0A0C)
 )
 
-private val LightMatteColorScheme = lightColorScheme(
-    primary = MattePrimary,
+private val LightDarajaColorScheme = lightColorScheme(
+    primary = LightDarajaPalette.green,
     onPrimary = Color.White,
-    secondary = MatteSecondary,
+    secondary = LightDarajaPalette.greenLight,
     onSecondary = Color.White,
-    tertiary = StatusInfoFg,
+    tertiary = LightDarajaPalette.coursFg,
     onTertiary = Color.White,
-    background = MatteBackground,
-    onBackground = MatteTextPrimary,
-    surface = MatteCardSurface,
-    onSurface = MatteTextPrimary,
-    surfaceVariant = MatteTintedSurface,
-    onSurfaceVariant = MatteTextMuted,
-    outline = MatteCardBorder,
-    error = StatusErrorFg,
+    background = LightDarajaPalette.bgBase,
+    onBackground = LightDarajaPalette.ink,
+    surface = LightDarajaPalette.surface,
+    onSurface = LightDarajaPalette.ink,
+    surfaceVariant = LightDarajaPalette.surface2,
+    onSurfaceVariant = LightDarajaPalette.muted,
+    outline = Color(0xFFD6EAE0),
+    error = LightDarajaPalette.danger,
     onError = Color.White
 )
 
 val LocalDarajaStrings = staticCompositionLocalOf { AppTranslations.arabic }
 val LocalIsDarkTheme = staticCompositionLocalOf { false }
 val LocalAppLanguage = staticCompositionLocalOf { AppLanguage.ARABIC }
+val LocalDarajaPalette = staticCompositionLocalOf { LightDarajaPalette }
 
 @Composable
 fun DarajaAuroraTheme(
@@ -57,7 +58,8 @@ fun DarajaAuroraTheme(
     language: AppLanguage = AppLanguage.ARABIC,
     content: @Composable () -> Unit
 ) {
-    val colorScheme = if (darkTheme) DarkMatteColorScheme else LightMatteColorScheme
+    val palette = if (darkTheme) DarkDarajaPalette else LightDarajaPalette
+    val colorScheme = if (darkTheme) DarkDarajaColorScheme else LightDarajaColorScheme
     val strings = AppTranslations.forLanguage(language)
     val typography = buildDarajaTypography(isArabic = language == AppLanguage.ARABIC)
 
@@ -65,7 +67,8 @@ fun DarajaAuroraTheme(
         LocalLayoutDirection provides language.layoutDirection,
         LocalDarajaStrings provides strings,
         LocalIsDarkTheme provides darkTheme,
-        LocalAppLanguage provides language
+        LocalAppLanguage provides language,
+        LocalDarajaPalette provides palette
     ) {
         MaterialTheme(
             colorScheme = colorScheme,
