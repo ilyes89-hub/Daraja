@@ -37,13 +37,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Replay
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -483,8 +479,8 @@ fun DarajaTopHeaderBar(
 }
 
 /**
- * Animated 2.35s Splash Screen with ambient green blur orbs, pulsing ring,
- * sequential spring rise of the stepped-stairs emblem, replay & continue controls.
+ * Animated ~2.0s Splash Screen with ambient green blur orbs, pulsing ring,
+ * sequential spring rise of the stepped-stairs emblem, and automatic transition.
  */
 @Composable
 fun DarajaSplashScreen(
@@ -494,21 +490,20 @@ fun DarajaSplashScreen(
     val palette = LocalDarajaPalette.current
     val lang = LocalAppLanguage.current
     val reducedMotion = rememberReducedMotion()
-    var replayKey by remember { mutableIntStateOf(0) }
-    val titleAlpha = remember(replayKey) { Animatable(if (reducedMotion) 1f else 0f) }
-    val leavingScale = remember(replayKey) { Animatable(1f) }
-    val leavingAlpha = remember(replayKey) { Animatable(1f) }
+    val titleAlpha = remember { Animatable(if (reducedMotion) 1f else 0f) }
+    val leavingScale = remember { Animatable(1f) }
+    val leavingAlpha = remember { Animatable(1f) }
 
-    LaunchedEffect(replayKey) {
+    LaunchedEffect(Unit) {
         launch {
-            delay(360)
-            titleAlpha.animateTo(1f, tween(durationMillis = 480, easing = FastOutSlowInEasing))
+            delay(320)
+            titleAlpha.animateTo(1f, tween(durationMillis = 440, easing = FastOutSlowInEasing))
         }
-        delay(2350)
+        delay(2000)
         launch {
-            leavingScale.animateTo(0.95f, tween(durationMillis = 280))
+            leavingScale.animateTo(0.95f, tween(durationMillis = 260))
         }
-        leavingAlpha.animateTo(0f, tween(durationMillis = 280))
+        leavingAlpha.animateTo(0f, tween(durationMillis = 260))
         onFinished()
     }
 
@@ -516,16 +511,6 @@ fun DarajaSplashScreen(
         AppLanguage.ARABIC -> "بوابة الطالب الجامعي الذكية"
         AppLanguage.FRENCH -> "Portail étudiant universitaire intelligent"
         AppLanguage.ENGLISH -> "Smart University Student Portal"
-    }
-    val replayLabel = when (lang) {
-        AppLanguage.ARABIC -> "إعادة العرض"
-        AppLanguage.FRENCH -> "Revoir"
-        AppLanguage.ENGLISH -> "Replay"
-    }
-    val continueLabel = when (lang) {
-        AppLanguage.ARABIC -> "متابعة"
-        AppLanguage.FRENCH -> "Continuer"
-        AppLanguage.ENGLISH -> "Continue"
     }
 
     Box(
@@ -567,8 +552,7 @@ fun DarajaSplashScreen(
                 size = 112.dp,
                 animated = true,
                 showHalo = true,
-                showSheen = true,
-                animationKey = replayKey
+                showSheen = true
             )
             Spacer(modifier = Modifier.height(22.dp))
             DarajaWordmark(
@@ -578,57 +562,11 @@ fun DarajaSplashScreen(
             Spacer(modifier = Modifier.height(6.dp))
             Text(
                 text = tagline,
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
                 color = palette.muted,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.alpha(titleAlpha.value)
             )
-        }
-
-        // Bottom quick controls (Replay / Continue)
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(horizontal = 24.dp, vertical = 38.dp)
-                .alpha(titleAlpha.value)
-        ) {
-            OutlinedButton(
-                onClick = { replayKey += 1 },
-                shape = RoundedCornerShape(999.dp),
-                border = BorderStroke(1.dp, palette.border),
-                modifier = Modifier.height(48.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Replay,
-                    contentDescription = replayLabel,
-                    tint = palette.green,
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = replayLabel,
-                    color = palette.ink,
-                    style = MaterialTheme.typography.labelLarge
-                )
-            }
-            Button(
-                onClick = onFinished,
-                shape = RoundedCornerShape(999.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = Color(0xFF1B6B4A),
-                    contentColor = Color.White
-                ),
-                modifier = Modifier
-                    .height(48.dp)
-                    .testTag("splash_continue_button")
-            ) {
-                Text(
-                    text = continueLabel,
-                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
-                )
-            }
         }
     }
 }
@@ -705,14 +643,14 @@ fun MiniStairsWave(
 }
 
 /**
- * Branded Slow-Network Wave Loader ("موجة الدرجات"):
- * - Glass dialog card (maxWidth = 268.dp, 30.dp radius)
- * - 3 rising gradient wave bars (14.dp wide, heights 20/34/48.dp, #6FD49B -> #1B6B4A)
- * - Breathing shadow underneath + close button
+ * Branded Automatic Slow-Network / Offline Wave Loader ("موجة الدرجات"):
+ * - Shown automatically ONLY when the device is offline during a request
+ *   or when a live API request takes longer than 1500ms.
  */
 @Composable
 fun DarajaSlowNetworkLoader(
     visible: Boolean,
+    isOffline: Boolean = false,
     statusText: String? = null,
     subText: String? = null,
     onDismiss: () -> Unit
@@ -722,15 +660,31 @@ fun DarajaSlowNetworkLoader(
     val lang = LocalAppLanguage.current
     val reducedMotion = rememberReducedMotion()
 
-    val resolvedStatus = statusText ?: when (lang) {
-        AppLanguage.ARABIC -> "موجة الدرجات"
-        AppLanguage.FRENCH -> "Chargement en cours"
-        AppLanguage.ENGLISH -> "Loading data"
+    val resolvedStatus = statusText ?: if (isOffline) {
+        when (lang) {
+            AppLanguage.ARABIC -> "لا يوجد اتصال بالإنترنت"
+            AppLanguage.FRENCH -> "Aucune connexion internet"
+            AppLanguage.ENGLISH -> "No internet connection"
+        }
+    } else {
+        when (lang) {
+            AppLanguage.ARABIC -> "موجة الدرجات"
+            AppLanguage.FRENCH -> "Chargement en cours"
+            AppLanguage.ENGLISH -> "Loading data"
+        }
     }
-    val resolvedSub = subText ?: when (lang) {
-        AppLanguage.ARABIC -> "جارٍ جلب البيانات من خوادم الجامعة..."
-        AppLanguage.FRENCH -> "Récupération depuis les serveurs..."
-        AppLanguage.ENGLISH -> "Fetching from university servers..."
+    val resolvedSub = subText ?: if (isOffline) {
+        when (lang) {
+            AppLanguage.ARABIC -> "جارٍ التحقق من الشبكة وعرض البيانات المحفوظة..."
+            AppLanguage.FRENCH -> "Vérification du réseau et données en cache..."
+            AppLanguage.ENGLISH -> "Checking connection & loading cached data..."
+        }
+    } else {
+        when (lang) {
+            AppLanguage.ARABIC -> "الاتصال بطيء — جارٍ جلب البيانات من خوادم الجامعة..."
+            AppLanguage.FRENCH -> "Connexion lente — récupération en cours..."
+            AppLanguage.ENGLISH -> "Slow connection — fetching from servers..."
+        }
     }
 
     val infinite = rememberInfiniteTransition(label = "wave_loader")

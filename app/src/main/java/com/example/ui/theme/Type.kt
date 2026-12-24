@@ -8,18 +8,17 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import com.example.R
 
+/**
+ * Both bundled TTFs are static Regular (weight 400) files.
+ * Registering ONLY FontWeight.Normal lets Jetpack Compose apply crisp weight synthesis
+ * for Medium, SemiBold, Bold, and ExtraBold instead of silently masking them as 400 Regular.
+ */
 val IbmPlexSansArabicFamily = FontFamily(
-    Font(R.font.ibm_plex_sans_arabic, FontWeight.Normal),
-    Font(R.font.ibm_plex_sans_arabic, FontWeight.Medium),
-    Font(R.font.ibm_plex_sans_arabic, FontWeight.SemiBold),
-    Font(R.font.ibm_plex_sans_arabic, FontWeight.Bold)
+    Font(R.font.ibm_plex_sans_arabic, FontWeight.Normal)
 )
 
 val SpaceGroteskFamily = FontFamily(
-    Font(R.font.space_grotesk, FontWeight.Normal),
-    Font(R.font.space_grotesk, FontWeight.Medium),
-    Font(R.font.space_grotesk, FontWeight.SemiBold),
-    Font(R.font.space_grotesk, FontWeight.Bold)
+    Font(R.font.space_grotesk, FontWeight.Normal)
 )
 
 /**
@@ -27,18 +26,18 @@ val SpaceGroteskFamily = FontFamily(
  */
 val TabularGradeTextStyle = TextStyle(
     fontFamily = SpaceGroteskFamily,
-    fontWeight = FontWeight.SemiBold,
+    fontWeight = FontWeight.Bold,
     fontSize = 15.sp,
     lineHeight = 20.sp,
     fontFeatureSettings = "tnum"
 )
 
 /**
- * Unified Design System Type Scale:
- * - Title: 24.sp
- * - Section: 18.sp
- * - Body: 15.sp
- * - Caption: 12.sp
+ * Strengthened Daraja Typography Scale:
+ * - Screen titles & welcome heading: ExtraBold (24–28.sp)
+ * - Section headers, card titles, semester names & primary buttons: Bold
+ * - Service tile labels, nav labels, tabs & key values: SemiBold
+ * - Supporting labels & subtitles: Medium
  */
 fun buildDarajaTypography(isArabic: Boolean): Typography {
     val primaryFamily = if (isArabic) IbmPlexSansArabicFamily else SpaceGroteskFamily
@@ -46,53 +45,65 @@ fun buildDarajaTypography(isArabic: Boolean): Typography {
     return Typography(
         displayLarge = TextStyle(
             fontFamily = primaryFamily,
-            fontWeight = FontWeight.Bold,
-            fontSize = 24.sp,
-            lineHeight = 32.sp,
+            fontWeight = FontWeight.ExtraBold,
+            fontSize = 28.sp,
+            lineHeight = 36.sp,
             fontFeatureSettings = "tnum"
         ),
         headlineMedium = TextStyle(
             fontFamily = primaryFamily,
-            fontWeight = FontWeight.Bold,
+            fontWeight = FontWeight.ExtraBold,
+            fontSize = 26.sp,
+            lineHeight = 34.sp
+        ),
+        headlineSmall = TextStyle(
+            fontFamily = primaryFamily,
+            fontWeight = FontWeight.ExtraBold,
             fontSize = 24.sp,
             lineHeight = 32.sp
         ),
         titleLarge = TextStyle(
             fontFamily = primaryFamily,
-            fontWeight = FontWeight.Bold,
+            fontWeight = FontWeight.ExtraBold,
             fontSize = 24.sp,
             lineHeight = 32.sp
         ),
         titleMedium = TextStyle(
             fontFamily = primaryFamily,
-            fontWeight = FontWeight.SemiBold,
+            fontWeight = FontWeight.Bold,
             fontSize = 18.sp,
-            lineHeight = 24.sp
+            lineHeight = 25.sp
+        ),
+        titleSmall = TextStyle(
+            fontFamily = primaryFamily,
+            fontWeight = FontWeight.Bold,
+            fontSize = 15.sp,
+            lineHeight = 21.sp
         ),
         bodyLarge = TextStyle(
             fontFamily = bodyFamily,
-            fontWeight = FontWeight.Normal,
-            fontSize = 15.sp,
-            lineHeight = 22.sp
+            fontWeight = FontWeight.Medium,
+            fontSize = 15.5.sp,
+            lineHeight = 23.sp
         ),
         bodyMedium = TextStyle(
             fontFamily = bodyFamily,
-            fontWeight = FontWeight.Normal,
+            fontWeight = FontWeight.Medium,
             fontSize = 15.sp,
             lineHeight = 22.sp
         ),
         bodySmall = TextStyle(
             fontFamily = bodyFamily,
-            fontWeight = FontWeight.Normal,
-            fontSize = 12.sp,
-            lineHeight = 16.sp,
+            fontWeight = FontWeight.Medium,
+            fontSize = 12.5.sp,
+            lineHeight = 17.sp,
             fontFeatureSettings = "tnum"
         ),
         labelLarge = TextStyle(
             fontFamily = primaryFamily,
-            fontWeight = FontWeight.Medium,
-            fontSize = 12.sp,
-            lineHeight = 16.sp,
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 13.sp,
+            lineHeight = 18.sp,
             fontFeatureSettings = "tnum"
         ),
         labelSmall = TextStyle(

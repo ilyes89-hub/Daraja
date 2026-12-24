@@ -29,6 +29,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.WarningAmber
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -37,6 +39,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material.icons.rounded.Fingerprint
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -187,7 +191,9 @@ fun DarajaRootApp(
 ) {
     var selectedTab by rememberSaveable { mutableStateOf(DarajaTab.HOME) }
     var showSplash by rememberSaveable { mutableStateOf(true) }
-    var showSlowLoaderPreview by remember { mutableStateOf(false) }
+    var showAutoSlowLoader by remember { mutableStateOf(false) }
+    var isAutoLoaderOffline by remember { mutableStateOf(false) }
+    var dismissedLoaderForCurrentRequest by remember { mutableStateOf(false) }
     var langOverlayVisible by remember { mutableStateOf(false) }
     var langOverlayTarget by remember { mutableStateOf(uiState.language) }
     val scrollState = rememberScrollState()
@@ -199,6 +205,37 @@ fun DarajaRootApp(
             val down = current > previousScrollOffset + 12 && current > 40
             previousScrollOffset = current
             down
+        }
+    }
+
+    // Automatic Slow-Network / Offline Wave Loader ("موجة الدرجات"):
+    // Triggered ONLY when offline during a live request, or when a request exceeds 1500ms.
+    val isAnyRequestActive = uiState.isSigningIn ||
+        uiState.isLoading ||
+        uiState.isMealsLoading ||
+        uiState.isMealSubmitting ||
+        uiState.isBusLoading ||
+        uiState.isAppealSubmitting
+
+    LaunchedEffect(isAnyRequestActive) {
+        if (!isAnyRequestActive) {
+            showAutoSlowLoader = false
+            isAutoLoaderOffline = false
+            dismissedLoaderForCurrentRequest = false
+            return@LaunchedEffect
+        }
+        val offlineNow = !viewModel.isNetworkAvailable()
+        if (offlineNow) {
+            isAutoLoaderOffline = true
+            if (!dismissedLoaderForCurrentRequest) {
+                showAutoSlowLoader = true
+            }
+        } else {
+            delay(1_500L)
+            if (!dismissedLoaderForCurrentRequest) {
+                isAutoLoaderOffline = !viewModel.isNetworkAvailable()
+                showAutoSlowLoader = true
+            }
         }
     }
 
@@ -239,8 +276,12 @@ fun DarajaRootApp(
 
             uiState.isAppLocked -> {
                 AppLockOverlayScreen(
+                    isBiometricEnabled = uiState.isBiometricLockEnabled,
+                    isPinConfigured = uiState.isPinConfigured,
+                    onBiometricSuccess = viewModel::unlockWithBiometricSuccess,
+                    onAwaitingSystemBiometric = viewModel::setAwaitingSystemBiometric,
                     onUnlockWithPin = viewModel::unlockWithPin,
-                    onWipeAndLogout = viewModel::wipeAllDataAndLogout
+                    onFallbackToPasswordLogin = viewModel::fallbackToPasswordLogin
                 )
             }
 
@@ -266,7 +307,6 @@ fun DarajaRootApp(
                     onLogin = viewModel::login,
                     onSelectLanguage = handleSelectLanguage,
                     onToggleTheme = viewModel::setDarkTheme,
-                    onReplaySplash = { showSplash = true },
                     onOpenContractAudit = {
                         viewModel.openSubScreen(DarajaSubScreen.SERVER_CONTRACT_AUDIT)
                     }
@@ -416,11 +456,10 @@ fun DarajaRootApp(
                                             onConfigurePin = viewModel::configurePinLock,
                                             onDisablePin = viewModel::disablePinLock,
                                             onToggleScreenshotProtection = viewModel::setScreenshotProtectionEnabled,
+                                            onToggleBiometricLock = viewModel::setBiometricLockEnabled,
                                             onToggleNotifications = viewModel::setNotificationsEnabled,
                                             onCheckGradesNow = viewModel::triggerManualGradeCheck,
                                             onOpenSubScreen = viewModel::openSubScreen,
-                                            onReplaySplash = { showSplash = true },
-                                            onPreviewLoader = { showSlowLoaderPreview = true },
                                             onWipeAndLogout = viewModel::wipeAllDataAndLogout
                                         )
                                     }
@@ -452,11 +491,88 @@ fun DarajaRootApp(
             targetLanguage = langOverlayTarget
         )
 
-        // Branded Slow-Network Wave Loader ("موجة الدرجات") preview / dialog
+        // Automatic Slow-Network / Offline Wave Loader ("موجة الدرجات")
         DarajaSlowNetworkLoader(
-            visible = showSlowLoaderPreview,
-            onDismiss = { showSlowLoaderPreview = false }
+            visible = showAutoSlowLoader && !showSplash,
+            isOffline = isAutoLoaderOffline,
+            onDismiss = {
+                dismissedLoaderForCurrentRequest = true
+                showAutoSlowLoader = false
+            }
         )
+
+        // First-Login Biometric Lock Opt-In Dialog
+        if (uiState.showBiometricOptInDialog && !showSplash && uiState.isLoggedIn) {
+            val palette = LocalDarajaPalette.current
+            val optInTitle = when (uiState.language) {
+                AppLanguage.ARABIC -> "تفعيل القفل بالبصمة أو الوجه"
+                AppLanguage.FRENCH -> "Activer le verrouillage biométrique"
+                AppLanguage.ENGLISH -> "Enable Biometric App Lock"
+            }
+            val optInBody = when (uiState.language) {
+                AppLanguage.ARABIC -> "تفعيل القفل بالبصمة أو الوجه لحماية حسابك عند فتح التطبيق؟"
+                AppLanguage.FRENCH -> "Voulez-vous activer le déverrouillage par empreinte ou visage pour protéger votre compte ?"
+                AppLanguage.ENGLISH -> "Enable fingerprint or face unlock to protect your account when reopening the app?"
+            }
+            val enableText = when (uiState.language) {
+                AppLanguage.ARABIC -> "تفعيل"
+                AppLanguage.FRENCH -> "Activer"
+                AppLanguage.ENGLISH -> "Enable"
+            }
+            val notNowText = when (uiState.language) {
+                AppLanguage.ARABIC -> "ليس الآن"
+                AppLanguage.FRENCH -> "Plus tard"
+                AppLanguage.ENGLISH -> "Not now"
+            }
+            AlertDialog(
+                onDismissRequest = viewModel::declineBiometricOptIn,
+                containerColor = palette.surface,
+                shape = RoundedCornerShape(24.dp),
+                icon = {
+                    Icon(
+                        imageVector = Icons.Rounded.Fingerprint,
+                        contentDescription = null,
+                        tint = palette.green,
+                        modifier = Modifier.size(34.dp)
+                    )
+                },
+                title = {
+                    Text(
+                        text = optInTitle,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = palette.ink
+                    )
+                },
+                text = {
+                    Text(
+                        text = optInBody,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = palette.muted
+                    )
+                },
+                confirmButton = {
+                    Button(
+                        onClick = viewModel::acceptBiometricOptIn,
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color(0xFF1B6B4A),
+                            contentColor = Color.White
+                        ),
+                        modifier = Modifier.testTag("biometric_opt_in_enable")
+                    ) {
+                        Text(enableText)
+                    }
+                },
+                dismissButton = {
+                    TextButton(
+                        onClick = viewModel::declineBiometricOptIn,
+                        modifier = Modifier.testTag("biometric_opt_in_skip")
+                    ) {
+                        Text(notNowText, color = palette.muted)
+                    }
+                }
+            )
+        }
     }
 }
 

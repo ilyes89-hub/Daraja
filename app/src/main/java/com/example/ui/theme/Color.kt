@@ -105,7 +105,7 @@ val LightDarajaPalette = DarajaPalette(
     surface = Color(0xFFFFFFFF).copy(alpha = 0.78f),
     surface2 = Color(0xFFECF5EE).copy(alpha = 0.72f),
     ink = Color(0xFF14221A),
-    muted = Color(0xFF4E6659),
+    muted = Color(0xFF3C5447),
     border = Color(0xFF2E7D52).copy(alpha = 0.10f),
     danger = Color(0xFFBE123C),
     dangerSoft = Color(0xFFF43F5E).copy(alpha = 0.12f),
@@ -161,7 +161,7 @@ val DarkDarajaPalette = DarajaPalette(
     surface = Color(0xFF16221C).copy(alpha = 0.80f),
     surface2 = Color(0xFF1D2D25).copy(alpha = 0.80f),
     ink = Color(0xFFECF5EE),
-    muted = Color(0xFF8FA899),
+    muted = Color(0xFFA8C2B3),
     border = Color(0xFF5FBE8A).copy(alpha = 0.12f),
     danger = Color(0xFFFDA4AF),
     dangerSoft = Color(0xFFF43F5E).copy(alpha = 0.16f),
@@ -210,7 +210,7 @@ val MatteHeroBadgeBg = Color(0xFF1D5236)
 val MatteTintedSurface = Color(0xFFECF5EE)
 
 val MatteTextPrimary = Color(0xFF14221A)
-val MatteTextMuted = Color(0xFF4E6659)
+val MatteTextMuted = Color(0xFF3C5447)
 val MattePrimary = Color(0xFF2E7D52)
 val MatteSecondary = Color(0xFFB45309)
 
@@ -242,7 +242,7 @@ val MatteDarkBorder = Color(0xFF253A30)
 val MatteDarkTinted = Color(0xFF131E18)
 val MatteDarkHero = Color(0xFF2E7D52)
 val MatteDarkTextPrimary = Color(0xFFECF5EE)
-val MatteDarkTextMuted = Color(0xFF8FA899)
+val MatteDarkTextMuted = Color(0xFFA8C2B3)
 val MatteDarkPrimary = Color(0xFF6FD49B)
 
 // Legacy compatibility aliases

@@ -29,14 +29,14 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.Badge
 import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.Fingerprint
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Notifications
-import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.WarningAmber
-import androidx.compose.material.icons.rounded.Waves
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -46,9 +46,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -67,6 +66,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.BuildConfig
 import com.example.api.EstimatedAverageCalculator
 import com.example.api.VerbatimNumber
 import com.example.i18n.AppLanguage
@@ -75,7 +75,6 @@ import com.example.ui.components.AuroraStateIllustration
 import com.example.ui.components.DarajaLoadingSkeleton
 import com.example.ui.components.DarajaScreenHeader
 import com.example.ui.components.GlassCard
-import com.example.ui.components.MiniStairsWave
 import com.example.ui.components.OfficialSourceHeader
 import com.example.ui.components.VerbatimCircularAverageRing
 import com.example.ui.components.VerbatimGradeBadge
@@ -98,11 +97,10 @@ fun SettingsScreen(
     onConfigurePin: (String) -> Unit,
     onDisablePin: () -> Unit,
     onToggleScreenshotProtection: (Boolean) -> Unit = {},
+    onToggleBiometricLock: (Boolean) -> Unit = {},
     onToggleNotifications: (Boolean) -> Unit,
     onCheckGradesNow: () -> Unit,
     onOpenSubScreen: (DarajaSubScreen) -> Unit = {},
-    onReplaySplash: () -> Unit = {},
-    onPreviewLoader: () -> Unit = {},
     onWipeAndLogout: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -114,6 +112,7 @@ fun SettingsScreen(
     var showPinSetupInput by rememberSaveable { mutableStateOf(false) }
     var newPinValue by rememberSaveable { mutableStateOf("") }
     var showDiagnostics by rememberSaveable { mutableStateOf(false) }
+    var showAboutDialog by remember { mutableStateOf(false) }
 
     val basic = uiState.basicInfo
     val detailed = uiState.detailedInfo
@@ -142,6 +141,32 @@ fun SettingsScreen(
             AppLanguage.FRENCH -> "Suit le système"
             AppLanguage.ENGLISH -> "Following system"
         }
+    }
+
+    val aboutTitle = when (lang) {
+        AppLanguage.ARABIC -> "حول التطبيق"
+        AppLanguage.FRENCH -> "À propos de Daraja"
+        AppLanguage.ENGLISH -> "About Daraja"
+    }
+    val versionText = when (lang) {
+        AppLanguage.ARABIC -> "الإصدار ${BuildConfig.VERSION_NAME}"
+        AppLanguage.FRENCH -> "Version ${BuildConfig.VERSION_NAME}"
+        AppLanguage.ENGLISH -> "Version ${BuildConfig.VERSION_NAME}"
+    }
+    val disclaimerP1 = when (lang) {
+        AppLanguage.ARABIC -> "درجة (Daraja) هو تطبيق غير رسمي ومستقل تم تطويره لتسهيل تجربة الطالب، ولا يتبع أو يُمثّل وزارة التعليم العالي والبحث العلمي (MESRS) أو منصة PROGRES / WebEtu أو الديوان الوطني للخدمات الجامعية (ONOU)."
+        AppLanguage.FRENCH -> "Daraja est une application non officielle et indépendante développée pour faciliter la vie étudiante. Elle n'est ni affiliée ni représentative du MESRS, de PROGRES / WebEtu ou de l'ONOU."
+        AppLanguage.ENGLISH -> "Daraja is an unofficial, independent student companion app and is not affiliated with or representing MESRS, PROGRES / WebEtu, or ONOU."
+    }
+    val disclaimerP2 = when (lang) {
+        AppLanguage.ARABIC -> "يتصل التطبيق مباشرة من جهاز الطالب بالخوادم الرسمية باستخدام بيانات حسابه الخاصة، وتُحفظ الجلسة والبيانات محليًا ومشفرة داخل الهاتف فقط دون إرسالها إلى أي خادم خارجي."
+        AppLanguage.FRENCH -> "L'application se connecte directement depuis l'appareil de l'étudiant aux serveurs officiels. La session et les données sont stockées localement et chiffrées sur le téléphone uniquement."
+        AppLanguage.ENGLISH -> "The app connects directly from your device to official servers using your own credentials. Session tokens and data are stored locally and encrypted on your phone only."
+    }
+    val disclaimerP3 = when (lang) {
+        AppLanguage.ARABIC -> "تبقى المنصات الرسمية هي المرجع المعتمد لأي قرارات أكاديمية أو حجوزات أو طعون."
+        AppLanguage.FRENCH -> "Les plateformes officielles restent la seule référence pour toute décision académique, réservation ou recours."
+        AppLanguage.ENGLISH -> "Official platforms remain the authoritative reference for any academic decisions, bookings, or appeals."
     }
 
     Column(
@@ -473,6 +498,64 @@ fun SettingsScreen(
 
                 HorizontalDivider(thickness = 1.dp, color = palette.border)
 
+                // Biometric App Lock (Fingerprint / Face Unlock) toggle
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onToggleBiometricLock(!uiState.isBiometricLockEnabled) }
+                        .padding(vertical = 2.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(RoundedCornerShape(13.dp))
+                                .background(palette.greenSoft)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Fingerprint,
+                                contentDescription = null,
+                                tint = palette.green,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                        Column {
+                            Text(
+                                text = when (lang) {
+                                    AppLanguage.ARABIC -> "القفل بالبصمة أو الوجه"
+                                    AppLanguage.FRENCH -> "Verrouillage biométrique"
+                                    AppLanguage.ENGLISH -> "Fingerprint / Face Lock"
+                                },
+                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                                color = palette.ink
+                            )
+                            Text(
+                                text = when (lang) {
+                                    AppLanguage.ARABIC -> "حماية الحساب تلقائياً عند فتح التطبيق"
+                                    AppLanguage.FRENCH -> "Protège le compte à chaque ouverture"
+                                    AppLanguage.ENGLISH -> "Protect account when reopening app"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = palette.muted
+                            )
+                        }
+                    }
+                    DarajaPillToggle(
+                        checked = uiState.isBiometricLockEnabled,
+                        onCheckedChange = onToggleBiometricLock,
+                        testTag = "biometric_lock_toggle_switch"
+                    )
+                }
+
+                HorizontalDivider(thickness = 1.dp, color = palette.border)
+
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
                         imageVector = Icons.Rounded.Lock,
@@ -583,110 +666,87 @@ fun SettingsScreen(
             }
         }
 
-        // 5. App Group (التطبيق)
-        SettingsGroupTitle(
-            text = when (lang) {
-                AppLanguage.ARABIC -> "التطبيق"
-                AppLanguage.FRENCH -> "Application"
-                AppLanguage.ENGLISH -> "App"
-            }
-        )
-        GlassCard(cornerRadius = 24.dp, contentPadding = 14.dp, modifier = Modifier.fillMaxWidth()) {
+        // 5. About App & Unofficial Disclaimer (حول التطبيق)
+        SettingsGroupTitle(text = aboutTitle)
+        GlassCard(cornerRadius = 24.dp, contentPadding = 16.dp, modifier = Modifier.fillMaxWidth()) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .clickable { showAboutDialog = true }
+                        .padding(vertical = 4.dp)
+                        .testTag("settings_about_row"),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(RoundedCornerShape(13.dp))
-                            .background(palette.greenSoft)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.weight(1f)
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Info,
-                            contentDescription = null,
-                            tint = palette.green,
-                            modifier = Modifier.size(21.dp)
-                        )
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(RoundedCornerShape(13.dp))
+                                .background(palette.greenSoft)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Info,
+                                contentDescription = null,
+                                tint = palette.green,
+                                modifier = Modifier.size(21.dp)
+                            )
+                        }
+                        Column {
+                            Text(
+                                text = "درجة | Daraja",
+                                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
+                                color = palette.ink
+                            )
+                            Text(
+                                text = versionText,
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                color = palette.green
+                            )
+                        }
                     }
-                    Column {
-                        Text(
-                            text = "${strings.appName} — ${strings.appSubtitle}",
-                            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
-                            color = palette.ink
-                        )
-                        Text(
-                            text = strings.officialSource,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = palette.muted
-                        )
-                    }
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
+                        contentDescription = null,
+                        tint = palette.muted,
+                        modifier = Modifier.size(22.dp)
+                    )
                 }
 
-                HorizontalDivider(thickness = 1.dp, color = palette.border)
-
-                // Replay Splash & Preview Loader actions
-                SettingsActionRow(
-                    icon = Icons.Rounded.PlayArrow,
-                    title = when (lang) {
-                        AppLanguage.ARABIC -> "إعادة عرض الشعار المتحرك"
-                        AppLanguage.FRENCH -> "Revoir l'animation d'accueil"
-                        AppLanguage.ENGLISH -> "Replay Animated Splash"
-                    },
-                    onClick = onReplaySplash,
-                    testTag = "settings_replay_splash_row"
-                )
-                HorizontalDivider(thickness = 1.dp, color = palette.border)
-                Row(
+                // Clear, formatted unofficial disclaimer block
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(16.dp))
-                        .clickable(onClick = onPreviewLoader)
-                        .padding(horizontal = 12.dp, vertical = 12.dp)
-                        .testTag("settings_preview_loader_row"),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(RoundedCornerShape(13.dp))
-                            .background(palette.greenSoft)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Waves,
-                            contentDescription = null,
-                            tint = palette.green,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                    Text(
-                        text = when (lang) {
-                            AppLanguage.ARABIC -> "معاينة حركة الانتظار"
-                            AppLanguage.FRENCH -> "Aperçu du chargement"
-                            AppLanguage.ENGLISH -> "Preview Loading Wave"
-                        },
-                        style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
-                        color = palette.ink,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
-                    MiniStairsWave(color = palette.green)
-                }
-
-                // Mandatory Unofficial Disclaimer
-                Text(
-                    text = strings.unofficialDisclaimer,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = palette.muted,
-                    modifier = Modifier
-                        .fillMaxWidth()
+                        .background(palette.surface2)
+                        .border(1.dp, palette.border, RoundedCornerShape(16.dp))
+                        .padding(14.dp)
                         .testTag("settings_unofficial_disclaimer")
-                )
+                ) {
+                    Text(
+                        text = disclaimerP1,
+                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = palette.ink
+                    )
+                    Text(
+                        text = disclaimerP2,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = palette.muted
+                    )
+                    Text(
+                        text = disclaimerP3,
+                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = palette.amberFg
+                    )
+                }
 
                 // Diagnostics: collapsed and off by default
                 OutlinedButton(
@@ -772,6 +832,56 @@ fun SettingsScreen(
                 }
             }
         }
+    }
+
+    if (showAboutDialog) {
+        AlertDialog(
+            onDismissRequest = { showAboutDialog = false },
+            containerColor = palette.surface,
+            shape = RoundedCornerShape(24.dp),
+            title = {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = aboutTitle,
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
+                        color = palette.ink
+                    )
+                    Text(
+                        text = "درجة | Daraja — $versionText",
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                        color = palette.green
+                    )
+                }
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = disclaimerP1,
+                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = palette.ink
+                    )
+                    Text(
+                        text = disclaimerP2,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = palette.muted
+                    )
+                    Text(
+                        text = disclaimerP3,
+                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = palette.amberFg
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showAboutDialog = false }) {
+                    Text(
+                        text = if (isArabic) "حسناً" else "OK",
+                        color = palette.green,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+        )
     }
 }
 

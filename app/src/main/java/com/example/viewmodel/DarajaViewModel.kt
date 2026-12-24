@@ -39,6 +39,7 @@ import com.example.network.ProgresApiClient
 import com.example.network.ProgresResult
 import com.example.notifications.GradeDiffEngine
 import com.example.notifications.PeriodicGradeNotificationDispatcher
+import com.example.security.BiometricLockHelper
 import com.example.security.EncryptedAcademicCache
 import com.example.transport.LocationAndGeocodingHelper
 import com.example.transport.StudentGpsLocation
@@ -108,6 +109,8 @@ data class DarajaUiState(
     val themeMode: AppThemeMode = AppThemeMode.SYSTEM,
     val isAppLocked: Boolean = false,
     val isPinConfigured: Boolean = false,
+    val isBiometricLockEnabled: Boolean = false,
+    val showBiometricOptInDialog: Boolean = false,
     val screenshotProtectionEnabled: Boolean = false,
     val notificationsEnabled: Boolean = true,
 
@@ -206,7 +209,8 @@ class DarajaViewModel(application: Application) : AndroidViewModel(application) 
             isDarkTheme = encryptedCache.isDarkTheme(),
             themeMode = AppThemeMode.fromCode(encryptedCache.getThemeMode()),
             isPinConfigured = encryptedCache.isLockEnabled(),
-            isAppLocked = encryptedCache.isLockEnabled(),
+            isBiometricLockEnabled = encryptedCache.isBiometricLockEnabled(),
+            isAppLocked = encryptedCache.isLoggedIn() && (encryptedCache.isLockEnabled() || encryptedCache.isBiometricLockEnabled()),
             screenshotProtectionEnabled = encryptedCache.isScreenshotProtectionEnabled(),
             notificationsEnabled = encryptedCache.isNotificationsEnabled(),
             mealAutoBookConfig = MealAutoBookConfig.fromJson(encryptedCache.getMealAutoBookConfigJson()),
@@ -229,6 +233,7 @@ class DarajaViewModel(application: Application) : AndroidViewModel(application) 
     private var backoffTimerJob: Job? = null
     private var periodicCheckJob: Job? = null
     private var backgroundTimestampMs: Long? = null
+    private var isAwaitingSystemBiometric: Boolean = false
 
     init {
         if (encryptedCache.isLoggedIn()) {
@@ -310,19 +315,73 @@ class DarajaViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    // --- App Lock & Background 60s Auto-Lock ---
+    // --- App Lock (Biometric + Optional PIN) ---
+
+    fun isNetworkAvailable(): Boolean = apiClient.isNetworkAvailable()
+
+    fun setAwaitingSystemBiometric(awaiting: Boolean) {
+        isAwaitingSystemBiometric = awaiting
+    }
 
     fun onAppBackgrounded() {
+        if (isAwaitingSystemBiometric) return
         backgroundTimestampMs = System.currentTimeMillis()
     }
 
     fun onAppForegrounded() {
+        if (isAwaitingSystemBiometric) return
         val bgTime = backgroundTimestampMs ?: return
         backgroundTimestampMs = null
         val elapsed = System.currentTimeMillis() - bgTime
-        if (elapsed >= EncryptedAcademicCache.AUTO_LOCK_BACKGROUND_MS && encryptedCache.isLockEnabled()) {
+        if (!_uiState.value.isLoggedIn) return
+        if (encryptedCache.isBiometricLockEnabled()) {
+            // Re-lock immediately when returning after leaving the app (1s debounce ignores transient dialogs)
+            if (elapsed >= 1_000L) {
+                _uiState.update { it.copy(isAppLocked = true) }
+            }
+        } else if (elapsed >= EncryptedAcademicCache.AUTO_LOCK_BACKGROUND_MS && encryptedCache.isLockEnabled()) {
             _uiState.update { it.copy(isAppLocked = true) }
         }
+    }
+
+    fun acceptBiometricOptIn() {
+        encryptedCache.setBiometricPromptShown(true)
+        encryptedCache.setBiometricLockEnabled(true)
+        _uiState.update {
+            it.copy(
+                isBiometricLockEnabled = true,
+                showBiometricOptInDialog = false
+            )
+        }
+    }
+
+    fun declineBiometricOptIn() {
+        encryptedCache.setBiometricPromptShown(true)
+        encryptedCache.setBiometricLockEnabled(false)
+        _uiState.update {
+            it.copy(
+                isBiometricLockEnabled = false,
+                showBiometricOptInDialog = false
+            )
+        }
+    }
+
+    fun setBiometricLockEnabled(enabled: Boolean) {
+        encryptedCache.setBiometricPromptShown(true)
+        encryptedCache.setBiometricLockEnabled(enabled)
+        _uiState.update { it.copy(isBiometricLockEnabled = enabled) }
+    }
+
+    fun unlockWithBiometricSuccess() {
+        isAwaitingSystemBiometric = false
+        backgroundTimestampMs = null
+        _uiState.update { it.copy(isAppLocked = false) }
+    }
+
+    fun fallbackToPasswordLogin() {
+        isAwaitingSystemBiometric = false
+        backgroundTimestampMs = null
+        wipeAllDataAndLogout()
     }
 
     fun configurePinLock(pin: String) {
@@ -367,12 +426,15 @@ class DarajaViewModel(application: Application) : AndroidViewModel(application) 
 
             when (val res = apiClient.login(cleanUser, password)) {
                 is ProgresResult.Success -> {
+                    val shouldAskBiometric = !encryptedCache.hasBiometricPromptBeenShown() &&
+                        BiometricLockHelper.canAuthenticate(getApplication())
                     _uiState.update {
                         it.copy(
                             isSigningIn = false,
                             isLoggedIn = true,
                             studentUuid = res.data.uuid,
                             isLoading = true,
+                            showBiometricOptInDialog = shouldAskBiometric,
                             currentLoadingStep = "Login OK → loading student profile & enrollments...",
                             failedLoginAttempts = 0,
                             loginBackoffRemainingSeconds = 0,
@@ -1617,6 +1679,8 @@ class DarajaViewModel(application: Application) : AndroidViewModel(application) 
                 isDarkTheme = it.isDarkTheme,
                 themeMode = it.themeMode,
                 isPinConfigured = false,
+                isBiometricLockEnabled = false,
+                showBiometricOptInDialog = false,
                 isAppLocked = false,
                 screenshotProtectionEnabled = it.screenshotProtectionEnabled
             )

@@ -214,6 +214,18 @@ class EncryptedAcademicCache(
         prefs.edit().remove(KEY_PIN_LOCK).apply()
     }
 
+    fun setBiometricLockEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_BIOMETRIC_LOCK_ENABLED, enabled).apply()
+    }
+
+    fun isBiometricLockEnabled(): Boolean = prefs.getBoolean(KEY_BIOMETRIC_LOCK_ENABLED, false)
+
+    fun setBiometricPromptShown(shown: Boolean) {
+        prefs.edit().putBoolean(KEY_BIOMETRIC_PROMPT_SHOWN, shown).apply()
+    }
+
+    fun hasBiometricPromptBeenShown(): Boolean = prefs.getBoolean(KEY_BIOMETRIC_PROMPT_SHOWN, false)
+
     fun setLanguage(langCode: String) {
         prefs.edit().putString(KEY_LANGUAGE, langCode).apply()
     }
@@ -374,6 +386,8 @@ class EncryptedAcademicCache(
         private const val KEY_SELECTED_YEAR_CODE = "selected_year_code"
         private const val KEY_NOTIF_SNAPSHOT = "notif_verified_snapshot"
         private const val KEY_PIN_LOCK = "app_lock_pin"
+        private const val KEY_BIOMETRIC_LOCK_ENABLED = "app_lock_biometric_enabled"
+        private const val KEY_BIOMETRIC_PROMPT_SHOWN = "app_lock_biometric_prompt_shown"
         private const val KEY_LANGUAGE = "pref_lang"
         private const val KEY_DARK_THEME = "pref_dark_theme"
         private const val KEY_THEME_MODE = "pref_theme_mode"

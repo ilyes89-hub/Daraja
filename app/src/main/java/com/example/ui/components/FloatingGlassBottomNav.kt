@@ -16,7 +16,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -46,6 +45,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -59,6 +59,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
@@ -85,13 +88,16 @@ enum class DarajaTab(
 }
 
 /**
- * Frosted Liquid-Glass Bottom Navigation (ColorOS 17 Style):
- * - Strictly fixed physical LTR order (NEVER mirrored in Arabic RTL):
- *   Home (الرئيسية) | Results (النتائج) | Exams (الامتحانات) | Timetable (الجدول) | Settings (الإعدادات)
- * - Outer pill: 32.dp radius, 14.dp horizontal margin, 16.dp bottom margin (+ nav bar insets), 6.dp inner padding
- * - Luminous top sheen highlight + inner ring border
- * - Sliding liquid-glass active indicator pill (26.dp radius) with horizontal stretch morph on tab change
- * - ColorOS press/hold expansion: pressed item scales smoothly to 1.18f with spring physics
+ * Frosted Liquid-Glass Bottom Navigation (ColorOS 17 Style) in strict RTL visual order:
+ * - Physical order from RIGHT to LEFT:
+ *   1. Rightmost: الرئيسية (Home)
+ *   2. النتائج (Results)
+ *   3. الامتحانات (Exams)
+ *   4. الجدول (Timetable)
+ *   5. Leftmost: الإعدادات (Settings)
+ * - Active pill indicator tracks each item's real measured bounds via `onGloballyPositioned`
+ *   (no hardcoded index/LTR offsets).
+ * - Preserves ColorOS 1.18f press expansion and liquid stretch morph on tab change.
  */
 @Composable
 fun FloatingGlassBottomNav(
@@ -103,8 +109,23 @@ fun FloatingGlassBottomNav(
     val palette = LocalDarajaPalette.current
     val lang = LocalAppLanguage.current
     val haptics = LocalHapticFeedback.current
+    val density = LocalDensity.current
     val reducedMotion = rememberReducedMotion()
-    val tabs = DarajaTab.entries
+
+    // Rendered left-to-right inside an explicit LTR container so Home is ALWAYS on the FAR RIGHT
+    // and Settings is ALWAYS on the FAR LEFT.
+    val visualTabs = remember {
+        listOf(
+            DarajaTab.SETTINGS,
+            DarajaTab.TIMETABLE,
+            DarajaTab.EXAMS,
+            DarajaTab.GRADES,
+            DarajaTab.HOME
+        )
+    }
+
+    // Measured bounds in pixels: tab -> (leftX, width) relative to the Row container
+    val tabBounds = remember { mutableStateMapOf<DarajaTab, Pair<Float, Float>>() }
 
     val verticalOffset by animateDpAsState(
         targetValue = if (isScrollingDown) 6.dp else 0.dp,
@@ -132,7 +153,27 @@ fun FloatingGlassBottomNav(
     val barShape = RoundedCornerShape(32.dp)
     val pillShape = RoundedCornerShape(26.dp)
 
-    // Force strictly physical LTR ordering even when the rest of the app is RTL Arabic
+    val activeBounds = tabBounds[selectedTab]
+    val targetOffsetDp = with(density) { (activeBounds?.first ?: 0f).toDp() }
+    val targetWidthDp = with(density) { (activeBounds?.second ?: 0f).toDp() }
+
+    val pillOffset by animateDpAsState(
+        targetValue = targetOffsetDp,
+        animationSpec = spring(
+            stiffness = Spring.StiffnessMediumLow,
+            dampingRatio = 0.78f
+        ),
+        label = "daraja_nav_liquid_pill_x"
+    )
+    val pillWidth by animateDpAsState(
+        targetValue = targetWidthDp,
+        animationSpec = spring(
+            stiffness = Spring.StiffnessMediumLow,
+            dampingRatio = 0.78f
+        ),
+        label = "daraja_nav_liquid_pill_w"
+    )
+
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         Box(
             contentAlignment = Alignment.Center,
@@ -144,7 +185,7 @@ fun FloatingGlassBottomNav(
                 .offset(y = verticalOffset)
                 .testTag("floating_glass_bottom_nav")
         ) {
-            BoxWithConstraints(
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = 420.dp)
@@ -159,7 +200,6 @@ fun FloatingGlassBottomNav(
                     .background(palette.navBg)
                     .border(BorderStroke(1.dp, palette.navBorder), shape = barShape)
                     .drawBehind {
-                        // Top luminous sheen across the frosted nav bar
                         drawRect(
                             brush = Brush.verticalGradient(
                                 colors = listOf(palette.navSheenStart, Color.Transparent),
@@ -172,54 +212,43 @@ fun FloatingGlassBottomNav(
                     .border(BorderStroke(1.dp, palette.navInnerRing), shape = barShape)
                     .padding(5.dp)
             ) {
-                val tabWidth = maxWidth / tabs.size
-                val selectedIndex = tabs.indexOf(selectedTab).coerceAtLeast(0)
-
-                val pillOffset by animateDpAsState(
-                    targetValue = tabWidth * selectedIndex,
-                    animationSpec = spring(
-                        stiffness = Spring.StiffnessMediumLow,
-                        dampingRatio = 0.78f
-                    ),
-                    label = "daraja_nav_liquid_pill"
-                )
-
-                // Sliding liquid-glass active indicator pill (26.dp radius)
-                Box(
-                    modifier = Modifier
-                        .offset(x = pillOffset)
-                        .width(tabWidth)
-                        .fillMaxHeight()
-                        .graphicsLayer {
-                            scaleX = morphX.value
-                            scaleY = morphY.value
-                        }
-                        .clip(pillShape)
-                        .background(palette.liquidPillBrush)
-                        .border(BorderStroke(1.dp, palette.pillBorder), shape = pillShape)
-                        .drawBehind {
-                            // Inner radial emerald glow inside liquid droplet
-                            drawCircle(
-                                brush = Brush.radialGradient(
-                                    colors = listOf(
-                                        Color(0xFF6FD49B).copy(alpha = if (palette.isDark) 0.34f else 0.28f),
-                                        Color.Transparent
+                // Sliding liquid-glass active indicator pill tracking real measured bounds
+                if (activeBounds != null && pillWidth > 0.dp) {
+                    Box(
+                        modifier = Modifier
+                            .offset(x = pillOffset)
+                            .width(pillWidth)
+                            .fillMaxHeight()
+                            .graphicsLayer {
+                                scaleX = morphX.value
+                                scaleY = morphY.value
+                            }
+                            .clip(pillShape)
+                            .background(palette.liquidPillBrush)
+                            .border(BorderStroke(1.dp, palette.pillBorder), shape = pillShape)
+                            .drawBehind {
+                                drawCircle(
+                                    brush = Brush.radialGradient(
+                                        colors = listOf(
+                                            Color(0xFF6FD49B).copy(alpha = if (palette.isDark) 0.34f else 0.28f),
+                                            Color.Transparent
+                                        ),
+                                        center = Offset(size.width * 0.5f, size.height * 0.25f),
+                                        radius = size.maxDimension * 0.85f
                                     ),
-                                    center = Offset(size.width * 0.5f, size.height * 0.25f),
-                                    radius = size.maxDimension * 0.85f
-                                ),
-                                radius = size.maxDimension * 0.85f,
-                                center = Offset(size.width * 0.5f, size.height * 0.25f)
-                            )
-                        }
-                )
+                                    radius = size.maxDimension * 0.85f,
+                                    center = Offset(size.width * 0.5f, size.height * 0.25f)
+                                )
+                            }
+                    )
+                }
 
                 Row(
                     modifier = Modifier.fillMaxSize(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceEvenly
                 ) {
-                    tabs.forEach { tab ->
+                    visualTabs.forEach { tab ->
                         val isSelected = tab == selectedTab
                         val interactionSource = remember { MutableInteractionSource() }
                         val isPressed by interactionSource.collectIsPressedAsState()
@@ -280,6 +309,14 @@ fun FloatingGlassBottomNav(
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxHeight()
+                                .onGloballyPositioned { coords ->
+                                    val x = coords.positionInParent().x
+                                    val w = coords.size.width.toFloat()
+                                    val existing = tabBounds[tab]
+                                    if (existing == null || existing.first != x || existing.second != w) {
+                                        tabBounds[tab] = x to w
+                                    }
+                                }
                                 .drawBehind {
                                     if (glowAlpha > 0.01f) {
                                         drawCircle(
