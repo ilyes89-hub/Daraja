@@ -41,6 +41,7 @@ import com.example.network.StudentMediaCache
 import com.example.notifications.DarajaNotificationSound
 import com.example.notifications.GradeDiffEngine
 import com.example.notifications.NotificationSoundManager
+import com.example.notifications.PeriodicGradeCheckScheduler
 import com.example.notifications.PeriodicGradeNotificationDispatcher
 import com.example.security.BiometricLockHelper
 import com.example.security.EncryptedAcademicCache
@@ -145,6 +146,7 @@ data class DarajaUiState(
     val detailedInfo: StudentDetailedInfo? = null,
     val profileImageBase64: String? = null,
     val institutionLogoBase64: String? = null,
+    val photoFetchDebugNote: String? = null,
     val enrollments: List<Enrollment> = emptyList(),
     val selectedEnrollment: Enrollment? = null,
     val groups: List<StudentGroup> = emptyList(),
@@ -260,6 +262,9 @@ class DarajaViewModel(application: Application) : AndroidViewModel(application) 
         if (encryptedCache.isLoggedIn()) {
             refreshAllOfficialData()
             startPeriodicBackgroundGradeCheck()
+            if (encryptedCache.isNotificationsEnabled()) {
+                PeriodicGradeCheckScheduler.scheduleNext(application)
+            }
         }
     }
 
@@ -313,8 +318,10 @@ class DarajaViewModel(application: Application) : AndroidViewModel(application) 
         _uiState.update { it.copy(notificationsEnabled = enabled) }
         if (enabled && _uiState.value.isLoggedIn) {
             startPeriodicBackgroundGradeCheck()
+            PeriodicGradeCheckScheduler.scheduleNext(getApplication())
         } else {
             periodicCheckJob?.cancel()
+            PeriodicGradeCheckScheduler.cancel(getApplication())
         }
     }
 
@@ -515,6 +522,9 @@ class DarajaViewModel(application: Application) : AndroidViewModel(application) 
                     }
                     refreshAllOfficialData()
                     startPeriodicBackgroundGradeCheck()
+                    if (encryptedCache.isNotificationsEnabled()) {
+                        PeriodicGradeCheckScheduler.scheduleNext(getApplication())
+                    }
                 }
                 is ProgresResult.Failure -> {
                     val isWrongCreds = res is ProgresResult.Failure.WrongCredentials
@@ -665,8 +675,12 @@ class DarajaViewModel(application: Application) : AndroidViewModel(application) 
 
                 launch {
                     when (val imgRes = apiClient.getStudentProfileImage(uuid)) {
-                        is ProgresResult.Success -> _uiState.update { it.copy(profileImageBase64 = imgRes.data) }
-                        is ProgresResult.Failure -> Unit
+                        is ProgresResult.Success -> _uiState.update {
+                            it.copy(profileImageBase64 = imgRes.data, photoFetchDebugNote = null)
+                        }
+                        is ProgresResult.Failure -> _uiState.update {
+                            it.copy(photoFetchDebugNote = imgRes.toDiagnosticReason())
+                        }
                     }
                 }
 
@@ -1732,6 +1746,7 @@ class DarajaViewModel(application: Application) : AndroidViewModel(application) 
     fun wipeAllDataAndLogout() {
         periodicCheckJob?.cancel()
         backoffTimerJob?.cancel()
+        PeriodicGradeCheckScheduler.cancel(getApplication())
         MealAutoBookScheduler.cancel(getApplication())
         StudentMediaCache.clearAll(getApplication())
         encryptedCache.wipeAllSessionAndAcademicData()
@@ -1755,6 +1770,7 @@ class DarajaViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     private fun handleSessionExpired(failure: ProgresResult.Failure? = null) {
+        PeriodicGradeCheckScheduler.cancel(getApplication())
         MealAutoBookScheduler.cancel(getApplication())
         encryptedCache.wipeAllSessionAndAcademicData()
         val notice = if (failure != null) {

@@ -965,6 +965,9 @@ class ProgresApiClient(
             "${ProgresEndpoints.WEBETU_API_BASE_URL}$path",
             "${ProgresEndpoints.PROGRES_BASE_URL}$path"
         )
+        var lastStatusCode = 0
+        var lastStatusText = "Unavailable"
+        var lastDiagnostic = "Official image unavailable"
         for (url in urls) {
             try {
                 validateOfficialUrl(url)
@@ -972,20 +975,30 @@ class ProgresApiClient(
                     .url(url)
                     .get()
                     .header("authorization", token)
-                    .header("Accept", "image/*, text/plain, application/json")
                 RequestSigner.applyTo(reqBuilder, "")
+                // Set image-friendly Accept and explicit okhttp UA AFTER signing so signer doesn't overwrite Accept
+                reqBuilder
+                    .header("User-Agent", RequestSigner.USER_AGENT)
+                    .header("Accept", "image/jpeg, image/png, image/*, text/plain, application/json")
+                    .removeHeader("Content-Type")
                 val response = requestSemaphore.withPermit {
                     okHttpClient.newCall(reqBuilder.build()).execute()
                 }
                 response.use { resp ->
+                    lastStatusCode = resp.code
+                    lastStatusText = resp.message.ifBlank { "HTTP ${resp.code}" }
                     if (resp.isSuccessful) {
                         val contentType = resp.header("Content-Type").orEmpty().lowercase(Locale.US)
                         val bytes = resp.body?.bytes() ?: ByteArray(0)
                         val saved = if (contentType.startsWith("image/")) {
                             saveBytes(bytes)
                         } else {
-                            val asText = String(bytes, Charsets.UTF_8).trim().trim('"')
-                            saveBase64(asText) ?: saveBytes(bytes)
+                            // Try raw bytes first (some MESRS servers return JPEG/PNG with text/plain or octet-stream),
+                            // then plain Base64 / data URI / JSON wrapper.
+                            saveBytes(bytes) ?: run {
+                                val asText = String(bytes, Charsets.UTF_8).trim()
+                                saveBase64(asText)
+                            }
                         }
                         if (!saved.isNullOrBlank()) {
                             return@withContext ProgresResult.Success(
@@ -993,11 +1006,15 @@ class ProgresApiClient(
                                 lastSyncedIso = currentIsoTimestamp(),
                                 isStaleOffline = false
                             )
+                        } else {
+                            lastDiagnostic = "HTTP ${resp.code} ($contentType, ${bytes.size}B) could not be decoded"
                         }
+                    } else {
+                        lastDiagnostic = "HTTP ${resp.code} $lastStatusText"
                     }
                 }
-            } catch (_: Exception) {
-                // Fallback to next URL or local cache
+            } catch (e: Exception) {
+                lastDiagnostic = "${e.javaClass.simpleName}: ${e.message ?: "Request failed"}"
             }
         }
 
@@ -1005,17 +1022,17 @@ class ProgresApiClient(
             ProgresResult.Success(localCached, lastSyncedIso = currentIsoTimestamp(), isStaleOffline = true)
         } else {
             ProgresResult.Failure.HttpStatusError(
-                statusCode = 404,
-                statusText = "Not Found",
+                statusCode = if (lastStatusCode > 0) lastStatusCode else 404,
+                statusText = lastStatusText,
                 technicalDetails = NetworkTechnicalDetails(
                     category = NetworkFailureCategory.HTTP_STATUS_CODE,
                     host = "api-webetu.mesrs.dz",
                     endpointPath = sanitizeEndpointPath(path),
                     httpMethod = "GET",
-                    httpStatusCode = 404,
-                    httpStatusText = "Not Found",
+                    httpStatusCode = if (lastStatusCode > 0) lastStatusCode else 404,
+                    httpStatusText = lastStatusText,
                     attemptCount = urls.size,
-                    diagnosticSummary = "Official image unavailable"
+                    diagnosticSummary = sanitizeDiagnosticMessage(lastDiagnostic)
                 )
             )
         }

@@ -42,19 +42,33 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.WarningAmber
+import android.app.AlarmManager
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.os.PowerManager
+import android.provider.Settings
+import androidx.compose.material.icons.rounded.AlarmOn
+import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -94,6 +108,7 @@ import com.example.viewmodel.DarajaUiState
 import com.example.viewmodel.StepStatus
 import java.util.Locale
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
     uiState: DarajaUiState,
@@ -121,6 +136,47 @@ fun SettingsScreen(
     var newPinValue by rememberSaveable { mutableStateOf("") }
     var showDiagnostics by rememberSaveable { mutableStateOf(false) }
     var showAboutDialog by remember { mutableStateOf(false) }
+    var showAccentSheet by remember { mutableStateOf(false) }
+    var showSoundSheet by remember { mutableStateOf(false) }
+    val settingsContext = androidx.compose.ui.platform.LocalContext.current
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+
+    var isBatteryUnrestricted by remember {
+        mutableStateOf(
+            runCatching {
+                val pm = settingsContext.getSystemService(Context.POWER_SERVICE) as? PowerManager
+                pm?.isIgnoringBatteryOptimizations(settingsContext.packageName) ?: true
+            }.getOrDefault(true)
+        )
+    }
+    var canExactAlarm by remember {
+        mutableStateOf(
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                runCatching {
+                    val am = settingsContext.getSystemService(Context.ALARM_SERVICE) as? AlarmManager
+                    am?.canScheduleExactAlarms() ?: true
+                }.getOrDefault(true)
+            } else true
+        )
+    }
+    androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                isBatteryUnrestricted = runCatching {
+                    val pm = settingsContext.getSystemService(Context.POWER_SERVICE) as? PowerManager
+                    pm?.isIgnoringBatteryOptimizations(settingsContext.packageName) ?: true
+                }.getOrDefault(true)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    canExactAlarm = runCatching {
+                        val am = settingsContext.getSystemService(Context.ALARM_SERVICE) as? AlarmManager
+                        am?.canScheduleExactAlarms() ?: true
+                    }.getOrDefault(true)
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     val basic = uiState.basicInfo
     val detailed = uiState.detailedInfo
@@ -384,89 +440,77 @@ fun SettingsScreen(
 
                 HorizontalDivider(thickness = 1.dp, color = palette.border)
 
-                // Dynamic Primary Accent Color Picker (6 curated palettes)
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Palette,
-                        contentDescription = null,
-                        tint = palette.green,
-                        modifier = Modifier.size(19.dp)
-                    )
-                    Text(
-                        text = when (lang) {
-                            AppLanguage.ARABIC -> "اللون الرئيسي للتطبيق"
-                            AppLanguage.FRENCH -> "Couleur principale"
-                            AppLanguage.ENGLISH -> "Primary Accent Color"
-                        },
-                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                        color = palette.ink
-                    )
+                // Compact clickable row → opens 8-Palette Modal Bottom Sheet
+                val currentAccent = uiState.accentPalette
+                val currentAccentDot = if (palette.isDark) currentAccent.darkPrimary else currentAccent.lightPrimary
+                val currentAccentName = when (lang) {
+                    AppLanguage.ARABIC -> currentAccent.labelAr
+                    AppLanguage.FRENCH -> currentAccent.labelFr
+                    AppLanguage.ENGLISH -> currentAccent.labelEn
                 }
-
-                val accentOptions = com.example.ui.theme.DarajaAccentPalette.entries
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    accentOptions.chunked(3).forEach { rowItems ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .clickable { showAccentSheet = true }
+                        .padding(vertical = 6.dp)
+                        .testTag("settings_accent_picker_row"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(RoundedCornerShape(13.dp))
+                                .background(palette.greenSoft)
                         ) {
-                            rowItems.forEach { option ->
-                                val active = uiState.accentPalette == option
-                                val swatchColor = if (palette.isDark) option.darkPrimary else option.lightPrimary
-                                val label = when (lang) {
-                                    AppLanguage.ARABIC -> option.labelAr
-                                    AppLanguage.FRENCH -> option.labelFr
-                                    AppLanguage.ENGLISH -> option.labelEn
-                                }
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            Icon(
+                                imageVector = Icons.Rounded.Palette,
+                                contentDescription = null,
+                                tint = palette.green,
+                                modifier = Modifier.size(21.dp)
+                            )
+                        }
+                        Column {
+                            Text(
+                                text = when (lang) {
+                                    AppLanguage.ARABIC -> "اللون الرئيسي للتطبيق"
+                                    AppLanguage.FRENCH -> "Couleur principale"
+                                    AppLanguage.ENGLISH -> "Primary Accent Color"
+                                },
+                                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
+                                color = palette.ink
+                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Box(
                                     modifier = Modifier
-                                        .weight(1f)
-                                        .height(48.dp)
-                                        .clip(RoundedCornerShape(14.dp))
-                                        .background(if (active) palette.greenSoft else palette.surface2)
-                                        .border(
-                                            if (active) 1.5.dp else 1.dp,
-                                            if (active) swatchColor else palette.border,
-                                            RoundedCornerShape(14.dp)
-                                        )
-                                        .clickable { onSelectAccentPalette(option) }
-                                        .padding(horizontal = 8.dp)
-                                        .testTag("accent_palette_${option.code}")
-                                ) {
-                                    Box(
-                                        contentAlignment = Alignment.Center,
-                                        modifier = Modifier
-                                            .size(20.dp)
-                                            .clip(androidx.compose.foundation.shape.CircleShape)
-                                            .background(swatchColor)
-                                    ) {
-                                        if (active) {
-                                            Icon(
-                                                imageVector = Icons.Rounded.Check,
-                                                contentDescription = null,
-                                                tint = Color.White,
-                                                modifier = Modifier.size(13.dp)
-                                            )
-                                        }
-                                    }
-                                    Text(
-                                        text = label,
-                                        style = MaterialTheme.typography.labelSmall.copy(
-                                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium
-                                        ),
-                                        color = palette.ink,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
+                                        .size(10.dp)
+                                        .clip(CircleShape)
+                                        .background(currentAccentDot)
+                                )
+                                Text(
+                                    text = currentAccentName,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                    color = palette.muted
+                                )
                             }
                         }
                     }
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
+                        contentDescription = null,
+                        tint = palette.muted,
+                        modifier = Modifier.size(22.dp)
+                    )
                 }
             }
         }
@@ -543,90 +587,193 @@ fun SettingsScreen(
 
                 HorizontalDivider(thickness = 1.dp, color = palette.border)
 
-                // Custom Notification Sound Selector (3 custom chimes + system default)
-                val notifContext = androidx.compose.ui.platform.LocalContext.current
+                // Compact clickable row → opens Notification Sound Modal Bottom Sheet
+                val currentSound = uiState.notificationSound
+                val currentSoundName = when (lang) {
+                    AppLanguage.ARABIC -> currentSound.labelAr
+                    AppLanguage.FRENCH -> currentSound.labelFr
+                    AppLanguage.ENGLISH -> currentSound.labelEn
+                }
                 Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .clickable { showSoundSheet = true }
+                        .padding(vertical = 6.dp)
+                        .testTag("settings_sound_picker_row"),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(RoundedCornerShape(13.dp))
+                                .background(palette.greenSoft)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.VolumeUp,
+                                contentDescription = null,
+                                tint = palette.green,
+                                modifier = Modifier.size(21.dp)
+                            )
+                        }
+                        Column {
+                            Text(
+                                text = when (lang) {
+                                    AppLanguage.ARABIC -> "نغمة الإشعارات"
+                                    AppLanguage.FRENCH -> "Son des notifications"
+                                    AppLanguage.ENGLISH -> "Notification Sound"
+                                },
+                                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
+                                color = palette.ink
+                            )
+                            Text(
+                                text = currentSoundName,
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                color = palette.muted
+                            )
+                        }
+                    }
                     Icon(
-                        imageVector = Icons.Rounded.VolumeUp,
+                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
                         contentDescription = null,
-                        tint = palette.green,
-                        modifier = Modifier.size(19.dp)
-                    )
-                    Text(
-                        text = when (lang) {
-                            AppLanguage.ARABIC -> "نغمة الإشعارات"
-                            AppLanguage.FRENCH -> "Son des notifications"
-                            AppLanguage.ENGLISH -> "Notification Sound"
-                        },
-                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                        color = palette.ink
+                        tint = palette.muted,
+                        modifier = Modifier.size(22.dp)
                     )
                 }
 
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    com.example.notifications.DarajaNotificationSound.entries.forEach { sound ->
-                        val active = uiState.notificationSound == sound
-                        val label = when (lang) {
-                            AppLanguage.ARABIC -> sound.labelAr
-                            AppLanguage.FRENCH -> sound.labelFr
-                            AppLanguage.ENGLISH -> sound.labelEn
+                HorizontalDivider(thickness = 1.dp, color = palette.border)
+
+                // Background battery optimization status row
+                val batteryStatusText = if (isBatteryUnrestricted) {
+                    when (lang) {
+                        AppLanguage.ARABIC -> "مسموح"
+                        AppLanguage.FRENCH -> "Autorisé"
+                        AppLanguage.ENGLISH -> "Allowed"
+                    }
+                } else {
+                    when (lang) {
+                        AppLanguage.ARABIC -> "مقيّد"
+                        AppLanguage.FRENCH -> "Restreint"
+                        AppLanguage.ENGLISH -> "Restricted"
+                    }
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .clickable {
+                            runCatching {
+                                val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
+                                    data = Uri.parse("package:${settingsContext.packageName}")
+                                }
+                                settingsContext.startActivity(intent)
+                            }.onFailure {
+                                runCatching {
+                                    settingsContext.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+                                }.onFailure {
+                                    runCatching {
+                                        settingsContext.startActivity(
+                                            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                                                data = Uri.parse("package:${settingsContext.packageName}")
+                                            }
+                                        )
+                                    }
+                                }
+                            }
                         }
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                        .padding(vertical = 6.dp)
+                        .testTag("settings_battery_optimization_row"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(if (active) palette.greenSoft else palette.surface2)
-                                .border(
-                                    if (active) 1.5.dp else 1.dp,
-                                    if (active) palette.green else palette.border,
-                                    RoundedCornerShape(14.dp)
-                                )
-                                .clickable { onSelectNotificationSound(sound) }
-                                .padding(start = 12.dp, end = 4.dp, top = 2.dp, bottom = 2.dp)
-                                .testTag("notif_sound_${sound.key}")
+                                .size(40.dp)
+                                .clip(RoundedCornerShape(13.dp))
+                                .background(if (isBatteryUnrestricted) palette.validatedBg else palette.pendingBg)
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                androidx.compose.material3.RadioButton(
-                                    selected = active,
-                                    onClick = { onSelectNotificationSound(sound) },
-                                    colors = androidx.compose.material3.RadioButtonDefaults.colors(
-                                        selectedColor = palette.green,
-                                        unselectedColor = palette.muted
-                                    )
-                                )
-                                Text(
-                                    text = label,
-                                    style = MaterialTheme.typography.bodySmall.copy(
-                                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium
-                                    ),
-                                    color = palette.ink,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                            IconButton(
-                                onClick = {
-                                    com.example.notifications.NotificationSoundManager.playPreview(notifContext, sound)
-                                },
-                                modifier = Modifier.testTag("notif_sound_preview_${sound.key}")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.PlayArrow,
-                                    contentDescription = "Preview",
-                                    tint = palette.green,
-                                    modifier = Modifier.size(22.dp)
-                                )
-                            }
+                            Icon(
+                                imageVector = Icons.Rounded.BatteryChargingFull,
+                                contentDescription = null,
+                                tint = if (isBatteryUnrestricted) palette.validatedFg else palette.pendingFg,
+                                modifier = Modifier.size(21.dp)
+                            )
                         }
+                        Column {
+                            Text(
+                                text = when (lang) {
+                                    AppLanguage.ARABIC -> "السماح بالعمل في الخلفية (البطارية)"
+                                    AppLanguage.FRENCH -> "Fonctionnement en arrière-plan"
+                                    AppLanguage.ENGLISH -> "Allow Background Running (Battery)"
+                                },
+                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                                color = palette.ink
+                            )
+                            Text(
+                                text = batteryStatusText,
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = if (isBatteryUnrestricted) palette.validatedFg else palette.pendingFg
+                            )
+                        }
+                    }
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
+                        contentDescription = null,
+                        tint = palette.muted,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+
+                // Android 12+ exact alarm permission shortcut (only shown when restricted)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !canExactAlarm) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(palette.pendingBg)
+                            .clickable {
+                                runCatching {
+                                    settingsContext.startActivity(
+                                        Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
+                                            data = Uri.parse("package:${settingsContext.packageName}")
+                                        }
+                                    )
+                                }
+                            }
+                            .padding(horizontal = 12.dp, vertical = 10.dp)
+                            .testTag("settings_exact_alarm_row"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.AlarmOn,
+                            contentDescription = null,
+                            tint = palette.pendingFg,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Text(
+                            text = when (lang) {
+                                AppLanguage.ARABIC -> "اضغط لتفعيل التذكيرات الدقيقة (المنبهات)"
+                                AppLanguage.FRENCH -> "Activer les rappels exacts"
+                                AppLanguage.ENGLISH -> "Tap to allow exact reminders & alarms"
+                            },
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            color = palette.pendingFg,
+                            modifier = Modifier.weight(1f)
+                        )
                     }
                 }
             }
@@ -1073,6 +1220,13 @@ fun SettingsScreen(
                                 }
                             }
                         }
+                        if (!uiState.photoFetchDebugNote.isNullOrBlank()) {
+                            Text(
+                                text = BidiText.ltr("Student photo: ${uiState.photoFetchDebugNote}"),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = palette.pendingFg
+                            )
+                        }
                     }
                 }
             }
@@ -1127,6 +1281,233 @@ fun SettingsScreen(
                 }
             }
         )
+    }
+
+    if (showAccentSheet) {
+        val accentSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = { showAccentSheet = false },
+            sheetState = accentSheetState,
+            containerColor = palette.surface,
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 6.dp)
+                    .padding(bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Palette,
+                        contentDescription = null,
+                        tint = palette.green,
+                        modifier = Modifier.size(22.dp)
+                    )
+                    Text(
+                        text = when (lang) {
+                            AppLanguage.ARABIC -> "اللون الرئيسي للتطبيق"
+                            AppLanguage.FRENCH -> "Couleur principale"
+                            AppLanguage.ENGLISH -> "Primary Accent Color"
+                        },
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
+                        color = palette.ink
+                    )
+                }
+
+                val accentOptions = com.example.ui.theme.DarajaAccentPalette.entries
+                accentOptions.chunked(2).forEach { pair ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        pair.forEach { option ->
+                            val active = uiState.accentPalette == option
+                            val primarySwatch = if (palette.isDark) option.darkPrimary else option.lightPrimary
+                            val secondarySwatch = if (palette.isDark) option.lightDeep else option.darkPrimary
+                            val label = when (lang) {
+                                AppLanguage.ARABIC -> option.labelAr
+                                AppLanguage.FRENCH -> option.labelFr
+                                AppLanguage.ENGLISH -> option.labelEn
+                            }
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(54.dp)
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(if (active) primarySwatch.copy(alpha = 0.14f) else palette.surface2)
+                                    .border(
+                                        width = if (active) 1.75.dp else 1.dp,
+                                        color = if (active) primarySwatch else palette.border,
+                                        shape = RoundedCornerShape(16.dp)
+                                    )
+                                    .clickable {
+                                        onSelectAccentPalette(option)
+                                        showAccentSheet = false
+                                    }
+                                    .padding(horizontal = 12.dp)
+                                    .testTag("accent_palette_${option.code}")
+                            ) {
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .size(28.dp)
+                                        .clip(CircleShape)
+                                        .background(primarySwatch)
+                                ) {
+                                    if (active) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Check,
+                                            contentDescription = null,
+                                            tint = Color.White,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    } else {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(10.dp)
+                                                .clip(CircleShape)
+                                                .background(secondarySwatch.copy(alpha = 0.6f))
+                                        )
+                                    }
+                                }
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.bodySmall.copy(
+                                        fontWeight = if (active) FontWeight.ExtraBold else FontWeight.SemiBold
+                                    ),
+                                    color = palette.ink,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showSoundSheet) {
+        val soundSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = { showSoundSheet = false },
+            sheetState = soundSheetState,
+            containerColor = palette.surface,
+            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 6.dp)
+                    .padding(bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.VolumeUp,
+                        contentDescription = null,
+                        tint = palette.green,
+                        modifier = Modifier.size(22.dp)
+                    )
+                    Text(
+                        text = when (lang) {
+                            AppLanguage.ARABIC -> "نغمة الإشعارات"
+                            AppLanguage.FRENCH -> "Son des notifications"
+                            AppLanguage.ENGLISH -> "Notification Sound"
+                        },
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
+                        color = palette.ink
+                    )
+                }
+
+                com.example.notifications.DarajaNotificationSound.entries.forEach { sound ->
+                    val active = uiState.notificationSound == sound
+                    val label = when (lang) {
+                        AppLanguage.ARABIC -> sound.labelAr
+                        AppLanguage.FRENCH -> sound.labelFr
+                        AppLanguage.ENGLISH -> sound.labelEn
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(if (active) palette.greenSoft else palette.surface2)
+                            .border(
+                                if (active) 1.5.dp else 1.dp,
+                                if (active) palette.green else palette.border,
+                                RoundedCornerShape(16.dp)
+                            )
+                            .clickable {
+                                onSelectNotificationSound(sound)
+                                showSoundSheet = false
+                            }
+                            .padding(start = 10.dp, end = 6.dp, top = 4.dp, bottom = 4.dp)
+                            .testTag("notif_sound_${sound.key}")
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            RadioButton(
+                                selected = active,
+                                onClick = {
+                                    onSelectNotificationSound(sound)
+                                    showSoundSheet = false
+                                },
+                                colors = RadioButtonDefaults.colors(
+                                    selectedColor = palette.green,
+                                    unselectedColor = palette.muted
+                                )
+                            )
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.bodyMedium.copy(
+                                    fontWeight = if (active) FontWeight.Bold else FontWeight.SemiBold
+                                ),
+                                color = palette.ink,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        IconButton(
+                            onClick = {
+                                com.example.notifications.NotificationSoundManager.playPreview(settingsContext, sound)
+                            },
+                            modifier = Modifier.testTag("notif_sound_preview_${sound.key}")
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(CircleShape)
+                                    .background(palette.green.copy(alpha = 0.14f))
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.PlayArrow,
+                                    contentDescription = "Preview",
+                                    tint = palette.green,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 

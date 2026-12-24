@@ -100,7 +100,7 @@ object ClassReminderScheduler {
             add(Calendar.MINUTE, -entry.reminderMinutesBefore)
         }
 
-        if (cal.timeInMillis <= nowMillis + 15_000L) {
+        if (cal.timeInMillis <= nowMillis + 60_000L) {
             cal.add(Calendar.WEEK_OF_YEAR, 1)
         }
         return cal.timeInMillis
@@ -168,11 +168,17 @@ class ClassReminderReceiver : BroadcastReceiver() {
 
 class ClassReminderBootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
+        val exactPermAction = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED
+        } else {
+            null
+        }
         when (intent?.action) {
             Intent.ACTION_BOOT_COMPLETED,
             Intent.ACTION_MY_PACKAGE_REPLACED,
             Intent.ACTION_TIME_CHANGED,
-            Intent.ACTION_TIMEZONE_CHANGED -> {
+            Intent.ACTION_TIMEZONE_CHANGED,
+            exactPermAction -> {
                 ClassReminderScheduler.scheduleAll(context)
             }
         }

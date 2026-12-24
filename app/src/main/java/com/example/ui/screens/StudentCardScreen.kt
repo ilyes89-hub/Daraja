@@ -43,6 +43,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.res.painterResource
+import com.example.R
+import com.example.network.StudentMediaCache
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -563,11 +567,11 @@ private fun StudentCardFront(
     val detailed = uiState.detailedInfo
     val enroll = uiState.selectedEnrollment
 
-    val photo = remember(uiState.profileImageBase64) {
-        decodeCardBase64Bitmap(uiState.profileImageBase64)
+    val photo by produceState<Bitmap?>(initialValue = null, uiState.profileImageBase64) {
+        value = StudentMediaCache.decodeBitmapOffMain(uiState.profileImageBase64)
     }
-    val logo = remember(uiState.institutionLogoBase64) {
-        decodeCardBase64Bitmap(uiState.institutionLogoBase64)
+    val logo by produceState<Bitmap?>(initialValue = null, uiState.institutionLogoBase64) {
+        value = StudentMediaCache.decodeBitmapOffMain(uiState.institutionLogoBase64)
     }
 
     val shape = RoundedCornerShape(28.dp)
@@ -615,9 +619,10 @@ private fun StudentCardFront(
                             .clip(RoundedCornerShape(12.dp))
                             .background(Color.White.copy(alpha = 0.18f))
                     ) {
-                        if (logo != null) {
+                        val resolvedLogo = logo
+                        if (resolvedLogo != null) {
                             Image(
-                                bitmap = logo.asImageBitmap(),
+                                bitmap = resolvedLogo.asImageBitmap(),
                                 contentDescription = "University Logo",
                                 contentScale = ContentScale.Fit,
                                 modifier = Modifier.fillMaxSize().padding(3.dp)
@@ -669,9 +674,10 @@ private fun StudentCardFront(
                         .background(Color.White.copy(alpha = 0.18f))
                         .border(1.5.dp, Color.White.copy(alpha = 0.35f), RoundedCornerShape(18.dp))
                 ) {
-                    if (photo != null) {
+                    val resolvedPhoto = photo
+                    if (resolvedPhoto != null) {
                         Image(
-                            bitmap = photo.asImageBitmap(),
+                            bitmap = resolvedPhoto.asImageBitmap(),
                             contentDescription = strings.studentIdentityCard,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxSize()
@@ -825,22 +831,29 @@ private fun StudentCardBack(
                             Box(
                                 contentAlignment = Alignment.Center,
                                 modifier = Modifier
-                                    .size(40.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(Color.White.copy(alpha = 0.18f))
+                                    .size(44.dp)
+                                    .clip(RoundedCornerShape(13.dp))
+                                    .background(Color.White.copy(alpha = 0.14f))
+                                    .padding(4.dp)
                             ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.HomeWork,
-                                    contentDescription = null,
-                                    tint = Color.White,
-                                    modifier = Modifier.size(22.dp)
+                                Image(
+                                    painter = painterResource(id = R.drawable.logo_onou),
+                                    contentDescription = "ONOU",
+                                    modifier = Modifier.fillMaxSize()
                                 )
                             }
-                            Text(
-                                text = strings.residenceCardTitle,
-                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                color = Color.White
-                            )
+                            Column {
+                                Text(
+                                    text = strings.residenceCardTitle,
+                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = Color.White
+                                )
+                                Text(
+                                    text = if (isArabic) "الديوان الوطني للخدمات الجامعية • ONOU" else "ONOU • Résidence Universitaire",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color.White.copy(alpha = 0.78f)
+                                )
+                            }
                         }
 
                         HorizontalDivider(color = Color.White.copy(alpha = 0.18f))
@@ -895,22 +908,29 @@ private fun StudentCardBack(
                             Box(
                                 contentAlignment = Alignment.Center,
                                 modifier = Modifier
-                                    .size(40.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(Color.White.copy(alpha = 0.18f))
+                                    .size(44.dp)
+                                    .clip(RoundedCornerShape(13.dp))
+                                    .background(Color.White.copy(alpha = 0.14f))
+                                    .padding(4.dp)
                             ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.DirectionsBus,
-                                    contentDescription = null,
-                                    tint = Color.White,
-                                    modifier = Modifier.size(22.dp)
+                                Image(
+                                    painter = painterResource(id = R.drawable.logo_onou),
+                                    contentDescription = "ONOU",
+                                    modifier = Modifier.fillMaxSize()
                                 )
                             }
-                            Text(
-                                text = strings.transportCardTitle,
-                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                color = Color.White
-                            )
+                            Column {
+                                Text(
+                                    text = strings.transportCardTitle,
+                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = Color.White
+                                )
+                                Text(
+                                    text = if (isArabic) "الديوان الوطني للخدمات الجامعية • ONOU" else "ONOU • Transport Universitaire",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color.White.copy(alpha = 0.78f)
+                                )
+                            }
                         }
 
                         HorizontalDivider(color = Color.White.copy(alpha = 0.18f))

@@ -432,11 +432,17 @@ fun DarajaTopHeaderBar(
         }
     }
 
-    val photoBitmap = remember(studentPhotoBase64) {
-        com.example.network.StudentMediaCache.decodeBitmap(studentPhotoBase64)
+    val photoBitmap by androidx.compose.runtime.produceState<android.graphics.Bitmap?>(
+        initialValue = null,
+        key1 = studentPhotoBase64
+    ) {
+        value = com.example.network.StudentMediaCache.decodeBitmapOffMain(studentPhotoBase64)
     }
-    val logoBitmap = remember(universityLogoBase64) {
-        com.example.network.StudentMediaCache.decodeBitmap(universityLogoBase64)
+    val logoBitmap by androidx.compose.runtime.produceState<android.graphics.Bitmap?>(
+        initialValue = null,
+        key1 = universityLogoBase64
+    ) {
+        value = com.example.network.StudentMediaCache.decodeBitmapOffMain(universityLogoBase64)
     }
 
     val reducedMotion = rememberReducedMotion()
@@ -476,9 +482,10 @@ fun DarajaTopHeaderBar(
                         .border(1.dp, palette.border, RoundedCornerShape(10.dp))
                         .testTag("header_university_logo")
                 ) {
-                    if (logoBitmap != null) {
+                    val resolvedLogo = logoBitmap
+                    if (resolvedLogo != null) {
                         androidx.compose.foundation.Image(
-                            bitmap = logoBitmap.asImageBitmap(),
+                            bitmap = resolvedLogo.asImageBitmap(),
                             contentDescription = "University Logo",
                             contentScale = androidx.compose.ui.layout.ContentScale.Fit,
                             modifier = Modifier
@@ -505,9 +512,10 @@ fun DarajaTopHeaderBar(
                         .border(1.5.dp, palette.green.copy(alpha = 0.35f), CircleShape)
                         .testTag("header_student_photo")
                 ) {
-                    if (photoBitmap != null) {
+                    val resolvedPhoto = photoBitmap
+                    if (resolvedPhoto != null) {
                         androidx.compose.foundation.Image(
-                            bitmap = photoBitmap.asImageBitmap(),
+                            bitmap = resolvedPhoto.asImageBitmap(),
                             contentDescription = "Student Photo",
                             contentScale = androidx.compose.ui.layout.ContentScale.Crop,
                             modifier = Modifier.fillMaxSize()

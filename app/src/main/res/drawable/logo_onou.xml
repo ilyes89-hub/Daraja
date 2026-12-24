@@ -1,0 +1,29 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="48"
+    android:viewportHeight="48">
+    <!-- Circular badge background -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:fillAlpha="0.18"
+        android:pathData="M24,2A22,22 0 1,1 23.99,2Z" />
+    <!-- Outer architectural ring -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="2.2"
+        android:pathData="M24,6A18,18 0 1,1 23.99,6Z" />
+    <!-- Stylized campus arch / gateway -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M14,32V23C14,17.48 18.48,13 24,13C29.52,13 34,17.48 34,23V32H30.5V23.2C30.5,19.5 27.59,16.5 24,16.5C20.41,16.5 17.5,19.5 17.5,23.2V32H14Z" />
+    <!-- Base foundation & open book / steps representing university works -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M12,33.5H36V36H12Z" />
+    <!-- Center star / beacon dot -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M24,21L25.4,24.1L28.8,24.4L26.2,26.6L27,30L24,28.2L21,30L21.8,26.6L19.2,24.4L22.6,24.1Z" />
+</vector>

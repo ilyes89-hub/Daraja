@@ -52,39 +52,73 @@ enum class DarajaAccentPalette(
         darkSurface = Color(0xFF16221C),
         darkSurface2 = Color(0xFF1D2D25)
     ),
-    OCEAN(
-        code = "ocean",
-        labelAr = "أزرق بحري",
-        labelFr = "Bleu océan",
-        labelEn = "Ocean Blue",
-        lightPrimary = Color(0xFF1D5F8A),
-        lightDeep = Color(0xFF134160),
-        lightHighlight = Color(0xFF2C7FB5),
-        lightSoft = Color(0xFFE3F0F8),
-        lightBgBase = Color(0xFFF5F9FC),
-        lightBgTint = Color(0xFFEAF2F8),
-        darkPrimary = Color(0xFF72C2F0),
-        darkBgBase = Color(0xFF0C1217),
-        darkBgTint = Color(0xFF111B23),
-        darkSurface = Color(0xFF152029),
-        darkSurface2 = Color(0xFF1C2A36)
+    SKY_BLUE(
+        code = "sky_blue",
+        labelAr = "أزرق سماوي",
+        labelFr = "Bleu ciel",
+        labelEn = "Sky Blue",
+        lightPrimary = Color(0xFF0284C7),
+        lightDeep = Color(0xFF0369A1),
+        lightHighlight = Color(0xFF0EA5E9),
+        lightSoft = Color(0xFFE0F2FE),
+        lightBgBase = Color(0xFFF4F9FD),
+        lightBgTint = Color(0xFFE8F3FA),
+        darkPrimary = Color(0xFF7DD3FC),
+        darkBgBase = Color(0xFF0B1218),
+        darkBgTint = Color(0xFF101C26),
+        darkSurface = Color(0xFF14222D),
+        darkSurface2 = Color(0xFF1B2D3B)
     ),
-    INDIGO(
-        code = "indigo",
+    RED(
+        code = "red",
+        labelAr = "أحمر قاني",
+        labelFr = "Rouge carmin",
+        labelEn = "Crimson Red",
+        lightPrimary = Color(0xFFC8323C),
+        lightDeep = Color(0xFF9E212B),
+        lightHighlight = Color(0xFFDC4C55),
+        lightSoft = Color(0xFFFDE8EA),
+        lightBgBase = Color(0xFFFDF6F6),
+        lightBgTint = Color(0xFFF9ECEE),
+        darkPrimary = Color(0xFFF87171),
+        darkBgBase = Color(0xFF170D0E),
+        darkBgTint = Color(0xFF211315),
+        darkSurface = Color(0xFF261719),
+        darkSurface2 = Color(0xFF311E20)
+    ),
+    ORANGE(
+        code = "orange",
+        labelAr = "برتقالي دافئ",
+        labelFr = "Orange chaud",
+        labelEn = "Warm Orange",
+        lightPrimary = Color(0xFFD96B27),
+        lightDeep = Color(0xFFB45318),
+        lightHighlight = Color(0xFFEA8440),
+        lightSoft = Color(0xFFFEF0E6),
+        lightBgBase = Color(0xFFFDFAF6),
+        lightBgTint = Color(0xFFFAF1E8),
+        darkPrimary = Color(0xFFFDBA74),
+        darkBgBase = Color(0xFF17110B),
+        darkBgTint = Color(0xFF211810),
+        darkSurface = Color(0xFF261C13),
+        darkSurface2 = Color(0xFF322419)
+    ),
+    PURPLE(
+        code = "purple",
         labelAr = "بنفسجي ملكي",
-        labelFr = "Indigo royal",
-        labelEn = "Royal Indigo",
-        lightPrimary = Color(0xFF4F468C),
-        lightDeep = Color(0xFF373068),
-        lightHighlight = Color(0xFF685EB0),
-        lightSoft = Color(0xFFECEAF8),
-        lightBgBase = Color(0xFFF7F6FC),
-        lightBgTint = Color(0xFFEFEDF8),
-        darkPrimary = Color(0xFFA9A1F0),
-        darkBgBase = Color(0xFF100E1A),
-        darkBgTint = Color(0xFF161425),
-        darkSurface = Color(0xFF1B182C),
-        darkSurface2 = Color(0xFF242038)
+        labelFr = "Violet royal",
+        labelEn = "Royal Purple",
+        lightPrimary = Color(0xFF6D4AFF),
+        lightDeep = Color(0xFF4F35C7),
+        lightHighlight = Color(0xFF886BFF),
+        lightSoft = Color(0xFFEEEAFF),
+        lightBgBase = Color(0xFFF8F6FD),
+        lightBgTint = Color(0xFFF0ECFA),
+        darkPrimary = Color(0xFFC4B5FD),
+        darkBgBase = Color(0xFF110E1B),
+        darkBgTint = Color(0xFF181427),
+        darkSurface = Color(0xFF1D182F),
+        darkSurface2 = Color(0xFF26203C)
     ),
     TERRACOTTA(
         code = "terracotta",
@@ -120,27 +154,31 @@ enum class DarajaAccentPalette(
         darkSurface = Color(0xFF152422),
         darkSurface2 = Color(0xFF1C2F2C)
     ),
-    SLATE(
-        code = "slate",
+    NAVY(
+        code = "navy",
         labelAr = "كحلي أنيق",
-        labelFr = "Ardoise élégante",
-        labelEn = "Refined Slate",
-        lightPrimary = Color(0xFF334E68),
-        lightDeep = Color(0xFF243B53),
-        lightHighlight = Color(0xFF486581),
-        lightSoft = Color(0xFFE6ECF2),
-        lightBgBase = Color(0xFFF5F7FA),
-        lightBgTint = Color(0xFFEBEEF3),
-        darkPrimary = Color(0xFF9FB3C8),
-        darkBgBase = Color(0xFF0E1318),
-        darkBgTint = Color(0xFF141B22),
-        darkSurface = Color(0xFF18212A),
-        darkSurface2 = Color(0xFF202B36)
+        labelFr = "Bleu marine",
+        labelEn = "Elegant Navy",
+        lightPrimary = Color(0xFF2E4A6D),
+        lightDeep = Color(0xFF1E324B),
+        lightHighlight = Color(0xFF42638C),
+        lightSoft = Color(0xFFE5ECF4),
+        lightBgBase = Color(0xFFF4F7FA),
+        lightBgTint = Color(0xFFEAEFF6),
+        darkPrimary = Color(0xFF93C5FD),
+        darkBgBase = Color(0xFF0D1219),
+        darkBgTint = Color(0xFF131B26),
+        darkSurface = Color(0xFF17212E),
+        darkSurface2 = Color(0xFF1F2C3D)
     );
 
     companion object {
-        fun fromCode(code: String?): DarajaAccentPalette =
-            entries.firstOrNull { it.code.equals(code, ignoreCase = true) } ?: EMERALD
+        fun fromCode(code: String?): DarajaAccentPalette = when (code?.lowercase()) {
+            "ocean", "sky_blue" -> SKY_BLUE
+            "indigo", "purple" -> PURPLE
+            "slate", "navy" -> NAVY
+            else -> entries.firstOrNull { it.code.equals(code, ignoreCase = true) } ?: EMERALD
+        }
     }
 }
 
