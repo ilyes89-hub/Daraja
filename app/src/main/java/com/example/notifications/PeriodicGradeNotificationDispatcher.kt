@@ -21,19 +21,8 @@ class PeriodicGradeNotificationDispatcher(private val context: Context) {
         createChannelIfNeeded()
     }
 
-    private fun createChannelIfNeeded() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
-                ?: return
-            val channel = NotificationChannel(
-                CHANNEL_ID,
-                "Daraja Official Grade Updates",
-                NotificationManager.IMPORTANCE_DEFAULT
-            ).apply {
-                description = "Notifies when a newly published or updated grade is verified on PROGRES"
-            }
-            manager.createNotificationChannel(channel)
-        }
+    private fun createChannelIfNeeded(): String {
+        return NotificationSoundManager.ensureActiveChannel(context)
     }
 
     fun dispatchNotifications(
@@ -51,6 +40,8 @@ class PeriodicGradeNotificationDispatcher(private val context: Context) {
 
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
             ?: return
+        val activeChannelId = NotificationSoundManager.ensureActiveChannel(context)
+        val activeSound = NotificationSoundManager.getSelectedSound(context)
 
         diffs.forEachIndexed { index, diff ->
             val subject = if (langCode == "ar") diff.subjectLabelAr else diff.subjectLabelFr
@@ -65,11 +56,12 @@ class PeriodicGradeNotificationDispatcher(private val context: Context) {
                 "$subject: ${diff.previousRawValue} → ${diff.newRawValue} / 20"
             }
 
-            val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-                .setSmallIcon(R.mipmap.ic_launcher)
+            val notification = NotificationCompat.Builder(context, activeChannelId)
+                .setSmallIcon(R.drawable.ic_stat_daraja)
                 .setContentTitle(title)
                 .setContentText(body)
-                .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+                .setSound(NotificationSoundManager.soundUriFor(context, activeSound))
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setAutoCancel(true)
                 .build()
 
@@ -78,7 +70,6 @@ class PeriodicGradeNotificationDispatcher(private val context: Context) {
     }
 
     companion object {
-        private const val CHANNEL_ID = "daraja_progres_grades_channel"
         private const val BASE_NOTIFICATION_ID = 4200
     }
 }

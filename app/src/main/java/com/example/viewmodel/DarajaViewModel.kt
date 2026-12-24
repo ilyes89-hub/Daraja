@@ -37,13 +37,20 @@ import com.example.network.NetworkFailureCategory
 import com.example.network.NetworkTechnicalDetails
 import com.example.network.ProgresApiClient
 import com.example.network.ProgresResult
+import com.example.network.StudentMediaCache
+import com.example.notifications.DarajaNotificationSound
 import com.example.notifications.GradeDiffEngine
+import com.example.notifications.NotificationSoundManager
 import com.example.notifications.PeriodicGradeNotificationDispatcher
 import com.example.security.BiometricLockHelper
 import com.example.security.EncryptedAcademicCache
+import com.example.timetable.ClassReminderScheduler
+import com.example.timetable.CustomTimetableEntry
+import com.example.timetable.CustomTimetableStore
 import com.example.transport.LocationAndGeocodingHelper
 import com.example.transport.StudentGpsLocation
 import com.example.ui.theme.AppThemeMode
+import com.example.ui.theme.DarajaAccentPalette
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
@@ -62,6 +69,8 @@ enum class DarajaSubScreen {
     STUDENT_CARD,
     MEALS,
     TRANSPORT,
+    REGISTRATIONS,
+    FEEDBACK,
     ESTIMATED_AVERAGE,
     ACADEMIC_DEBTS,
     ACADEMIC_DISCHARGE,
@@ -107,6 +116,8 @@ data class DarajaUiState(
     val language: AppLanguage = AppLanguage.ARABIC,
     val isDarkTheme: Boolean = false,
     val themeMode: AppThemeMode = AppThemeMode.SYSTEM,
+    val accentPalette: DarajaAccentPalette = DarajaAccentPalette.EMERALD,
+    val notificationSound: DarajaNotificationSound = DarajaNotificationSound.ASCENDING,
     val isAppLocked: Boolean = false,
     val isPinConfigured: Boolean = false,
     val isBiometricLockEnabled: Boolean = false,
@@ -188,6 +199,10 @@ data class DarajaUiState(
     val appealFeedbackMessage: String? = null,
     val appealFeedbackIsError: Boolean = false,
 
+    // Custom Editable Weekly Timetable
+    val customTimetableEntries: List<CustomTimetableEntry> = emptyList(),
+    val preferCustomTimetable: Boolean = false,
+
     // Navigation & Background Check Info
     val activeSubScreen: DarajaSubScreen = DarajaSubScreen.NONE,
     val nextBackgroundCheckMinutes: Int = 45,
@@ -208,6 +223,12 @@ class DarajaViewModel(application: Application) : AndroidViewModel(application) 
             language = AppLanguage.fromCode(encryptedCache.getLanguage()),
             isDarkTheme = encryptedCache.isDarkTheme(),
             themeMode = AppThemeMode.fromCode(encryptedCache.getThemeMode()),
+            accentPalette = DarajaAccentPalette.fromCode(encryptedCache.getAccentPaletteCode()),
+            notificationSound = DarajaNotificationSound.fromKey(encryptedCache.getNotificationSoundKey()),
+            profileImageBase64 = StudentMediaCache.loadStudentPhotoBase64(application, encryptedCache.getUuid()),
+            institutionLogoBase64 = StudentMediaCache.loadUniversityLogoBase64(application, encryptedCache.getEstablishmentId()),
+            customTimetableEntries = CustomTimetableStore.loadEntries(application),
+            preferCustomTimetable = CustomTimetableStore.isPreferCustom(application),
             isPinConfigured = encryptedCache.isLockEnabled(),
             isBiometricLockEnabled = encryptedCache.isBiometricLockEnabled(),
             isAppLocked = encryptedCache.isLoggedIn() && (encryptedCache.isLockEnabled() || encryptedCache.isBiometricLockEnabled()),
@@ -295,6 +316,47 @@ class DarajaViewModel(application: Application) : AndroidViewModel(application) 
         } else {
             periodicCheckJob?.cancel()
         }
+    }
+
+    fun setAccentPalette(palette: DarajaAccentPalette) {
+        encryptedCache.setAccentPaletteCode(palette.code)
+        _uiState.update { it.copy(accentPalette = palette) }
+    }
+
+    fun setNotificationSound(sound: DarajaNotificationSound) {
+        encryptedCache.setNotificationSoundKey(sound.key)
+        NotificationSoundManager.ensureActiveChannel(
+            context = getApplication(),
+            sound = sound,
+            cleanupObsolete = true
+        )
+        _uiState.update { it.copy(notificationSound = sound) }
+    }
+
+    fun setPreferCustomTimetable(preferCustom: Boolean) {
+        CustomTimetableStore.setPreferCustom(getApplication(), preferCustom)
+        _uiState.update { it.copy(preferCustomTimetable = preferCustom) }
+    }
+
+    fun saveCustomTimetableEntry(entry: CustomTimetableEntry) {
+        val current = _uiState.value.customTimetableEntries.toMutableList()
+        val idx = current.indexOfFirst { it.id == entry.id }
+        if (idx >= 0) current[idx] = entry else current.add(entry)
+        val sorted = current.sortedWith(compareBy({ CustomTimetableStore.daySortOrder(it.dayId) }, { it.startTime }))
+        CustomTimetableStore.saveEntries(getApplication(), sorted)
+        ClassReminderScheduler.schedule(getApplication(), entry)
+        _uiState.update { it.copy(customTimetableEntries = sorted) }
+    }
+
+    fun deleteCustomTimetableEntry(entryId: String) {
+        ClassReminderScheduler.cancel(getApplication(), entryId)
+        val updated = _uiState.value.customTimetableEntries.filterNot { it.id == entryId }
+        CustomTimetableStore.saveEntries(getApplication(), updated)
+        _uiState.update { it.copy(customTimetableEntries = updated) }
+    }
+
+    fun toggleCustomClassReminder(entry: CustomTimetableEntry, enabled: Boolean) {
+        saveCustomTimetableEntry(entry.copy(reminderEnabled = enabled))
     }
 
     fun openSubScreen(subScreen: DarajaSubScreen) {
@@ -1671,6 +1733,7 @@ class DarajaViewModel(application: Application) : AndroidViewModel(application) 
         periodicCheckJob?.cancel()
         backoffTimerJob?.cancel()
         MealAutoBookScheduler.cancel(getApplication())
+        StudentMediaCache.clearAll(getApplication())
         encryptedCache.wipeAllSessionAndAcademicData()
         _uiState.update {
             DarajaUiState(
@@ -1678,6 +1741,10 @@ class DarajaViewModel(application: Application) : AndroidViewModel(application) 
                 language = it.language,
                 isDarkTheme = it.isDarkTheme,
                 themeMode = it.themeMode,
+                accentPalette = it.accentPalette,
+                notificationSound = it.notificationSound,
+                customTimetableEntries = it.customTimetableEntries,
+                preferCustomTimetable = it.preferCustomTimetable,
                 isPinConfigured = false,
                 isBiometricLockEnabled = false,
                 showBiometricOptInDialog = false,

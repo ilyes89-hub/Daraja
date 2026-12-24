@@ -921,16 +921,105 @@ class ProgresApiClient(
         )
 
     suspend fun getStudentProfileImage(uuid: String): ProgresResult<String> =
-        getWithEncryptedCache(
+        fetchOfficialMediaBase64(
             path = ProgresEndpoints.studentProfileImage(uuid),
-            parser = { raw -> ProgresSchemaValidator.sanitizeServerText(raw.trim('"')) }
+            readLocal = { StudentMediaCache.loadStudentPhotoBase64(context, uuid) },
+            saveBytes = { bytes -> StudentMediaCache.saveStudentPhotoBytes(context, uuid, bytes) },
+            saveBase64 = { b64 -> StudentMediaCache.saveStudentPhotoBase64(context, uuid, b64) }
         )
 
     suspend fun getInstitutionLogo(etablissementId: Int): ProgresResult<String> =
-        getWithEncryptedCache(
+        fetchOfficialMediaBase64(
             path = ProgresEndpoints.institutionLogo(etablissementId),
-            parser = { raw -> ProgresSchemaValidator.sanitizeServerText(raw.trim('"')) }
+            readLocal = { StudentMediaCache.loadUniversityLogoBase64(context, etablissementId) },
+            saveBytes = { bytes -> StudentMediaCache.saveUniversityLogoBytes(context, etablissementId, bytes) },
+            saveBase64 = { b64 -> StudentMediaCache.saveUniversityLogoBase64(context, etablissementId, b64) }
         )
+
+    private suspend fun fetchOfficialMediaBase64(
+        path: String,
+        readLocal: () -> String?,
+        saveBytes: (ByteArray) -> String?,
+        saveBase64: (String) -> String?
+    ): ProgresResult<String> = withContext(Dispatchers.IO) {
+        val localCached = readLocal()
+        val token = encryptedCache.getToken()
+        if (token.isNullOrBlank() || !isNetworkAvailable()) {
+            return@withContext if (!localCached.isNullOrBlank()) {
+                ProgresResult.Success(localCached, lastSyncedIso = currentIsoTimestamp(), isStaleOffline = true)
+            } else {
+                ProgresResult.Failure.DnsOrNoInternet(
+                    NetworkTechnicalDetails(
+                        category = NetworkFailureCategory.DNS_OR_NO_INTERNET,
+                        host = "api-webetu.mesrs.dz",
+                        endpointPath = sanitizeEndpointPath(path),
+                        httpMethod = "GET",
+                        attemptCount = 0,
+                        diagnosticSummary = "Offline and no local media cache"
+                    )
+                )
+            }
+        }
+
+        val urls = listOf(
+            "${ProgresEndpoints.WEBETU_API_BASE_URL}$path",
+            "${ProgresEndpoints.PROGRES_BASE_URL}$path"
+        )
+        for (url in urls) {
+            try {
+                validateOfficialUrl(url)
+                val reqBuilder = Request.Builder()
+                    .url(url)
+                    .get()
+                    .header("authorization", token)
+                    .header("Accept", "image/*, text/plain, application/json")
+                RequestSigner.applyTo(reqBuilder, "")
+                val response = requestSemaphore.withPermit {
+                    okHttpClient.newCall(reqBuilder.build()).execute()
+                }
+                response.use { resp ->
+                    if (resp.isSuccessful) {
+                        val contentType = resp.header("Content-Type").orEmpty().lowercase(Locale.US)
+                        val bytes = resp.body?.bytes() ?: ByteArray(0)
+                        val saved = if (contentType.startsWith("image/")) {
+                            saveBytes(bytes)
+                        } else {
+                            val asText = String(bytes, Charsets.UTF_8).trim().trim('"')
+                            saveBase64(asText) ?: saveBytes(bytes)
+                        }
+                        if (!saved.isNullOrBlank()) {
+                            return@withContext ProgresResult.Success(
+                                data = saved,
+                                lastSyncedIso = currentIsoTimestamp(),
+                                isStaleOffline = false
+                            )
+                        }
+                    }
+                }
+            } catch (_: Exception) {
+                // Fallback to next URL or local cache
+            }
+        }
+
+        if (!localCached.isNullOrBlank()) {
+            ProgresResult.Success(localCached, lastSyncedIso = currentIsoTimestamp(), isStaleOffline = true)
+        } else {
+            ProgresResult.Failure.HttpStatusError(
+                statusCode = 404,
+                statusText = "Not Found",
+                technicalDetails = NetworkTechnicalDetails(
+                    category = NetworkFailureCategory.HTTP_STATUS_CODE,
+                    host = "api-webetu.mesrs.dz",
+                    endpointPath = sanitizeEndpointPath(path),
+                    httpMethod = "GET",
+                    httpStatusCode = 404,
+                    httpStatusText = "Not Found",
+                    attemptCount = urls.size,
+                    diagnosticSummary = "Official image unavailable"
+                )
+            )
+        }
+    }
 
     suspend fun getAcademicPeriods(niveauId: Int): ProgresResult<List<AcademicPeriod>> =
         getWithEncryptedCache(

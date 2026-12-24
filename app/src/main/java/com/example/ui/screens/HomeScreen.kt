@@ -283,6 +283,59 @@ fun HomeScreen(
                     modifier = Modifier.weight(1f)
                 )
             }
+
+            // Sleek My Registrations & PDF Transcript bar
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(palette.surface)
+                    .border(BorderStroke(1.dp, palette.border), RoundedCornerShape(20.dp))
+                    .clickable { onOpenSubScreen(DarajaSubScreen.REGISTRATIONS) }
+                    .padding(horizontal = 16.dp, vertical = 14.dp)
+                    .testTag("home_quick_registrations"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(42.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(palette.greenSoft)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.School,
+                        contentDescription = null,
+                        tint = palette.green,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = when (lang) {
+                            AppLanguage.ARABIC -> "تسجيلاتي وكشف النقاط PDF"
+                            AppLanguage.FRENCH -> "Mes inscriptions & Relevé PDF"
+                            AppLanguage.ENGLISH -> "My Registrations & PDF Transcript"
+                        },
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                        color = palette.ink,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = when (lang) {
+                            AppLanguage.ARABIC -> "عرض كل السنوات الجامعية وتصدير PDF رسمي"
+                            AppLanguage.FRENCH -> "Historique des années & export PDF"
+                            AppLanguage.ENGLISH -> "Browse all years & export A4 PDF"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = palette.muted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
         }
     }
 }

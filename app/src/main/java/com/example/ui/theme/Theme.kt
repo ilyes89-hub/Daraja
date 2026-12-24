@@ -51,15 +51,34 @@ val LocalDarajaStrings = staticCompositionLocalOf { AppTranslations.arabic }
 val LocalIsDarkTheme = staticCompositionLocalOf { false }
 val LocalAppLanguage = staticCompositionLocalOf { AppLanguage.ARABIC }
 val LocalDarajaPalette = staticCompositionLocalOf { LightDarajaPalette }
+val LocalAccentPalette = staticCompositionLocalOf { DarajaAccentPalette.EMERALD }
 
 @Composable
 fun DarajaAuroraTheme(
     darkTheme: Boolean = false,
     language: AppLanguage = AppLanguage.ARABIC,
+    accentPalette: DarajaAccentPalette = DarajaAccentPalette.EMERALD,
     content: @Composable () -> Unit
 ) {
-    val palette = if (darkTheme) DarkDarajaPalette else LightDarajaPalette
-    val colorScheme = if (darkTheme) DarkDarajaColorScheme else LightDarajaColorScheme
+    val palette = buildDarajaPalette(isDark = darkTheme, accent = accentPalette)
+    val colorScheme = if (darkTheme) {
+        DarkDarajaColorScheme.copy(
+            primary = palette.deepGreenStart,
+            secondary = palette.green,
+            background = palette.bgBase,
+            surface = palette.surface.copy(alpha = 1f),
+            surfaceVariant = palette.surface2.copy(alpha = 1f),
+            outline = palette.border.copy(alpha = 0.28f)
+        )
+    } else {
+        LightDarajaColorScheme.copy(
+            primary = palette.green,
+            secondary = palette.greenLight,
+            background = palette.bgBase,
+            surfaceVariant = palette.bgTint,
+            outline = palette.border.copy(alpha = 0.28f)
+        )
+    }
     val strings = AppTranslations.forLanguage(language)
     val typography = buildDarajaTypography(isArabic = language == AppLanguage.ARABIC)
 
@@ -68,7 +87,8 @@ fun DarajaAuroraTheme(
         LocalDarajaStrings provides strings,
         LocalIsDarkTheme provides darkTheme,
         LocalAppLanguage provides language,
-        LocalDarajaPalette provides palette
+        LocalDarajaPalette provides palette,
+        LocalAccentPalette provides accentPalette
     ) {
         MaterialTheme(
             colorScheme = colorScheme,

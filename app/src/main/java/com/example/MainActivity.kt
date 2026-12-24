@@ -173,7 +173,8 @@ class MainActivity : ComponentActivity() {
 
             DarajaAuroraTheme(
                 darkTheme = effectiveDark,
-                language = uiState.language
+                language = uiState.language,
+                accentPalette = uiState.accentPalette
             ) {
                 DarajaRootApp(
                     uiState = uiState,
@@ -328,9 +329,22 @@ fun DarajaRootApp(
                                 .fillMaxWidth()
                                 .widthIn(max = 600.dp)
                         ) {
+                            val headerInitials = remember(uiState.basicInfo, uiState.detailedInfo, uiState.language) {
+                                val first = uiState.basicInfo?.prenomLatin?.takeIf { it.isNotBlank() }
+                                    ?: uiState.detailedInfo?.individuPrenomLatin?.takeIf { it.isNotBlank() }
+                                    ?: uiState.basicInfo?.prenomArabe.orEmpty()
+                                val last = uiState.basicInfo?.nomLatin?.takeIf { it.isNotBlank() }
+                                    ?: uiState.detailedInfo?.individuNomLatin?.takeIf { it.isNotBlank() }
+                                    ?: uiState.basicInfo?.nomArabe.orEmpty()
+                                "${first.firstOrNull() ?: ""}${last.firstOrNull() ?: ""}".uppercase()
+                            }
                             DarajaTopHeaderBar(
                                 isOnline = !uiState.isStaleOffline,
-                                isSyncing = uiState.isLoading
+                                isSyncing = uiState.isLoading,
+                                studentPhotoBase64 = uiState.profileImageBase64,
+                                universityLogoBase64 = uiState.institutionLogoBase64,
+                                studentInitials = headerInitials,
+                                showMediaAvatars = true
                             )
 
                             if (uiState.isLoading) {
@@ -391,6 +405,21 @@ fun DarajaRootApp(
                                     )
                                 }
 
+                                DarajaSubScreen.REGISTRATIONS -> {
+                                    com.example.ui.screens.RegistrationsScreen(
+                                        uiState = uiState,
+                                        onSelectEnrollment = viewModel::selectEnrollment,
+                                        onRefresh = { viewModel.refreshAllOfficialData(false) },
+                                        onBack = viewModel::closeSubScreen
+                                    )
+                                }
+
+                                DarajaSubScreen.FEEDBACK -> {
+                                    com.example.ui.screens.FeedbackScreen(
+                                        onBack = viewModel::closeSubScreen
+                                    )
+                                }
+
                                 DarajaSubScreen.ESTIMATED_AVERAGE -> {
                                     EstimatedAverageSubScreen(
                                         uiState = uiState,
@@ -445,7 +474,11 @@ fun DarajaRootApp(
 
                                         DarajaTab.TIMETABLE -> TimetableScreen(
                                             uiState = uiState,
-                                            onRefresh = { viewModel.refreshAllOfficialData(false) }
+                                            onRefresh = { viewModel.refreshAllOfficialData(false) },
+                                            onPreferCustomChange = viewModel::setPreferCustomTimetable,
+                                            onSaveCustomEntry = viewModel::saveCustomTimetableEntry,
+                                            onDeleteCustomEntry = viewModel::deleteCustomTimetableEntry,
+                                            onToggleCustomReminder = viewModel::toggleCustomClassReminder
                                         )
 
                                         DarajaTab.SETTINGS -> SettingsScreen(
@@ -453,6 +486,8 @@ fun DarajaRootApp(
                                             onSelectLanguage = handleSelectLanguage,
                                             onToggleTheme = viewModel::setDarkTheme,
                                             onSelectThemeMode = viewModel::setThemeMode,
+                                            onSelectAccentPalette = viewModel::setAccentPalette,
+                                            onSelectNotificationSound = viewModel::setNotificationSound,
                                             onConfigurePin = viewModel::configurePinLock,
                                             onDisablePin = viewModel::disablePinLock,
                                             onToggleScreenshotProtection = viewModel::setScreenshotProtectionEnabled,

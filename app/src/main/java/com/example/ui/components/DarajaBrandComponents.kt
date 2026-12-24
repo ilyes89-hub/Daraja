@@ -36,7 +36,9 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AccountBalance
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -61,6 +63,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.translate
@@ -400,6 +403,10 @@ fun DarajaBrandMarkRow(modifier: Modifier = Modifier) {
 fun DarajaTopHeaderBar(
     isOnline: Boolean,
     isSyncing: Boolean = false,
+    studentPhotoBase64: String? = null,
+    universityLogoBase64: String? = null,
+    studentInitials: String? = null,
+    showMediaAvatars: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val palette = LocalDarajaPalette.current
@@ -423,6 +430,13 @@ fun DarajaTopHeaderBar(
             AppLanguage.FRENCH -> "Hors ligne"
             AppLanguage.ENGLISH -> "Offline"
         }
+    }
+
+    val photoBitmap = remember(studentPhotoBase64) {
+        com.example.network.StudentMediaCache.decodeBitmap(studentPhotoBase64)
+    }
+    val logoBitmap = remember(universityLogoBase64) {
+        com.example.network.StudentMediaCache.decodeBitmap(universityLogoBase64)
     }
 
     val reducedMotion = rememberReducedMotion()
@@ -449,31 +463,101 @@ fun DarajaTopHeaderBar(
 
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            modifier = Modifier
-                .clip(RoundedCornerShape(999.dp))
-                .background(pillBg)
-                .border(
-                    BorderStroke(1.dp, pillFg.copy(alpha = 0.22f)),
-                    shape = RoundedCornerShape(999.dp)
-                )
-                .padding(horizontal = 11.dp, vertical = 6.dp)
-                .testTag("connection_status_badge")
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Box(
+            if (showMediaAvatars) {
+                // Official university logo (small rounded badge)
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(palette.surface)
+                        .border(1.dp, palette.border, RoundedCornerShape(10.dp))
+                        .testTag("header_university_logo")
+                ) {
+                    if (logoBitmap != null) {
+                        androidx.compose.foundation.Image(
+                            bitmap = logoBitmap.asImageBitmap(),
+                            contentDescription = "University Logo",
+                            contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(3.dp)
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Rounded.AccountBalance,
+                            contentDescription = "University",
+                            tint = palette.green,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+
+                // Official student photo (circular avatar with initials fallback)
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .background(palette.greenSoft)
+                        .border(1.5.dp, palette.green.copy(alpha = 0.35f), CircleShape)
+                        .testTag("header_student_photo")
+                ) {
+                    if (photoBitmap != null) {
+                        androidx.compose.foundation.Image(
+                            bitmap = photoBitmap.asImageBitmap(),
+                            contentDescription = "Student Photo",
+                            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    } else if (!studentInitials.isNullOrBlank()) {
+                        Text(
+                            text = studentInitials.take(2),
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            color = palette.green,
+                            maxLines = 1
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Rounded.Person,
+                            contentDescription = "Student",
+                            tint = palette.green,
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
+                }
+            }
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
                 modifier = Modifier
-                    .size(8.dp)
-                    .alpha(if (reducedMotion) 1f else dotAlpha)
-                    .clip(CircleShape)
-                    .background(pillFg)
-            )
-            Text(
-                text = statusText,
-                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                color = pillFg,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(pillBg)
+                    .border(
+                        BorderStroke(1.dp, pillFg.copy(alpha = 0.22f)),
+                        shape = RoundedCornerShape(999.dp)
+                    )
+                    .padding(horizontal = 11.dp, vertical = 6.dp)
+                    .testTag("connection_status_badge")
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .alpha(if (reducedMotion) 1f else dotAlpha)
+                        .clip(CircleShape)
+                        .background(pillFg)
+                )
+                Text(
+                    text = statusText,
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = pillFg,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
     }
 }

@@ -549,16 +549,8 @@ object MealAutoBookExecutor {
             }
             val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
                 ?: return
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                val channel = NotificationChannel(
-                    CHANNEL_ID,
-                    "Daraja ONOU Auto-Booking",
-                    NotificationManager.IMPORTANCE_DEFAULT
-                ).apply {
-                    description = "Confirms automated ONOU meal reservations"
-                }
-                manager.createNotificationChannel(channel)
-            }
+            val activeSound = com.example.notifications.NotificationSoundManager.getSelectedSound(context)
+            val activeChannelId = com.example.notifications.NotificationSoundManager.ensureActiveChannel(context, activeSound)
             val title = if (isError) {
                 localizedText(
                     langCode,
@@ -574,12 +566,13 @@ object MealAutoBookExecutor {
                     "ONOU Meal Auto-Booking"
                 )
             }
-            val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-                .setSmallIcon(R.mipmap.ic_launcher)
+            val notification = NotificationCompat.Builder(context, activeChannelId)
+                .setSmallIcon(R.drawable.ic_stat_daraja)
                 .setContentTitle(title)
                 .setContentText(body)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(body))
-                .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+                .setSound(com.example.notifications.NotificationSoundManager.soundUriFor(context, activeSound))
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setAutoCancel(true)
                 .build()
             manager.notify(NOTIFICATION_ID, notification)

@@ -18,6 +18,132 @@ enum class AppThemeMode(val code: String) {
     }
 }
 
+enum class DarajaAccentPalette(
+    val code: String,
+    val labelAr: String,
+    val labelFr: String,
+    val labelEn: String,
+    val lightPrimary: Color,
+    val lightDeep: Color,
+    val lightHighlight: Color,
+    val lightSoft: Color,
+    val lightBgBase: Color,
+    val lightBgTint: Color,
+    val darkPrimary: Color,
+    val darkBgBase: Color,
+    val darkBgTint: Color,
+    val darkSurface: Color,
+    val darkSurface2: Color
+) {
+    EMERALD(
+        code = "emerald",
+        labelAr = "أخضر درجة",
+        labelFr = "Émeraude Daraja",
+        labelEn = "Daraja Emerald",
+        lightPrimary = Color(0xFF2E7D52),
+        lightDeep = Color(0xFF1B6B4A),
+        lightHighlight = Color(0xFF3D9665),
+        lightSoft = Color(0xFFE6F2EB),
+        lightBgBase = Color(0xFFF6FBF7),
+        lightBgTint = Color(0xFFECF5EE),
+        darkPrimary = Color(0xFF6FD49B),
+        darkBgBase = Color(0xFF0D1410),
+        darkBgTint = Color(0xFF131E18),
+        darkSurface = Color(0xFF16221C),
+        darkSurface2 = Color(0xFF1D2D25)
+    ),
+    OCEAN(
+        code = "ocean",
+        labelAr = "أزرق بحري",
+        labelFr = "Bleu océan",
+        labelEn = "Ocean Blue",
+        lightPrimary = Color(0xFF1D5F8A),
+        lightDeep = Color(0xFF134160),
+        lightHighlight = Color(0xFF2C7FB5),
+        lightSoft = Color(0xFFE3F0F8),
+        lightBgBase = Color(0xFFF5F9FC),
+        lightBgTint = Color(0xFFEAF2F8),
+        darkPrimary = Color(0xFF72C2F0),
+        darkBgBase = Color(0xFF0C1217),
+        darkBgTint = Color(0xFF111B23),
+        darkSurface = Color(0xFF152029),
+        darkSurface2 = Color(0xFF1C2A36)
+    ),
+    INDIGO(
+        code = "indigo",
+        labelAr = "بنفسجي ملكي",
+        labelFr = "Indigo royal",
+        labelEn = "Royal Indigo",
+        lightPrimary = Color(0xFF4F468C),
+        lightDeep = Color(0xFF373068),
+        lightHighlight = Color(0xFF685EB0),
+        lightSoft = Color(0xFFECEAF8),
+        lightBgBase = Color(0xFFF7F6FC),
+        lightBgTint = Color(0xFFEFEDF8),
+        darkPrimary = Color(0xFFA9A1F0),
+        darkBgBase = Color(0xFF100E1A),
+        darkBgTint = Color(0xFF161425),
+        darkSurface = Color(0xFF1B182C),
+        darkSurface2 = Color(0xFF242038)
+    ),
+    TERRACOTTA(
+        code = "terracotta",
+        labelAr = "نحاسي دافئ",
+        labelFr = "Terre cuite",
+        labelEn = "Warm Terracotta",
+        lightPrimary = Color(0xFFB45F32),
+        lightDeep = Color(0xFF8A4520),
+        lightHighlight = Color(0xFFD07A4B),
+        lightSoft = Color(0xFFFAECE4),
+        lightBgBase = Color(0xFFFCF8F5),
+        lightBgTint = Color(0xFFF6EEE8),
+        darkPrimary = Color(0xFFF0A47B),
+        darkBgBase = Color(0xFF16100C),
+        darkBgTint = Color(0xFF1F1611),
+        darkSurface = Color(0xFF241B15),
+        darkSurface2 = Color(0xFF2E221B)
+    ),
+    TEAL(
+        code = "teal",
+        labelAr = "تركواز هادئ",
+        labelFr = "Sarcelle douce",
+        labelEn = "Calm Teal",
+        lightPrimary = Color(0xFF1A7A72),
+        lightDeep = Color(0xFF115550),
+        lightHighlight = Color(0xFF289990),
+        lightSoft = Color(0xFFE2F3F1),
+        lightBgBase = Color(0xFFF4FAF9),
+        lightBgTint = Color(0xFFE8F4F2),
+        darkPrimary = Color(0xFF6ED4CA),
+        darkBgBase = Color(0xFF0B1413),
+        darkBgTint = Color(0xFF111E1D),
+        darkSurface = Color(0xFF152422),
+        darkSurface2 = Color(0xFF1C2F2C)
+    ),
+    SLATE(
+        code = "slate",
+        labelAr = "كحلي أنيق",
+        labelFr = "Ardoise élégante",
+        labelEn = "Refined Slate",
+        lightPrimary = Color(0xFF334E68),
+        lightDeep = Color(0xFF243B53),
+        lightHighlight = Color(0xFF486581),
+        lightSoft = Color(0xFFE6ECF2),
+        lightBgBase = Color(0xFFF5F7FA),
+        lightBgTint = Color(0xFFEBEEF3),
+        darkPrimary = Color(0xFF9FB3C8),
+        darkBgBase = Color(0xFF0E1318),
+        darkBgTint = Color(0xFF141B22),
+        darkSurface = Color(0xFF18212A),
+        darkSurface2 = Color(0xFF202B36)
+    );
+
+    companion object {
+        fun fromCode(code: String?): DarajaAccentPalette =
+            entries.firstOrNull { it.code.equals(code, ignoreCase = true) } ?: EMERALD
+    }
+}
+
 @Immutable
 data class DarajaPalette(
     val isDark: Boolean,
@@ -78,13 +204,79 @@ data class DarajaPalette(
         get() = Brush.linearGradient(colors = listOf(deepGreenStart, deepGreenEnd))
 
     val logoGradientBrush: Brush
-        get() = Brush.linearGradient(colors = listOf(Color(0xFF1B6B4A), Color(0xFF114831)))
+        get() = Brush.linearGradient(colors = listOf(deepGreenStart, deepGreenEnd))
 
     val cardHeroBrush: Brush
-        get() = Brush.linearGradient(colors = listOf(Color(0xFF2E7D52), Color(0xFF1D5236)))
+        get() = Brush.linearGradient(colors = listOf(green, deepGreenEnd))
 
     val liquidPillBrush: Brush
         get() = Brush.linearGradient(colors = listOf(pillStart, pillEnd))
+}
+
+fun buildDarajaPalette(
+    isDark: Boolean,
+    accent: DarajaAccentPalette = DarajaAccentPalette.EMERALD
+): DarajaPalette {
+    if (accent == DarajaAccentPalette.EMERALD) {
+        return if (isDark) DarkDarajaPalette else LightDarajaPalette
+    }
+    return if (isDark) {
+        DarkDarajaPalette.copy(
+            green = accent.darkPrimary,
+            greenDark = accent.lightPrimary,
+            greenLight = accent.darkPrimary,
+            greenSoft = accent.lightPrimary.copy(alpha = 0.26f),
+            greenGlow = accent.darkPrimary.copy(alpha = 0.26f),
+            deepGreenStart = accent.lightPrimary,
+            deepGreenEnd = accent.lightDeep,
+            bgBase = accent.darkBgBase,
+            bgTint = accent.darkBgTint,
+            bgGradientColors = listOf(accent.darkBgBase, accent.darkBgTint),
+            surface = accent.darkSurface.copy(alpha = 0.84f),
+            surface2 = accent.darkSurface2.copy(alpha = 0.84f),
+            border = accent.darkPrimary.copy(alpha = 0.16f),
+            navBg = accent.darkBgBase.copy(alpha = 0.68f),
+            navBorder = accent.darkPrimary.copy(alpha = 0.24f),
+            navInnerRing = accent.darkPrimary.copy(alpha = 0.12f),
+            navIndicator = accent.lightPrimary.copy(alpha = 0.36f),
+            pillStart = accent.lightPrimary.copy(alpha = 0.38f),
+            pillEnd = accent.lightDeep.copy(alpha = 0.48f),
+            pillBorder = accent.darkPrimary.copy(alpha = 0.42f),
+            pillActiveTint = accent.darkPrimary,
+            pillPressedTint = accent.darkPrimary,
+            navSheenStart = accent.darkPrimary.copy(alpha = 0.16f)
+        )
+    } else {
+        LightDarajaPalette.copy(
+            green = accent.lightPrimary,
+            greenDark = accent.lightDeep,
+            greenLight = accent.lightHighlight,
+            greenSoft = accent.lightSoft,
+            greenGlow = accent.lightPrimary.copy(alpha = 0.22f),
+            deepGreenStart = accent.lightDeep,
+            deepGreenEnd = accent.lightDeep.copy(
+                red = (accent.lightDeep.red * 0.78f).coerceIn(0f, 1f),
+                green = (accent.lightDeep.green * 0.78f).coerceIn(0f, 1f),
+                blue = (accent.lightDeep.blue * 0.78f).coerceIn(0f, 1f)
+            ),
+            bgBase = accent.lightBgBase,
+            bgTint = accent.lightBgTint,
+            bgGradientColors = listOf(accent.lightBgBase, accent.lightBgTint),
+            surface = Color.White.copy(alpha = 0.82f),
+            surface2 = accent.lightBgTint.copy(alpha = 0.78f),
+            border = accent.lightPrimary.copy(alpha = 0.13f),
+            navBg = Color.White.copy(alpha = 0.60f),
+            navBorder = Color.White.copy(alpha = 0.82f),
+            navInnerRing = accent.lightPrimary.copy(alpha = 0.14f),
+            navIndicator = accent.lightSoft.copy(alpha = 0.86f),
+            pillStart = Color.White.copy(alpha = 0.90f),
+            pillEnd = accent.lightSoft.copy(alpha = 0.82f),
+            pillBorder = accent.lightPrimary.copy(alpha = 0.24f),
+            pillActiveTint = accent.lightDeep,
+            pillPressedTint = accent.lightDeep,
+            navSheenStart = Color.White.copy(alpha = 0.34f)
+        )
+    }
 }
 
 val LightDarajaPalette = DarajaPalette(

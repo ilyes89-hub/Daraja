@@ -180,6 +180,17 @@ fun GradesScreen(
                 modifier = Modifier.weight(1f)
             )
         }
+        CompactToolPill(
+            icon = Icons.Rounded.School,
+            label = when (lang) {
+                AppLanguage.ARABIC -> "تسجيلاتي وكشف النقاط PDF"
+                AppLanguage.FRENCH -> "Mes inscriptions & Export PDF"
+                AppLanguage.ENGLISH -> "My Registrations & PDF Export"
+            },
+            testTag = "quick_tool_registrations",
+            onClick = { onOpenSubScreen(DarajaSubScreen.REGISTRATIONS) },
+            modifier = Modifier.fillMaxWidth()
+        )
 
         // 1. Vertical list of semester-cards (22.dp radius) with status chips & "عرض التفاصيل"
         if (uiState.transcripts.isNotEmpty()) {

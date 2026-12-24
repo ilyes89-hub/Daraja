@@ -414,6 +414,10 @@ private fun ExamMetaChip(
 fun TimetableScreen(
     uiState: DarajaUiState,
     onRefresh: () -> Unit,
+    onPreferCustomChange: (Boolean) -> Unit = {},
+    onSaveCustomEntry: (com.example.timetable.CustomTimetableEntry) -> Unit = {},
+    onDeleteCustomEntry: (String) -> Unit = {},
+    onToggleCustomReminder: (com.example.timetable.CustomTimetableEntry, Boolean) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier
 ) {
     val strings = LocalDarajaStrings.current
@@ -552,44 +556,98 @@ fun TimetableScreen(
             }
         }
 
-        // Horizontal day-tabs pill strip (السبت - الخميس) in Daily mode
-        if (viewMode == 0) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                dayTabs.forEachIndexed { idx, tab ->
-                    val active = idx == safeDayIdx
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .height(48.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(if (active) palette.green else palette.surface)
-                            .border(
-                                BorderStroke(1.dp, if (active) palette.green else palette.border),
-                                RoundedCornerShape(14.dp)
-                            )
-                            .clickable { selectedDayIndex = idx }
-                            .padding(horizontal = 16.dp)
-                            .testTag("timetable_day_tab_$idx")
-                    ) {
-                        Text(
-                            text = tab.label,
-                            style = MaterialTheme.typography.labelLarge.copy(
-                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium
-                            ),
-                            color = if (active) Color.White else palette.muted,
-                            maxLines = 1
-                        )
-                    }
+        // Official vs Personal Timetable switcher
+        val usePersonal = uiState.preferCustomTimetable
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .background(palette.surface)
+                .border(1.dp, palette.border, RoundedCornerShape(16.dp))
+                .padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            listOf(
+                false to when (lang) {
+                    AppLanguage.ARABIC -> "الجدول الرسمي"
+                    AppLanguage.FRENCH -> "Officiel"
+                    AppLanguage.ENGLISH -> "Official"
+                },
+                true to when (lang) {
+                    AppLanguage.ARABIC -> "جدولي الشخصي"
+                    AppLanguage.FRENCH -> "Personnel"
+                    AppLanguage.ENGLISH -> "Personal"
+                }
+            ).forEach { (isPersonal, label) ->
+                val active = usePersonal == isPersonal
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (active) palette.green else Color.Transparent)
+                        .clickable { onPreferCustomChange(isPersonal) }
+                        .testTag(if (isPersonal) "timetable_source_custom" else "timetable_source_official")
+                ) {
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium
+                        ),
+                        color = if (active) Color.White else palette.muted
+                    )
                 }
             }
         }
 
-        when {
+        if (usePersonal) {
+            com.example.ui.components.CustomTimetableSection(
+                entries = uiState.customTimetableEntries,
+                viewMode = viewMode,
+                onSaveEntry = onSaveCustomEntry,
+                onDeleteEntry = onDeleteCustomEntry,
+                onToggleReminder = onToggleCustomReminder
+            )
+        } else {
+            // Horizontal day-tabs pill strip (السبت - الخميس) in Daily mode
+            if (viewMode == 0) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    dayTabs.forEachIndexed { idx, tab ->
+                        val active = idx == safeDayIdx
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .height(48.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(if (active) palette.green else palette.surface)
+                                .border(
+                                    BorderStroke(1.dp, if (active) palette.green else palette.border),
+                                    RoundedCornerShape(14.dp)
+                                )
+                                .clickable { selectedDayIndex = idx }
+                                .padding(horizontal = 16.dp)
+                                .testTag("timetable_day_tab_$idx")
+                        ) {
+                            Text(
+                                text = tab.label,
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium
+                                ),
+                                color = if (active) Color.White else palette.muted,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+            }
+
+            when {
             uiState.isLoading && sortedSessions.isEmpty() -> {
                 DarajaLoadingSkeleton(cardCount = 3)
             }
@@ -750,6 +808,7 @@ fun TimetableScreen(
                     }
                 }
             }
+        }
         }
     }
 }

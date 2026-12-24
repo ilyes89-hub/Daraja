@@ -250,6 +250,19 @@ class EncryptedAcademicCache(
 
     fun getThemeMode(): String = prefs.getString(KEY_THEME_MODE, "system") ?: "system"
 
+    fun setAccentPaletteCode(code: String) {
+        prefs.edit().putString(KEY_ACCENT_PALETTE, code).apply()
+    }
+
+    fun getAccentPaletteCode(): String = prefs.getString(KEY_ACCENT_PALETTE, "emerald") ?: "emerald"
+
+    fun setNotificationSoundKey(soundKey: String) {
+        prefs.edit().putString(KEY_NOTIFICATION_SOUND, soundKey).apply()
+    }
+
+    fun getNotificationSoundKey(): String =
+        prefs.getString(KEY_NOTIFICATION_SOUND, "daraja_ascending") ?: "daraja_ascending"
+
     fun setNotificationsEnabled(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_NOTIFICATIONS_ENABLED, enabled).apply()
     }
@@ -346,10 +359,14 @@ class EncryptedAcademicCache(
         val lang = getLanguage()
         val dark = isDarkTheme()
         val mode = getThemeMode()
+        val accent = getAccentPaletteCode()
+        val soundKey = getNotificationSoundKey()
         prefs.edit().clear()
             .putString(KEY_LANGUAGE, lang)
             .putBoolean(KEY_DARK_THEME, dark)
             .putString(KEY_THEME_MODE, mode)
+            .putString(KEY_ACCENT_PALETTE, accent)
+            .putString(KEY_NOTIFICATION_SOUND, soundKey)
             .apply()
         try {
             val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
@@ -391,6 +408,8 @@ class EncryptedAcademicCache(
         private const val KEY_LANGUAGE = "pref_lang"
         private const val KEY_DARK_THEME = "pref_dark_theme"
         private const val KEY_THEME_MODE = "pref_theme_mode"
+        private const val KEY_ACCENT_PALETTE = "pref_accent_palette"
+        private const val KEY_NOTIFICATION_SOUND = "pref_notification_sound"
         private const val KEY_NOTIFICATIONS_ENABLED = "pref_notif_enabled"
         private const val KEY_SCREENSHOT_PROTECT = "pref_screenshot_protect"
         private const val KEY_ONOU_TOKEN = "onou_token"

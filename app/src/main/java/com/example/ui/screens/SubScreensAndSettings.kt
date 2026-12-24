@@ -28,13 +28,19 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.Badge
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.Feedback
 import androidx.compose.material.icons.rounded.Fingerprint
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -94,6 +100,8 @@ fun SettingsScreen(
     onSelectLanguage: (AppLanguage) -> Unit,
     onToggleTheme: (Boolean) -> Unit,
     onSelectThemeMode: (AppThemeMode) -> Unit = {},
+    onSelectAccentPalette: (com.example.ui.theme.DarajaAccentPalette) -> Unit = {},
+    onSelectNotificationSound: (com.example.notifications.DarajaNotificationSound) -> Unit = {},
     onConfigurePin: (String) -> Unit,
     onDisablePin: () -> Unit,
     onToggleScreenshotProtection: (Boolean) -> Unit = {},
@@ -373,6 +381,93 @@ fun SettingsScreen(
                         }
                     }
                 }
+
+                HorizontalDivider(thickness = 1.dp, color = palette.border)
+
+                // Dynamic Primary Accent Color Picker (6 curated palettes)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Palette,
+                        contentDescription = null,
+                        tint = palette.green,
+                        modifier = Modifier.size(19.dp)
+                    )
+                    Text(
+                        text = when (lang) {
+                            AppLanguage.ARABIC -> "اللون الرئيسي للتطبيق"
+                            AppLanguage.FRENCH -> "Couleur principale"
+                            AppLanguage.ENGLISH -> "Primary Accent Color"
+                        },
+                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                        color = palette.ink
+                    )
+                }
+
+                val accentOptions = com.example.ui.theme.DarajaAccentPalette.entries
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    accentOptions.chunked(3).forEach { rowItems ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            rowItems.forEach { option ->
+                                val active = uiState.accentPalette == option
+                                val swatchColor = if (palette.isDark) option.darkPrimary else option.lightPrimary
+                                val label = when (lang) {
+                                    AppLanguage.ARABIC -> option.labelAr
+                                    AppLanguage.FRENCH -> option.labelFr
+                                    AppLanguage.ENGLISH -> option.labelEn
+                                }
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(48.dp)
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(if (active) palette.greenSoft else palette.surface2)
+                                        .border(
+                                            if (active) 1.5.dp else 1.dp,
+                                            if (active) swatchColor else palette.border,
+                                            RoundedCornerShape(14.dp)
+                                        )
+                                        .clickable { onSelectAccentPalette(option) }
+                                        .padding(horizontal = 8.dp)
+                                        .testTag("accent_palette_${option.code}")
+                                ) {
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier
+                                            .size(20.dp)
+                                            .clip(androidx.compose.foundation.shape.CircleShape)
+                                            .background(swatchColor)
+                                    ) {
+                                        if (active) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Check,
+                                                contentDescription = null,
+                                                tint = Color.White,
+                                                modifier = Modifier.size(13.dp)
+                                            )
+                                        }
+                                    }
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium
+                                        ),
+                                        color = palette.ink,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
 
@@ -444,6 +539,95 @@ fun SettingsScreen(
                         .testTag("manual_check_grades_button")
                 ) {
                     Text(strings.checkGradesNowButton, color = palette.green, fontWeight = FontWeight.Bold)
+                }
+
+                HorizontalDivider(thickness = 1.dp, color = palette.border)
+
+                // Custom Notification Sound Selector (3 custom chimes + system default)
+                val notifContext = androidx.compose.ui.platform.LocalContext.current
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.VolumeUp,
+                        contentDescription = null,
+                        tint = palette.green,
+                        modifier = Modifier.size(19.dp)
+                    )
+                    Text(
+                        text = when (lang) {
+                            AppLanguage.ARABIC -> "نغمة الإشعارات"
+                            AppLanguage.FRENCH -> "Son des notifications"
+                            AppLanguage.ENGLISH -> "Notification Sound"
+                        },
+                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                        color = palette.ink
+                    )
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    com.example.notifications.DarajaNotificationSound.entries.forEach { sound ->
+                        val active = uiState.notificationSound == sound
+                        val label = when (lang) {
+                            AppLanguage.ARABIC -> sound.labelAr
+                            AppLanguage.FRENCH -> sound.labelFr
+                            AppLanguage.ENGLISH -> sound.labelEn
+                        }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(if (active) palette.greenSoft else palette.surface2)
+                                .border(
+                                    if (active) 1.5.dp else 1.dp,
+                                    if (active) palette.green else palette.border,
+                                    RoundedCornerShape(14.dp)
+                                )
+                                .clickable { onSelectNotificationSound(sound) }
+                                .padding(start = 12.dp, end = 4.dp, top = 2.dp, bottom = 2.dp)
+                                .testTag("notif_sound_${sound.key}")
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                androidx.compose.material3.RadioButton(
+                                    selected = active,
+                                    onClick = { onSelectNotificationSound(sound) },
+                                    colors = androidx.compose.material3.RadioButtonDefaults.colors(
+                                        selectedColor = palette.green,
+                                        unselectedColor = palette.muted
+                                    )
+                                )
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.bodySmall.copy(
+                                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium
+                                    ),
+                                    color = palette.ink,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            IconButton(
+                                onClick = {
+                                    com.example.notifications.NotificationSoundManager.playPreview(notifContext, sound)
+                                },
+                                modifier = Modifier.testTag("notif_sound_preview_${sound.key}")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.PlayArrow,
+                                    contentDescription = "Preview",
+                                    tint = palette.green,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -663,6 +847,67 @@ fun SettingsScreen(
                         Text(strings.setPinButton, color = palette.green, fontWeight = FontWeight.Bold)
                     }
                 }
+            }
+        }
+
+        // 4.5 Developer Info (حول المطور) & Reports / Suggestions (الإبلاغات والاقتراحات)
+        SettingsGroupTitle(
+            text = when (lang) {
+                AppLanguage.ARABIC -> "حول المطور"
+                AppLanguage.FRENCH -> "Développeur"
+                AppLanguage.ENGLISH -> "Developer"
+            }
+        )
+        GlassCard(cornerRadius = 24.dp, contentPadding = 14.dp, modifier = Modifier.fillMaxWidth()) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp)
+                ) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(palette.greenSoft)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Code,
+                            contentDescription = null,
+                            tint = palette.green,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "إلياس غيطي | Ilyes Ghiti",
+                            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.ExtraBold),
+                            color = palette.ink
+                        )
+                        Text(
+                            text = when (lang) {
+                                AppLanguage.ARABIC -> "مطور ومصمم تطبيق درجة"
+                                AppLanguage.FRENCH -> "Développeur & designer de Daraja"
+                                AppLanguage.ENGLISH -> "Creator & designer of Daraja"
+                            },
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = palette.muted
+                        )
+                    }
+                }
+                HorizontalDivider(thickness = 1.dp, color = palette.border)
+                SettingsActionRow(
+                    icon = Icons.Rounded.Feedback,
+                    title = when (lang) {
+                        AppLanguage.ARABIC -> "الإبلاغات والاقتراحات"
+                        AppLanguage.FRENCH -> "Signalements & Suggestions"
+                        AppLanguage.ENGLISH -> "Reports & Suggestions"
+                    },
+                    subtitle = BidiText.ltr(DEVELOPER_EMAIL),
+                    onClick = { onOpenSubScreen(DarajaSubScreen.FEEDBACK) },
+                    testTag = "settings_open_feedback"
+                )
             }
         }
 
