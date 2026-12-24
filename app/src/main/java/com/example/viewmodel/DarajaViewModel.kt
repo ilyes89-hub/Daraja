@@ -1047,10 +1047,12 @@ class DarajaViewModel(application: Application) : AndroidViewModel(application) 
                 }
             }
 
+            val latestAutoBookConfig = MealAutoBookConfig.fromJson(encryptedCache.getMealAutoBookConfigJson())
             _uiState.update {
                 it.copy(
                     onouDepots = loadedDepots,
                     mealReservations = enrichReservationsWithDepots(loadedReservations, loadedDepots),
+                    mealAutoBookConfig = latestAutoBookConfig,
                     isMealsLoading = false,
                     mealsErrorMessage = errors.distinct().takeIf { list -> list.isNotEmpty() }?.joinToString("\n")
                 )
@@ -1169,13 +1171,22 @@ class DarajaViewModel(application: Application) : AndroidViewModel(application) 
     // --- Smart Weekly Meal Auto-Booking ---
 
     fun updateMealAutoBookConfig(config: MealAutoBookConfig) {
-        encryptedCache.saveMealAutoBookConfigJson(config.toJson())
-        if (config.enabled) {
-            MealAutoBookScheduler.scheduleNext(getApplication(), config)
+        val persisted = MealAutoBookConfig.fromJson(encryptedCache.getMealAutoBookConfigJson())
+        val merged = config.copy(
+            lastAutoBookDate = persisted.lastAutoBookDate ?: config.lastAutoBookDate,
+            lastRunSummary = persisted.lastRunSummary ?: config.lastRunSummary,
+            lastRunTimestampMs = maxOf(persisted.lastRunTimestampMs, config.lastRunTimestampMs),
+            retryDateIso = if (config.enabled) persisted.retryDateIso else null,
+            retryCountToday = if (config.enabled) persisted.retryCountToday else 0,
+            runLog = if (persisted.runLog.isNotEmpty()) persisted.runLog else config.runLog
+        )
+        encryptedCache.saveMealAutoBookConfigJson(merged.toJson())
+        if (merged.enabled) {
+            MealAutoBookScheduler.scheduleNext(getApplication(), merged)
         } else {
             MealAutoBookScheduler.cancel(getApplication())
         }
-        _uiState.update { it.copy(mealAutoBookConfig = config) }
+        _uiState.update { it.copy(mealAutoBookConfig = merged) }
     }
 
     fun runAutoBookMealsNow() {
@@ -1221,11 +1232,16 @@ class DarajaViewModel(application: Application) : AndroidViewModel(application) 
                     }
                 }
                 is MealAutoBookOutcome.SkippedAlreadyRanToday -> {
+                    val skippedMsg = when (_uiState.value.language) {
+                        AppLanguage.ARABIC -> "تم تنفيذ الحجز التلقائي اليوم (${outcome.dateIso})"
+                        AppLanguage.FRENCH -> "Déjà exécuté aujourd'hui (${outcome.dateIso})"
+                        AppLanguage.ENGLISH -> "Already ran today (${outcome.dateIso})"
+                    }
                     _uiState.update {
                         it.copy(
                             isAutoBookRunning = false,
                             mealAutoBookConfig = refreshedCfg,
-                            autoBookFeedbackMessage = "Already ran today (${outcome.dateIso})",
+                            autoBookFeedbackMessage = skippedMsg,
                             autoBookFeedbackIsError = false
                         )
                     }
@@ -1578,6 +1594,7 @@ class DarajaViewModel(application: Application) : AndroidViewModel(application) 
     fun wipeAllDataAndLogout() {
         periodicCheckJob?.cancel()
         backoffTimerJob?.cancel()
+        MealAutoBookScheduler.cancel(getApplication())
         encryptedCache.wipeAllSessionAndAcademicData()
         _uiState.update {
             DarajaUiState(
@@ -1592,6 +1609,7 @@ class DarajaViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     private fun handleSessionExpired(failure: ProgresResult.Failure? = null) {
+        MealAutoBookScheduler.cancel(getApplication())
         encryptedCache.wipeAllSessionAndAcademicData()
         val notice = if (failure != null) {
             BannerNotice.ClassifiedFailure(

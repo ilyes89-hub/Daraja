@@ -1,6 +1,12 @@
 package com.example.ui.components
 
+import android.Manifest
 import android.app.TimePickerDialog
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -21,6 +27,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.NotificationsOff
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Restaurant
 import androidx.compose.material.icons.rounded.Schedule
@@ -29,6 +39,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -51,11 +62,15 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import com.example.api.OnouDepot
 import com.example.i18n.AppLanguage
 import com.example.i18n.BidiText
 import com.example.meals.DayMealPlan
 import com.example.meals.MealAutoBookConfig
+import com.example.meals.MealAutoBookExecutor
+import com.example.meals.MealAutoBookLogEntry
+import com.example.meals.MealAutoBookPlanner
 import com.example.ui.theme.BadgeMealsBg
 import com.example.ui.theme.BadgeMealsFg
 import com.example.ui.theme.BadgeSettingsBg
@@ -75,6 +90,8 @@ import com.example.ui.theme.StatusErrorBg
 import com.example.ui.theme.StatusErrorFg
 import com.example.ui.theme.StatusSuccessBg
 import com.example.ui.theme.StatusSuccessFg
+import com.example.ui.theme.StatusWarningBg
+import com.example.ui.theme.StatusWarningFg
 import java.util.Calendar
 import java.util.Locale
 
@@ -97,6 +114,24 @@ fun MealAutoBookSection(
 
     var editingDay by remember { mutableIntStateOf(Calendar.SUNDAY) }
     var depotMenuExpanded by remember { mutableStateOf(false) }
+    var logExpanded by remember { mutableStateOf(false) }
+    var notificationsGranted by remember {
+        mutableStateOf(
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.POST_NOTIFICATIONS
+                ) == PackageManager.PERMISSION_GRANTED
+            } else {
+                true
+            }
+        )
+    }
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        notificationsGranted = granted
+    }
 
     val dayLabels = remember(lang) {
         when (lang) {
@@ -203,6 +238,12 @@ fun MealAutoBookSection(
                 Switch(
                     checked = config.enabled,
                     onCheckedChange = { enabled ->
+                        if (enabled &&
+                            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                            !notificationsGranted
+                        ) {
+                            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        }
                         onUpdateConfig(
                             config.copy(
                                 enabled = enabled,
@@ -216,6 +257,50 @@ fun MealAutoBookSection(
                     ),
                     modifier = Modifier.testTag("autobook_enabled_switch")
                 )
+            }
+
+            if (config.enabled &&
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                !notificationsGranted
+            ) {
+                val warnBg = if (isDark) Color(0xFF332814) else StatusWarningBg
+                val warnFg = if (isDark) Color(0xFFE6BE6B) else StatusWarningFg
+                val warnText = when (lang) {
+                    AppLanguage.ARABIC -> "الإشعارات معطّلة — اضغط لتفعيل إشعارات نتائج الحجز التلقائي"
+                    AppLanguage.FRENCH -> "Notifications désactivées — appuyez pour activer les alertes"
+                    AppLanguage.ENGLISH -> "Notifications are off — tap to enable booking result alerts"
+                }
+                Surface(
+                    color = warnBg,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .clickable {
+                            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        }
+                        .testTag("autobook_enable_notifications_banner")
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.padding(horizontal = 12.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.NotificationsOff,
+                            contentDescription = null,
+                            tint = warnFg,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = warnText,
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = warnFg,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
             }
 
             // Daily schedule time picker + Run Now
@@ -588,9 +673,15 @@ fun MealAutoBookSection(
                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
                             color = fg
                         )
-                        if (!config.lastAutoBookDate.isNullOrBlank()) {
+                        val lastTimeText = when {
+                            config.lastRunTimestampMs > 0L ->
+                                "${MealAutoBookPlanner.formatTimestampAlgeria(config.lastRunTimestampMs)} GMT+1"
+                            !config.lastAutoBookDate.isNullOrBlank() -> config.lastAutoBookDate
+                            else -> null
+                        }
+                        if (!lastTimeText.isNullOrBlank()) {
                             Text(
-                                text = "$lastRunPrefix: ${BidiText.ltr(config.lastAutoBookDate)}",
+                                text = "$lastRunPrefix: ${BidiText.ltr(lastTimeText)}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -598,6 +689,182 @@ fun MealAutoBookSection(
                     }
                 }
             }
+
+            // Collapsible Timestamped Run Log
+            if (config.runLog.isNotEmpty()) {
+                val logTitle = when (lang) {
+                    AppLanguage.ARABIC -> "سجل التشغيل (${config.runLog.size})"
+                    AppLanguage.FRENCH -> "Historique des exécutions (${config.runLog.size})"
+                    AppLanguage.ENGLISH -> "Run log (${config.runLog.size})"
+                }
+                Surface(
+                    color = if (isDark) MatteDarkTinted else MatteTintedSurface,
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, if (isDark) MatteDarkBorder else MatteCardBorder),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .clickable { logExpanded = !logExpanded }
+                                .padding(horizontal = 12.dp)
+                                .testTag("autobook_run_log_toggle")
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.History,
+                                    contentDescription = null,
+                                    tint = if (isDark) MatteDarkPrimary else MattePrimary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = logTitle,
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                            Icon(
+                                imageVector = if (logExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+
+                        AnimatedVisibility(visible = logExpanded) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = 12.dp, end = 12.dp, bottom = 12.dp)
+                                    .testTag("autobook_run_log_list"),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                HorizontalDivider(
+                                    color = if (isDark) MatteDarkBorder else MatteCardBorder,
+                                    thickness = 1.dp
+                                )
+                                config.runLog.forEach { entry ->
+                                    AutoBookLogRow(
+                                        entry = entry,
+                                        lang = lang,
+                                        isDark = isDark
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
+    }
+}
+
+@Composable
+private fun AutoBookLogRow(
+    entry: MealAutoBookLogEntry,
+    lang: AppLanguage,
+    isDark: Boolean
+) {
+    val (statusLabel, pillBg, pillFg) = when (entry.status) {
+        MealAutoBookExecutor.STATUS_BOOKED -> Triple(
+            when (lang) {
+                AppLanguage.ARABIC -> "تم الحجز"
+                AppLanguage.FRENCH -> "Réservé"
+                AppLanguage.ENGLISH -> "Booked"
+            },
+            if (isDark) Color(0xFF19382A) else StatusSuccessBg,
+            if (isDark) Color(0xFF6CD3A4) else StatusSuccessFg
+        )
+        MealAutoBookExecutor.STATUS_RETRY -> Triple(
+            when (lang) {
+                AppLanguage.ARABIC -> "إعادة محاولة"
+                AppLanguage.FRENCH -> "Reprise"
+                AppLanguage.ENGLISH -> "Retry"
+            },
+            if (isDark) Color(0xFF332814) else StatusWarningBg,
+            if (isDark) Color(0xFFE6BE6B) else StatusWarningFg
+        )
+        MealAutoBookExecutor.STATUS_FAILED -> Triple(
+            when (lang) {
+                AppLanguage.ARABIC -> "فشل"
+                AppLanguage.FRENCH -> "Échec"
+                AppLanguage.ENGLISH -> "Failed"
+            },
+            if (isDark) Color(0xFF3C1A1E) else StatusErrorBg,
+            if (isDark) Color(0xFFE58288) else StatusErrorFg
+        )
+        else -> Triple(
+            when (lang) {
+                AppLanguage.ARABIC -> "تجاوز"
+                AppLanguage.FRENCH -> "Ignoré"
+                AppLanguage.ENGLISH -> "Skipped"
+            },
+            if (isDark) MatteDarkBorder else MatteCardBorder,
+            MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+
+    val triggerLabel = when (entry.trigger) {
+        MealAutoBookExecutor.TRIGGER_RETRY -> when (lang) {
+            AppLanguage.ARABIC -> "إعادة"
+            AppLanguage.FRENCH -> "Reprise"
+            AppLanguage.ENGLISH -> "Retry"
+        }
+        MealAutoBookExecutor.TRIGGER_MANUAL -> when (lang) {
+            AppLanguage.ARABIC -> "يدوي"
+            AppLanguage.FRENCH -> "Manuel"
+            AppLanguage.ENGLISH -> "Manual"
+        }
+        else -> when (lang) {
+            AppLanguage.ARABIC -> "تلقائي"
+            AppLanguage.FRENCH -> "Auto"
+            AppLanguage.ENGLISH -> "Auto"
+        }
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Surface(color = pillBg, shape = RoundedCornerShape(8.dp)) {
+                    Text(
+                        text = statusLabel,
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                        color = pillFg,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                    )
+                }
+                Text(
+                    text = triggerLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Text(
+                text = BidiText.ltr("${MealAutoBookPlanner.formatTimestampAlgeria(entry.timestampMs)} GMT+1"),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Text(
+            text = entry.message,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 3,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }

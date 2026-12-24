@@ -19,6 +19,38 @@ data class DayMealPlan(
 )
 
 /**
+ * One timestamped record of a background, retry, or manual auto-booking run.
+ */
+data class MealAutoBookLogEntry(
+    val timestampMs: Long,
+    val trigger: String, // "auto", "retry", "manual"
+    val status: String,  // "booked", "skipped", "retry", "failed"
+    val message: String
+) {
+    fun toJson(): JSONObject = JSONObject().apply {
+        put("ts", timestampMs)
+        put("trigger", trigger)
+        put("status", status)
+        put("msg", message)
+    }
+
+    companion object {
+        fun fromJson(obj: JSONObject?): MealAutoBookLogEntry? {
+            if (obj == null) return null
+            val ts = obj.optLong("ts", 0L)
+            val msg = obj.optString("msg", "").trim()
+            if (ts <= 0L || msg.isBlank()) return null
+            return MealAutoBookLogEntry(
+                timestampMs = ts,
+                trigger = obj.optString("trigger", "auto").ifBlank { "auto" },
+                status = obj.optString("status", "skipped").ifBlank { "skipped" },
+                message = msg
+            )
+        }
+    }
+}
+
+/**
  * Persisted configuration for Smart Weekly Meal Auto-Booking (ONOU).
  */
 data class MealAutoBookConfig(
@@ -30,12 +62,25 @@ data class MealAutoBookConfig(
     val defaultDepotId: Int? = null,
     val lastAutoBookDate: String? = null,
     val lastRunSummary: String? = null,
-    val lastRunTimestampMs: Long = 0L
+    val lastRunTimestampMs: Long = 0L,
+    val retryDateIso: String? = null,
+    val retryCountToday: Int = 0,
+    val runLog: List<MealAutoBookLogEntry> = emptyList()
 ) {
     fun planForDay(dayOfWeek: Int): DayMealPlan = dayPlans[dayOfWeek] ?: DayMealPlan(
         menuTypes = setOf(2),
         depotId = defaultDepotId
     )
+
+    fun withLogEntry(
+        entry: MealAutoBookLogEntry,
+        maxEntries: Int = MAX_LOG_ENTRIES
+    ): MealAutoBookConfig = copy(
+        runLog = (listOf(entry) + runLog).take(maxEntries)
+    )
+
+    fun retriesUsedForDate(dateIso: String): Int =
+        if (retryDateIso == dateIso) retryCountToday.coerceAtLeast(0) else 0
 
     fun toJson(): String {
         val daysArr = JSONArray()
@@ -52,6 +97,11 @@ data class MealAutoBookConfig(
             plansObj.put(dow.toString(), pObj)
         }
 
+        val logArr = JSONArray()
+        runLog.take(MAX_LOG_ENTRIES).forEach { entry ->
+            logArr.put(entry.toJson())
+        }
+
         return JSONObject().apply {
             put("enabled", enabled)
             put("hour", hour.coerceIn(0, 23))
@@ -62,12 +112,18 @@ data class MealAutoBookConfig(
             if (!lastAutoBookDate.isNullOrBlank()) put("lastAutoBookDate", lastAutoBookDate)
             if (!lastRunSummary.isNullOrBlank()) put("lastRunSummary", lastRunSummary)
             put("lastRunTimestampMs", lastRunTimestampMs)
+            if (!retryDateIso.isNullOrBlank()) put("retryDateIso", retryDateIso)
+            put("retryCountToday", retryCountToday.coerceAtLeast(0))
+            put("runLog", logArr)
         }.toString()
     }
 
     companion object {
         const val DEFAULT_HOUR = 10
         const val DEFAULT_MINUTE = 0
+        const val MAX_RETRIES_PER_DAY = 3
+        const val RETRY_DELAY_MINUTES = 30L
+        const val MAX_LOG_ENTRIES = 12
 
         // Sun–Thu enabled by default; Fri–Sat disabled (Algerian university week)
         val DEFAULT_ENABLED_DAYS: Set<Int> = setOf(
@@ -137,6 +193,15 @@ data class MealAutoBookConfig(
                     plansMap.putIfAbsent(dow, DayMealPlan(menuTypes = setOf(2), depotId = defaultDepot))
                 }
 
+                val logEntries = mutableListOf<MealAutoBookLogEntry>()
+                val logArr = obj.optJSONArray("runLog")
+                if (logArr != null) {
+                    for (i in 0 until logArr.length()) {
+                        val entry = MealAutoBookLogEntry.fromJson(logArr.optJSONObject(i))
+                        if (entry != null) logEntries.add(entry)
+                    }
+                }
+
                 MealAutoBookConfig(
                     enabled = obj.optBoolean("enabled", false),
                     hour = obj.optInt("hour", DEFAULT_HOUR).coerceIn(0, 23),
@@ -146,7 +211,10 @@ data class MealAutoBookConfig(
                     defaultDepotId = defaultDepot,
                     lastAutoBookDate = obj.optString("lastAutoBookDate").takeIf { it.isNotBlank() },
                     lastRunSummary = obj.optString("lastRunSummary").takeIf { it.isNotBlank() },
-                    lastRunTimestampMs = obj.optLong("lastRunTimestampMs", 0L)
+                    lastRunTimestampMs = obj.optLong("lastRunTimestampMs", 0L),
+                    retryDateIso = obj.optString("retryDateIso").takeIf { it.isNotBlank() },
+                    retryCountToday = obj.optInt("retryCountToday", 0).coerceAtLeast(0),
+                    runLog = logEntries.take(MAX_LOG_ENTRIES)
                 )
             } catch (_: Exception) {
                 MealAutoBookConfig()
@@ -191,6 +259,12 @@ object MealAutoBookPlanner {
 
     fun formatIsoDateAlgeria(timeMillis: Long): String {
         val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+        sdf.timeZone = ALGERIA_TIME_ZONE
+        return sdf.format(Date(timeMillis))
+    }
+
+    fun formatTimestampAlgeria(timeMillis: Long): String {
+        val sdf = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US)
         sdf.timeZone = ALGERIA_TIME_ZONE
         return sdf.format(Date(timeMillis))
     }

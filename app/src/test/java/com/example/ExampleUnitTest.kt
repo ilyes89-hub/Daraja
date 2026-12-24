@@ -9,6 +9,8 @@ import com.example.api.SchemaValidationException
 import com.example.i18n.AlgeriaWilayas
 import com.example.meals.DayMealPlan
 import com.example.meals.MealAutoBookConfig
+import com.example.meals.MealAutoBookExecutor
+import com.example.meals.MealAutoBookLogEntry
 import com.example.meals.MealAutoBookPlanner
 import com.example.network.NetworkFailureCategory
 import java.util.Calendar
@@ -687,5 +689,55 @@ class ExampleUnitTest {
         assertEquals(3.0589, lines[0].destLng!!, 0.0001)
         assertEquals(1, lines[0].stopCoords.size)
         assertEquals(36.726, lines[0].stopCoords[0].lat!!, 0.0001)
+    }
+
+    @Test
+    fun `auto-book log round-trip, retry classification, and localized summaries work accurately`() {
+        val baseCal = Calendar.getInstance(TimeZone.getTimeZone("GMT+1")).apply {
+            set(2026, Calendar.MAY, 10, 10, 5, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        val ts = baseCal.timeInMillis
+        assertEquals("2026-05-10 10:05", MealAutoBookPlanner.formatTimestampAlgeria(ts))
+
+        var cfg = MealAutoBookConfig(enabled = true, retryDateIso = "2026-05-10", retryCountToday = 2)
+        assertEquals(2, cfg.retriesUsedForDate("2026-05-10"))
+        assertEquals(0, cfg.retriesUsedForDate("2026-05-11"))
+        for (i in 1..15) {
+            cfg = cfg.withLogEntry(
+                MealAutoBookLogEntry(
+                    timestampMs = ts + i * 1000L,
+                    trigger = MealAutoBookExecutor.TRIGGER_AUTO,
+                    status = MealAutoBookExecutor.STATUS_BOOKED,
+                    message = "run-$i"
+                )
+            )
+        }
+        val restored = MealAutoBookConfig.fromJson(cfg.toJson())
+        assertEquals("2026-05-10", restored.retryDateIso)
+        assertEquals(2, restored.retryCountToday)
+        assertEquals(MealAutoBookConfig.MAX_LOG_ENTRIES, restored.runLog.size)
+        assertEquals("run-15", restored.runLog.first().message)
+
+        val dummyDetails = NetworkTechnicalDetails(
+            category = NetworkFailureCategory.DNS_OR_NO_INTERNET,
+            host = "gs-api.onou.dz",
+            endpointPath = "/api/reservemeal",
+            httpMethod = "POST",
+            diagnosticSummary = "UnknownHostException"
+        )
+        assertTrue(MealAutoBookExecutor.isRetryableFailure(ProgresResult.Failure.DnsOrNoInternet(dummyDetails)))
+        assertTrue(MealAutoBookExecutor.isRetryableFailure(ProgresResult.Failure.Timeout(dummyDetails)))
+        assertTrue(MealAutoBookExecutor.isRetryableFailure(ProgresResult.Failure.HttpStatusError(503, "Service Unavailable", dummyDetails)))
+        assertTrue(MealAutoBookExecutor.isRetryableFailure(ProgresResult.Failure.HttpStatusError(429, "Too Many Requests", dummyDetails)))
+        assertFalse(MealAutoBookExecutor.isRetryableFailure(ProgresResult.Failure.HttpStatusError(401, "Unauthorized", dummyDetails)))
+        assertFalse(MealAutoBookExecutor.isRetryableFailure(ProgresResult.Failure.HttpStatusError(400, "Bad Request", dummyDetails)))
+        assertFalse(MealAutoBookExecutor.isRetryableFailure(ProgresResult.Failure.SessionExpired(401, "Unauthorized", dummyDetails)))
+
+        assertTrue(MealAutoBookExecutor.formatBookedSummary("ar", 1, "2026-05-11", 0).contains("تم حجز وجبة واحدة بنجاح"))
+        assertTrue(MealAutoBookExecutor.formatBookedSummary("ar", 2, "2026-05-11", 0).contains("تم حجز وجبتين بنجاح"))
+        assertTrue(MealAutoBookExecutor.formatBookedSummary("ar", 3, "2026-05-11", 0).contains("تم حجز 3 وجبات بنجاح"))
+        assertTrue(MealAutoBookExecutor.formatBookedSummary("ar", 11, "2026-05-11", 0).contains("تم حجز 11 وجبة بنجاح"))
+        assertTrue(MealAutoBookExecutor.formatBookedSummary("en", 3, "2026-05-11", 0).contains("Booked 3 meal(s) successfully"))
     }
 }
