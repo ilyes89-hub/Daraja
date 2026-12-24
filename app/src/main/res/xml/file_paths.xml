@@ -6,7 +6,13 @@
     <cache-path
         name="daraja_cache_pdfs"
         path="pdfs/" />
+    <cache-path
+        name="daraja_scholarship_cam"
+        path="scholarship_cam/" />
     <external-files-path
         name="daraja_ext_downloads"
         path="Download/Daraja/" />
+    <external-files-path
+        name="daraja_ext_docs"
+        path="Documents/Daraja/Dossier_Bourse/" />
 </paths>

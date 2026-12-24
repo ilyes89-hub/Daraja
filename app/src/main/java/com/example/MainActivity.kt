@@ -445,6 +445,12 @@ fun DarajaRootApp(
                                     )
                                 }
 
+                                DarajaSubScreen.SCHOLARSHIP -> {
+                                    com.example.ui.screens.ScholarshipScreen(
+                                        onBack = viewModel::closeSubScreen
+                                    )
+                                }
+
                                 DarajaSubScreen.FEEDBACK -> {
                                     com.example.ui.screens.FeedbackScreen(
                                         onBack = viewModel::closeSubScreen

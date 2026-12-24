@@ -71,6 +71,7 @@ enum class DarajaSubScreen {
     MEALS,
     TRANSPORT,
     REGISTRATIONS,
+    SCHOLARSHIP,
     FEEDBACK,
     ESTIMATED_AVERAGE,
     ACADEMIC_DEBTS,

@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.Badge
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.DirectionsBus
@@ -282,6 +283,62 @@ fun HomeScreen(
                     onClick = { onOpenSubScreen(DarajaSubScreen.MEALS) },
                     modifier = Modifier.weight(1f)
                 )
+            }
+
+            // Prominent Scholarship / Eminha Assistant Entry Card
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(palette.greenSoft)
+                    .border(BorderStroke(1.25.dp, palette.green.copy(alpha = 0.28f)), RoundedCornerShape(22.dp))
+                    .clickable { onOpenSubScreen(DarajaSubScreen.SCHOLARSHIP) }
+                    .padding(horizontal = 16.dp, vertical = 14.dp)
+                    .testTag("home_quick_scholarship"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(46.dp)
+                        .clip(RoundedCornerShape(15.dp))
+                        .background(palette.green)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.AccountBalanceWallet,
+                        contentDescription = null,
+                        tint = androidx.compose.ui.graphics.Color.White,
+                        modifier = Modifier.size(23.dp)
+                    )
+                }
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = when (lang) {
+                            AppLanguage.ARABIC -> "مساعد المنحة"
+                            AppLanguage.FRENCH -> "Assistant Bourse (Eminha)"
+                            AppLanguage.ENGLISH -> "Scholarship Assistant"
+                        },
+                        style = MaterialTheme.typography.titleSmall.copy(
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 15.5.sp
+                        ),
+                        color = palette.ink,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = when (lang) {
+                            AppLanguage.ARABIC -> "تحديد الملفات المطلوبة وتحويل الصور إلى PDF لمنحتي"
+                            AppLanguage.FRENCH -> "Liste personnalisée & conversion PDF Eminha"
+                            AppLanguage.ENGLISH -> "Checklist & photo-to-PDF for Eminha"
+                        },
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+                        color = palette.muted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
 
             // Sleek My Registrations & PDF Transcript bar
