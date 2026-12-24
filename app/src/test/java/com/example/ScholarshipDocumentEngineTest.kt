@@ -120,4 +120,63 @@ class ScholarshipDocumentEngineTest {
         assertEquals(10, ScholarshipContentData.FAQ_ITEMS.size)
         assertTrue(ScholarshipContentData.ALLOWED_OFFICIAL_URLS.all { it.startsWith("https://") })
     }
+
+    @Test
+    fun dynamicStepCountsAndStageCompatibility() {
+        assertEquals(4, ScholarshipWizardState(married = false, parentsStatus = ParentsStatus.BOTH_ALIVE).totalSteps)
+        assertEquals(3, ScholarshipWizardState(married = true).totalSteps)
+        assertEquals(3, ScholarshipWizardState(married = false, parentsStatus = ParentsStatus.BOTH_DECEASED).totalSteps)
+        assertEquals(45, ScholarshipDocumentEngine.MAX_TOTAL_PAGES)
+        assertEquals("Documents_supplementaires.pdf", ScholarshipDocumentEngine.extraDocsBundle().pdfFileName)
+        assertFalse(ScholarshipDocumentEngine.extraDocsBundle().required)
+        assertEquals(com.example.scholarship.ScholarshipStage.BUILDER, com.example.scholarship.ScholarshipStage.fromCode("checklist"))
+        assertEquals(com.example.scholarship.ScholarshipStage.DONE, com.example.scholarship.ScholarshipStage.fromCode("ready"))
+        assertEquals(com.example.scholarship.ScholarshipStage.FAQ, com.example.scholarship.ScholarshipStage.fromCode("faq"))
+        assertEquals(com.example.scholarship.ScholarshipStage.GUIDE, com.example.scholarship.ScholarshipStage.fromCode("guide"))
+    }
+
+    @Test
+    fun exactRequiredVsOptionalFlagsForAllModesAndJobs() {
+        val returningBase = ScholarshipDocumentEngine.buildBundles(
+            ScholarshipWizardState(studentType = StudentType.RETURNING)
+        ).first().items.associate { it.id to it.required }
+        assertEquals(true, returningBase["enrol_cert"])
+        assertEquals(true, returningBase["prev_success"])
+        assertEquals(false, returningBase["ccp"])
+        assertEquals(false, returningBase["bac_notes"])
+
+        val transferBase = ScholarshipDocumentEngine.buildBundles(
+            ScholarshipWizardState(studentType = StudentType.TRANSFER)
+        ).first().items.associate { it.id to it.required }
+        assertEquals(true, transferBase["ccp"])
+        assertEquals(true, transferBase["enrol_cert"])
+        assertEquals(true, transferBase["transfer_req"])
+        assertEquals(false, transferBase["bac_notes"])
+
+        val appealBase = ScholarshipDocumentEngine.buildBundles(
+            ScholarshipWizardState(studentType = StudentType.APPEAL)
+        ).first().items.associate { it.id to it.required }
+        assertEquals(true, appealBase["appeal_reason"])
+        assertEquals(false, appealBase["ccp"])
+        assertEquals(false, appealBase["bac_notes"])
+
+        val merchantBundles = ScholarshipDocumentEngine.buildBundles(
+            ScholarshipWizardState(
+                parentsStatus = ParentsStatus.FATHER_DECEASED,
+                motherJob = JobType.MERCHANT
+            )
+        ).associate { it.pdfFileName to it.required }
+        assertEquals(true, merchantBundles["Attestation_de_revenus_de_la_mere_C20.pdf"])
+        assertEquals(true, merchantBundles["Extrait_de_role_de_la_mere.pdf"])
+        assertEquals(false, merchantBundles["Registre_commerce_ou_artisan_de_la_mere.pdf"])
+
+        val unemployedBundles = ScholarshipDocumentEngine.buildBundles(
+            ScholarshipWizardState(
+                parentsStatus = ParentsStatus.MOTHER_DECEASED,
+                fatherJob = JobType.UNEMPLOYED
+            )
+        ).associate { it.pdfFileName to it.required }
+        assertEquals(true, unemployedBundles["Attestation_non_activite_du_pere.pdf"])
+        assertEquals(false, unemployedBundles["Attestation_non_affiliation_du_pere.pdf"])
+    }
 }

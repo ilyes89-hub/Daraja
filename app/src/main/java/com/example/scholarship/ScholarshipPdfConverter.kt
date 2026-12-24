@@ -103,7 +103,8 @@ object ScholarshipPdfConverter {
         context: Context,
         bundle: DocPdfBundle,
         pagesByItem: Map<String, List<CapturedPage>>,
-        preset: PdfSizePreset
+        preset: PdfSizePreset,
+        forceEnhance: Boolean = false
     ): GeneratedScholarshipPdf? = withContext(Dispatchers.IO) {
         val orderedPages = bundle.items.flatMap { item ->
             pagesByItem[item.id].orEmpty().filter { File(it.path).exists() }
@@ -114,7 +115,7 @@ object ScholarshipPdfConverter {
         var bestPageCount = 0
 
         for ((maxDim, jpegQuality) in preset.ladder) {
-            val bytes = renderPdfBytes(orderedPages, maxDim, jpegQuality) ?: continue
+            val bytes = renderPdfBytes(orderedPages, maxDim, jpegQuality, forceEnhance) ?: continue
             bestBytes = bytes
             bestPageCount = orderedPages.size
             if (bytes.size.toLong() <= preset.maxBytes) break
@@ -146,7 +147,8 @@ object ScholarshipPdfConverter {
     private fun renderPdfBytes(
         pages: List<CapturedPage>,
         maxDim: Int,
-        jpegQuality: Int
+        jpegQuality: Int,
+        forceEnhance: Boolean
     ): ByteArray? {
         val pdfDoc = PdfDocument()
         val drawPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
@@ -155,7 +157,7 @@ object ScholarshipPdfConverter {
         return try {
             pages.forEach { captured ->
                 val raw = decodeFileScaled(captured.path, maxDim) ?: return@forEach
-                val processed = if (captured.enhanced) applyScanEnhancement(raw) else raw
+                val processed = if (forceEnhance || captured.enhanced) applyScanEnhancement(raw) else raw
                 if (processed != raw) raw.recycle()
 
                 val jpegBytes = ByteArrayOutputStream().use { out ->

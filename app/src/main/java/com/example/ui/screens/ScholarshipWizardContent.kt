@@ -213,24 +213,27 @@ fun ScholarshipWizardContent(
     modifier: Modifier = Modifier
 ) {
     val palette = LocalDarajaPalette.current
-    val step = state.currentStep.coerceIn(1, 4)
+    val totalSteps = state.totalSteps
+    val step = state.currentStep.coerceIn(1, totalSteps)
     val animatedProgress by animateFloatAsState(
-        targetValue = step / 4f,
+        targetValue = step.toFloat() / totalSteps.toFloat(),
         animationSpec = tween(durationMillis = 320),
         label = "scholarship_wizard_progress"
     )
+    val percent = ((step * 100) / totalSteps).coerceIn(0, 100)
     val stepTitle = when (step) {
         1 -> "وضعيتك الجامعية ونوع البكالوريا"
         2 -> "الوضعية الشخصية"
         3 -> if (state.married) "مهنة الزوج / الزوجة" else "وضعية الوالدين"
         else -> "مهنة الوالدين"
     }
+    val isLastStep = step >= totalSteps
 
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // Progress Card (25% -> 50% -> 75% -> 100%)
+        // Dynamic Progress Card (3 steps if married/both_deceased, else 4 steps)
         GlassCard(cornerRadius = 22.dp, contentPadding = 16.dp, modifier = Modifier.fillMaxWidth()) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(
@@ -239,7 +242,7 @@ fun ScholarshipWizardContent(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "الخطوة $step من 4 — $stepTitle",
+                        text = "الخطوة $step من $totalSteps — $stepTitle",
                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
                         color = palette.ink,
                         modifier = Modifier.weight(1f),
@@ -252,7 +255,7 @@ fun ScholarshipWizardContent(
                         color = palette.greenSoft
                     ) {
                         Text(
-                            text = "${step * 25}%",
+                            text = "$percent%",
                             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
                             color = palette.green,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
@@ -323,12 +326,9 @@ fun ScholarshipWizardContent(
                 }
             }
 
-            val isLastOrSkip = step == 4 ||
-                (step == 3 && (state.married || state.parentsStatus == ParentsStatus.BOTH_DECEASED))
-
             Button(
                 onClick = {
-                    if (step < 4) {
+                    if (!isLastStep) {
                         onUpdateState(state.copy(currentStep = step + 1))
                     } else {
                         onFinishWizard()
@@ -345,18 +345,12 @@ fun ScholarshipWizardContent(
                 )
             ) {
                 Text(
-                    text = if (step == 4) {
-                        "عرض ملفاتي المطلوبة"
-                    } else if (isLastOrSkip) {
-                        "التالي (ملخص)"
-                    } else {
-                        "التالي"
-                    },
+                    text = if (isLastStep) "عرض ملفاتي المطلوبة" else "التالي",
                     fontWeight = FontWeight.ExtraBold
                 )
                 Spacer(modifier = Modifier.width(6.dp))
                 Icon(
-                    imageVector = if (step == 4) Icons.Rounded.CheckCircle else Icons.AutoMirrored.Rounded.ArrowBack,
+                    imageVector = if (isLastStep) Icons.Rounded.CheckCircle else Icons.AutoMirrored.Rounded.ArrowBack,
                     contentDescription = null,
                     modifier = Modifier.size(18.dp)
                 )

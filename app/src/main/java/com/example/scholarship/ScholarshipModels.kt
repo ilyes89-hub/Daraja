@@ -104,11 +104,19 @@ enum class PdfSizePreset(
 
 enum class ScholarshipStage(val code: String) {
     WIZARD("wizard"),
-    CHECKLIST("checklist"),
-    READY("ready");
+    BUILDER("builder"),
+    DONE("done"),
+    FAQ("faq"),
+    GUIDE("guide");
 
     companion object {
-        fun fromCode(code: String?): ScholarshipStage = entries.firstOrNull { it.code == code } ?: WIZARD
+        fun fromCode(code: String?): ScholarshipStage = when (code?.lowercase()) {
+            "builder", "checklist" -> BUILDER
+            "done", "ready" -> DONE
+            "faq" -> FAQ
+            "guide" -> GUIDE
+            else -> WIZARD
+        }
     }
 }
 
@@ -127,9 +135,13 @@ data class ScholarshipWizardState(
     val fatherJob: JobType = JobType.SALARIED,
     val motherJob: JobType = JobType.UNEMPLOYED,
     val pdfPreset: PdfSizePreset = PdfSizePreset.ONE_MB,
+    val enhanceScan: Boolean = true,
     val currentStep: Int = 1,
     val stage: ScholarshipStage = ScholarshipStage.WIZARD
 ) {
+    val totalSteps: Int
+        get() = if (married || parentsStatus == ParentsStatus.BOTH_DECEASED) 3 else 4
+
     fun toJson(): String = JSONObject().apply {
         put("studentType", studentType.code)
         put("bacMode", bacMode.code)
@@ -145,6 +157,7 @@ data class ScholarshipWizardState(
         put("fatherJob", fatherJob.code)
         put("motherJob", motherJob.code)
         put("pdfPreset", pdfPreset.code)
+        put("enhanceScan", enhanceScan)
         put("currentStep", currentStep.coerceIn(1, 4))
         put("stage", stage.code)
     }.toString()
@@ -169,6 +182,7 @@ data class ScholarshipWizardState(
                     fatherJob = JobType.fromCode(obj.optString("fatherJob", JobType.SALARIED.code)),
                     motherJob = JobType.fromCode(obj.optString("motherJob", JobType.UNEMPLOYED.code)),
                     pdfPreset = PdfSizePreset.fromCode(obj.optString("pdfPreset")),
+                    enhanceScan = obj.optBoolean("enhanceScan", true),
                     currentStep = obj.optInt("currentStep", 1).coerceIn(1, 4),
                     stage = ScholarshipStage.fromCode(obj.optString("stage"))
                 )
@@ -275,8 +289,31 @@ data class GeneratedScholarshipPdf(
  */
 object ScholarshipDocumentEngine {
     const val MAX_PAGES_PER_ITEM = 10
+    const val MAX_TOTAL_PAGES = 45
     const val EMINHA_URL = "https://progres.mesrs.dz/eminha"
     const val EXPORT_FOLDER_DISPLAY = "Documents/Daraja/Dossier_Bourse"
+
+    fun extraDocsBundle(): DocPdfBundle = DocPdfBundle(
+        id = "extra_docs",
+        pdfFileName = "Documents_supplementaires.pdf",
+        portalSlotLabel = "Autre document (supplémentaire)",
+        titleAr = "وثائق إضافية أو داعمة",
+        tone = BadgeTone.SOCIAL_BLUE,
+        required = false,
+        items = listOf(
+            DocItemSpec(
+                id = "extra_docs_item",
+                titleAr = "وثائق إضافية أو تكميلية",
+                subtitleAr = "اختياري — أي وثيقة داعمة طلبها منك مكتب المنح أو الطعون",
+                required = false,
+                tone = BadgeTone.SOCIAL_BLUE,
+                sourceHelp = DocSourceHelp(
+                    labelAr = "اختياري حسب حالتك",
+                    descriptionAr = "استخدم هذا الملف إذا طلب منك موقع منحتي أو مصلحة المنح أي وثيقة إضافية غير مذكورة في القائمة الأساسية."
+                )
+            )
+        )
+    )
 
     fun isStudentOver28(birthDateRaw: String?): Boolean? {
         if (birthDateRaw.isNullOrBlank()) return null
@@ -1062,6 +1099,16 @@ object ScholarshipStore {
             }
             result
         }.getOrDefault(emptyMap())
+    }
+
+    fun clearAllPagesAndPdfs(context: Context) {
+        runCatching {
+            File(context.applicationContext.filesDir, PAGES_DIR).deleteRecursively()
+        }
+        prefs(context).edit()
+            .remove(KEY_ITEM_PAGES)
+            .remove(KEY_GENERATED_PDFS)
+            .apply()
     }
 
     fun formatFileSize(bytes: Long): String {
