@@ -18,18 +18,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -122,7 +117,14 @@ fun ScholarshipScreen(
     val palette = LocalDarajaPalette.current
     val scope = rememberCoroutineScope()
 
-    var wizardState by remember { mutableStateOf(ScholarshipStore.loadWizardState(context)) }
+    var wizardState by remember {
+        mutableStateOf(
+            ScholarshipStore.loadWizardState(context).copy(
+                stage = ScholarshipStage.WIZARD,
+                currentStep = 1
+            )
+        )
+    }
     var pagesByItem by remember { mutableStateOf(ScholarshipStore.loadItemPages(context)) }
     var generatedPdfs by remember { mutableStateOf(ScholarshipStore.loadGeneratedPdfs(context)) }
     var busyBundleId by remember { mutableStateOf<String?>(null) }
@@ -338,123 +340,113 @@ fun ScholarshipScreen(
         }
     }
 
-    val scrollState = rememberScrollState()
-
     Column(
         modifier = modifier
-            .fillMaxSize()
-            .background(palette.bgBase)
-            .windowInsetsPadding(WindowInsets.statusBars)
-            .windowInsetsPadding(WindowInsets.navigationBars)
+            .fillMaxWidth()
+            .padding(bottom = 110.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // Top Header
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically
+        // Top Header Card
+        GlassCard(
+            cornerRadius = 22.dp,
+            contentPadding = 10.dp,
+            modifier = Modifier.fillMaxWidth()
         ) {
-            IconButton(
-                onClick = {
-                    when (wizardState.stage) {
-                        ScholarshipStage.READY -> updateWizard(wizardState.copy(stage = ScholarshipStage.CHECKLIST))
-                        ScholarshipStage.CHECKLIST -> updateWizard(wizardState.copy(stage = ScholarshipStage.WIZARD))
-                        ScholarshipStage.WIZARD -> {
-                            if (wizardState.currentStep > 1) {
-                                updateWizard(wizardState.copy(currentStep = wizardState.currentStep - 1))
-                            } else {
-                                onBack()
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(
+                    onClick = {
+                        when (wizardState.stage) {
+                            ScholarshipStage.READY -> updateWizard(wizardState.copy(stage = ScholarshipStage.CHECKLIST))
+                            ScholarshipStage.CHECKLIST -> updateWizard(wizardState.copy(stage = ScholarshipStage.WIZARD))
+                            ScholarshipStage.WIZARD -> {
+                                if (wizardState.currentStep > 1) {
+                                    updateWizard(wizardState.copy(currentStep = wizardState.currentStep - 1))
+                                } else {
+                                    onBack()
+                                }
                             }
                         }
-                    }
-                },
-                modifier = Modifier.testTag("scholarship_back_button")
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
-                    contentDescription = "رجوع",
-                    tint = palette.ink
-                )
-            }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "مساعد المنحة الجامعية",
-                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
-                    color = palette.ink,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = when (wizardState.stage) {
-                        ScholarshipStage.WIZARD -> "تحديد ملفك في 4 خطوات"
-                        ScholarshipStage.CHECKLIST -> "تجهيز الوثائق وتحويلها إلى PDF"
-                        ScholarshipStage.READY -> "ملفاتك جاهزة ✓"
                     },
-                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
-                    color = palette.muted,
-                    maxLines = 1
-                )
-            }
-            if (wizardState.stage == ScholarshipStage.READY) {
-                TextButton(
-                    onClick = { updateWizard(wizardState.copy(stage = ScholarshipStage.WIZARD, currentStep = 1)) },
-                    modifier = Modifier
-                        .heightIn(min = 48.dp)
-                        .testTag("scholarship_edit_answers")
+                    modifier = Modifier.testTag("scholarship_back_button")
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.Edit,
-                        contentDescription = null,
-                        tint = palette.green,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(
-                        text = "تعديل",
-                        color = palette.green,
-                        fontWeight = FontWeight.ExtraBold
-                    )
-                }
-            } else {
-                IconButton(
-                    onClick = { showGuideSheet = true },
-                    modifier = Modifier.testTag("scholarship_open_guide_top")
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.MenuBook,
-                        contentDescription = "شرح خطوات موقع منحتي",
-                        tint = palette.green
-                    )
-                }
-                IconButton(
-                    onClick = { showFaqSheet = true },
-                    modifier = Modifier.testTag("scholarship_open_faq_top")
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.HelpOutline,
-                        contentDescription = "الأسئلة الشائعة",
+                        imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                        contentDescription = "رجوع",
                         tint = palette.ink
                     )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "مساعد المنحة الجامعية",
+                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
+                        color = palette.ink,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = when (wizardState.stage) {
+                            ScholarshipStage.WIZARD -> "تحديد ملفك في 4 خطوات"
+                            ScholarshipStage.CHECKLIST -> "تجهيز الوثائق وتحويلها إلى PDF"
+                            ScholarshipStage.READY -> "ملفاتك جاهزة ✓"
+                        },
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+                        color = palette.muted,
+                        maxLines = 1
+                    )
+                }
+                if (wizardState.stage == ScholarshipStage.READY) {
+                    TextButton(
+                        onClick = { updateWizard(wizardState.copy(stage = ScholarshipStage.WIZARD, currentStep = 1)) },
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("scholarship_edit_answers")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Edit,
+                            contentDescription = null,
+                            tint = palette.green,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = "تعديل",
+                            color = palette.green,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                    }
+                } else {
+                    IconButton(
+                        onClick = { showGuideSheet = true },
+                        modifier = Modifier.testTag("scholarship_open_guide_top")
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.MenuBook,
+                            contentDescription = "شرح خطوات موقع منحتي",
+                            tint = palette.green
+                        )
+                    }
+                    IconButton(
+                        onClick = { showFaqSheet = true },
+                        modifier = Modifier.testTag("scholarship_open_faq_top")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.HelpOutline,
+                            contentDescription = "الأسئلة الشائعة",
+                            tint = palette.ink
+                        )
+                    }
                 }
             }
         }
 
-        // Content Body
+        // Content Body (directly inside MainActivity's scroll container — no nested scroll or weight(1f))
         Column(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .verticalScroll(scrollState)
-                .padding(horizontal = 16.dp)
-                .padding(bottom = 28.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 620.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
                 AnimatedVisibility(visible = !statusNotice.isNullOrBlank()) {
                     statusNotice?.let { notice ->
                         Surface(
@@ -570,7 +562,6 @@ fun ScholarshipScreen(
                         )
                     }
                 }
-            }
         }
     }
 
@@ -578,7 +569,7 @@ fun ScholarshipScreen(
         ModalBottomSheet(
             onDismissRequest = { showGuideSheet = false },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = palette.surface
+            containerColor = MaterialTheme.colorScheme.surface
         ) {
             EminhaGuideSheetContent(onOpenEminha = { ScholarshipPdfConverter.openEminhaPortal(context) })
         }
@@ -588,7 +579,7 @@ fun ScholarshipScreen(
         ModalBottomSheet(
             onDismissRequest = { showFaqSheet = false },
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-            containerColor = palette.surface
+            containerColor = MaterialTheme.colorScheme.surface
         ) {
             EminhaFaqSheetContent()
         }
