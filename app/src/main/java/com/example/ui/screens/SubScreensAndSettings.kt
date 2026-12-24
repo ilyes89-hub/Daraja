@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -27,6 +28,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.Logout
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Badge
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Code
@@ -65,6 +67,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -136,18 +139,20 @@ fun SettingsScreen(
     var newPinValue by rememberSaveable { mutableStateOf("") }
     var showDiagnostics by rememberSaveable { mutableStateOf(false) }
     var showAboutDialog by remember { mutableStateOf(false) }
+    var showWhatsNewSheet by remember { mutableStateOf(false) }
     var showAccentSheet by remember { mutableStateOf(false) }
     var showSoundSheet by remember { mutableStateOf(false) }
     val settingsContext = androidx.compose.ui.platform.LocalContext.current
     val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    val appVersionName = remember(settingsContext) {
+        com.example.ui.components.DarajaPermissionHelper.getAppVersionName(settingsContext)
+    }
 
+    var isNotifGranted by remember {
+        mutableStateOf(com.example.ui.components.DarajaPermissionHelper.isNotificationGranted(settingsContext))
+    }
     var isBatteryUnrestricted by remember {
-        mutableStateOf(
-            runCatching {
-                val pm = settingsContext.getSystemService(Context.POWER_SERVICE) as? PowerManager
-                pm?.isIgnoringBatteryOptimizations(settingsContext.packageName) ?: true
-            }.getOrDefault(true)
-        )
+        mutableStateOf(com.example.ui.components.DarajaPermissionHelper.isBatteryUnrestricted(settingsContext))
     }
     var canExactAlarm by remember {
         mutableStateOf(
@@ -162,10 +167,8 @@ fun SettingsScreen(
     androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
             if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
-                isBatteryUnrestricted = runCatching {
-                    val pm = settingsContext.getSystemService(Context.POWER_SERVICE) as? PowerManager
-                    pm?.isIgnoringBatteryOptimizations(settingsContext.packageName) ?: true
-                }.getOrDefault(true)
+                isNotifGranted = com.example.ui.components.DarajaPermissionHelper.isNotificationGranted(settingsContext)
+                isBatteryUnrestricted = com.example.ui.components.DarajaPermissionHelper.isBatteryUnrestricted(settingsContext)
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     canExactAlarm = runCatching {
                         val am = settingsContext.getSystemService(Context.ALARM_SERVICE) as? AlarmManager
@@ -213,9 +216,9 @@ fun SettingsScreen(
         AppLanguage.ENGLISH -> "About Daraja"
     }
     val versionText = when (lang) {
-        AppLanguage.ARABIC -> "الإصدار ${BuildConfig.VERSION_NAME}"
-        AppLanguage.FRENCH -> "Version ${BuildConfig.VERSION_NAME}"
-        AppLanguage.ENGLISH -> "Version ${BuildConfig.VERSION_NAME}"
+        AppLanguage.ARABIC -> "الإصدار $appVersionName"
+        AppLanguage.FRENCH -> "Version $appVersionName"
+        AppLanguage.ENGLISH -> "Version $appVersionName"
     }
     val disclaimerP1 = when (lang) {
         AppLanguage.ARABIC -> "درجة (Daraja) هو تطبيق غير رسمي ومستقل تم تطويره لتسهيل تجربة الطالب، ولا يتبع أو يُمثّل وزارة التعليم العالي والبحث العلمي (MESRS) أو منصة PROGRES / WebEtu أو الديوان الوطني للخدمات الجامعية (ONOU)."
@@ -650,90 +653,73 @@ fun SettingsScreen(
 
                 HorizontalDivider(thickness = 1.dp, color = palette.border)
 
-                // Background battery optimization status row
-                val batteryStatusText = if (isBatteryUnrestricted) {
-                    when (lang) {
-                        AppLanguage.ARABIC -> "مسموح"
-                        AppLanguage.FRENCH -> "Autorisé"
-                        AppLanguage.ENGLISH -> "Allowed"
-                    }
-                } else {
-                    when (lang) {
-                        AppLanguage.ARABIC -> "مقيّد"
-                        AppLanguage.FRENCH -> "Restreint"
-                        AppLanguage.ENGLISH -> "Restricted"
-                    }
-                }
+                // Single compact row: Background & Notifications status (auto-refreshed ON_RESUME)
+                val bgAndNotifEnabled = isNotifGranted && isBatteryUnrestricted
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .heightIn(min = 48.dp)
                         .clip(RoundedCornerShape(14.dp))
                         .clickable {
-                            runCatching {
-                                val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
-                                    data = Uri.parse("package:${settingsContext.packageName}")
-                                }
-                                settingsContext.startActivity(intent)
-                            }.onFailure {
-                                runCatching {
-                                    settingsContext.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
-                                }.onFailure {
-                                    runCatching {
-                                        settingsContext.startActivity(
-                                            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
-                                                data = Uri.parse("package:${settingsContext.packageName}")
-                                            }
-                                        )
-                                    }
-                                }
-                            }
+                            com.example.ui.components.DarajaPermissionHelper.openNotificationOrBatterySettings(settingsContext)
                         }
-                        .padding(vertical = 6.dp)
+                        .padding(vertical = 4.dp)
                         .testTag("settings_battery_optimization_row"),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        modifier = Modifier.weight(1f)
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(RoundedCornerShape(11.dp))
+                            .background(if (bgAndNotifEnabled) palette.validatedBg else palette.pendingBg)
                     ) {
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier
-                                .size(40.dp)
-                                .clip(RoundedCornerShape(13.dp))
-                                .background(if (isBatteryUnrestricted) palette.validatedBg else palette.pendingBg)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.BatteryChargingFull,
-                                contentDescription = null,
-                                tint = if (isBatteryUnrestricted) palette.validatedFg else palette.pendingFg,
-                                modifier = Modifier.size(21.dp)
-                            )
-                        }
-                        Column {
-                            Text(
-                                text = when (lang) {
-                                    AppLanguage.ARABIC -> "السماح بالعمل في الخلفية (البطارية)"
-                                    AppLanguage.FRENCH -> "Fonctionnement en arrière-plan"
-                                    AppLanguage.ENGLISH -> "Allow Background Running (Battery)"
-                                },
-                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                                color = palette.ink
-                            )
-                            Text(
-                                text = batteryStatusText,
-                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                color = if (isBatteryUnrestricted) palette.validatedFg else palette.pendingFg
-                            )
-                        }
+                        Icon(
+                            imageVector = Icons.Rounded.BatteryChargingFull,
+                            contentDescription = null,
+                            tint = if (bgAndNotifEnabled) palette.validatedFg else palette.pendingFg,
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
+                    Text(
+                        text = when (lang) {
+                            AppLanguage.ARABIC -> "العمل في الخلفية والإشعارات"
+                            AppLanguage.FRENCH -> "Arrière-plan & notifications"
+                            AppLanguage.ENGLISH -> "Background & Notifications"
+                        },
+                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = palette.ink,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = if (bgAndNotifEnabled) palette.validatedBg else palette.pendingBg
+                    ) {
+                        Text(
+                            text = if (bgAndNotifEnabled) {
+                                when (lang) {
+                                    AppLanguage.ARABIC -> "مفعّل"
+                                    AppLanguage.FRENCH -> "Actif"
+                                    AppLanguage.ENGLISH -> "On"
+                                }
+                            } else {
+                                when (lang) {
+                                    AppLanguage.ARABIC -> "غير مفعّل"
+                                    AppLanguage.FRENCH -> "Inactif"
+                                    AppLanguage.ENGLISH -> "Off"
+                                }
+                            },
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            color = if (bgAndNotifEnabled) palette.validatedFg else palette.pendingFg,
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
+                        )
                     }
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
                         contentDescription = null,
                         tint = palette.muted,
-                        modifier = Modifier.size(22.dp)
+                        modifier = Modifier.size(20.dp)
                     )
                 }
 
@@ -1112,6 +1098,58 @@ fun SettingsScreen(
                     )
                 }
 
+                HorizontalDivider(thickness = 1.dp, color = palette.border)
+
+                // Exact App Version + Modern "What's New" Bottom Sheet Row
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .clickable { showWhatsNewSheet = true }
+                        .padding(vertical = 4.dp)
+                        .testTag("settings_whats_new_row"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(RoundedCornerShape(13.dp))
+                            .background(palette.greenSoft)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.AutoAwesome,
+                            contentDescription = null,
+                            tint = palette.green,
+                            modifier = Modifier.size(21.dp)
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = when (lang) {
+                                AppLanguage.ARABIC -> "إصدار التطبيق وأبرز التحسينات"
+                                AppLanguage.FRENCH -> "Version & nouveautés"
+                                AppLanguage.ENGLISH -> "App Version & What's New"
+                            },
+                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                            color = palette.ink
+                        )
+                        Text(
+                            text = BidiText.ltr("v$appVersionName"),
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            color = palette.green
+                        )
+                    }
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
+                        contentDescription = null,
+                        tint = palette.muted,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+
                 // Clear, formatted unofficial disclaimer block
                 Column(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -1280,6 +1318,13 @@ fun SettingsScreen(
                     )
                 }
             }
+        )
+    }
+
+    if (showWhatsNewSheet) {
+        com.example.ui.components.WhatsNewBottomSheet(
+            versionName = appVersionName,
+            onDismiss = { showWhatsNewSheet = false }
         )
     }
 

@@ -1,7 +1,6 @@
 package com.example
 
 import android.Manifest
-import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
@@ -64,7 +63,6 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
-import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -73,12 +71,14 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.i18n.AppLanguage
 import com.example.ui.components.AuroraBackground
 import com.example.ui.components.DarajaLanguageTransitionOverlay
+import com.example.ui.components.DarajaPermissionHelper
 import com.example.ui.components.DarajaSlowNetworkLoader
 import com.example.ui.components.DarajaSplashScreen
 import com.example.ui.components.DarajaTab
 import com.example.ui.components.DarajaTopHeaderBar
 import com.example.ui.components.FloatingGlassBottomNav
 import com.example.ui.components.GlobalErrorBoundaryScreen
+import com.example.ui.components.PermissionOnboardingBottomSheet
 import kotlinx.coroutines.delay
 import com.example.ui.screens.AcademicDebtsSubScreen
 import com.example.ui.screens.AcademicDischargeSubScreen
@@ -209,25 +209,75 @@ fun DarajaRootApp(
     var previousScrollOffset by remember { mutableIntStateOf(0) }
 
     val context = LocalContext.current
-    var hasRequestedNotifPermission by rememberSaveable { mutableStateOf(false) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var showEminhaPortal by remember { mutableStateOf(false) }
+    var notifGranted by remember {
+        mutableStateOf(DarajaPermissionHelper.isNotificationGranted(context))
+    }
+    var batteryUnrestricted by remember {
+        mutableStateOf(DarajaPermissionHelper.isBatteryUnrestricted(context))
+    }
+    var showPermissionOnboarding by rememberSaveable { mutableStateOf(false) }
+    var pendingBatteryAfterNotif by rememberSaveable { mutableStateOf(false) }
+
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
-    ) { /* Graceful regardless of grant/deny */ }
+    ) {
+        val nowNotif = DarajaPermissionHelper.isNotificationGranted(context)
+        val nowBattery = DarajaPermissionHelper.isBatteryUnrestricted(context)
+        notifGranted = nowNotif
+        batteryUnrestricted = nowBattery
+        if (pendingBatteryAfterNotif) {
+            pendingBatteryAfterNotif = false
+            if (!nowBattery) {
+                DarajaPermissionHelper.openBatteryOptimizationSettings(context)
+            } else if (nowNotif) {
+                showPermissionOnboarding = false
+                DarajaPermissionHelper.setOnboardingDismissed(context, true)
+            }
+        } else if (nowNotif && nowBattery) {
+            showPermissionOnboarding = false
+            DarajaPermissionHelper.setOnboardingDismissed(context, true)
+        }
+    }
 
-    LaunchedEffect(uiState.isLoggedIn, uiState.notificationsEnabled, showSplash) {
+    DisposableEffect(lifecycleOwner, context) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                val nowNotif = DarajaPermissionHelper.isNotificationGranted(context)
+                val nowBattery = DarajaPermissionHelper.isBatteryUnrestricted(context)
+                notifGranted = nowNotif
+                batteryUnrestricted = nowBattery
+                if (showPermissionOnboarding && nowNotif && nowBattery) {
+                    showPermissionOnboarding = false
+                    DarajaPermissionHelper.setOnboardingDismissed(context, true)
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    LaunchedEffect(
+        uiState.isLoggedIn,
+        showSplash,
+        uiState.showBiometricOptInDialog,
+        showEminhaPortal
+    ) {
         if (!showSplash &&
             uiState.isLoggedIn &&
-            uiState.notificationsEnabled &&
-            !hasRequestedNotifPermission &&
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+            !uiState.showBiometricOptInDialog &&
+            !showEminhaPortal &&
+            !DarajaPermissionHelper.isOnboardingDismissed(context)
         ) {
-            val granted = ContextCompat.checkSelfPermission(
-                context,
-                Manifest.permission.POST_NOTIFICATIONS
-            ) == PackageManager.PERMISSION_GRANTED
-            if (!granted) {
-                hasRequestedNotifPermission = true
-                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            val nowNotif = DarajaPermissionHelper.isNotificationGranted(context)
+            val nowBattery = DarajaPermissionHelper.isBatteryUnrestricted(context)
+            notifGranted = nowNotif
+            batteryUnrestricted = nowBattery
+            if (!nowNotif || !nowBattery) {
+                showPermissionOnboarding = true
+            } else {
+                DarajaPermissionHelper.setOnboardingDismissed(context, true)
             }
         }
     }
@@ -288,7 +338,6 @@ fun DarajaRootApp(
     }
 
     AuroraBackground {
-        var showEminhaPortal by remember { mutableStateOf(false) }
         val boundaryError = uiState.globalErrorBoundaryMessage
         when {
             showSplash && boundaryError == null -> {
@@ -664,6 +713,42 @@ fun DarajaRootApp(
                     ) {
                         Text(notNowText, color = palette.muted)
                     }
+                }
+            )
+        }
+
+        // First-Login Notifications & Background Permission Onboarding Sheet
+        if (showPermissionOnboarding &&
+            !showSplash &&
+            uiState.isLoggedIn &&
+            !uiState.showBiometricOptInDialog &&
+            !showEminhaPortal
+        ) {
+            PermissionOnboardingBottomSheet(
+                notificationsGranted = notifGranted,
+                batteryUnrestricted = batteryUnrestricted,
+                onGrantNow = {
+                    val nowNotif = DarajaPermissionHelper.isNotificationGranted(context)
+                    val nowBattery = DarajaPermissionHelper.isBatteryUnrestricted(context)
+                    notifGranted = nowNotif
+                    batteryUnrestricted = nowBattery
+                    when {
+                        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !nowNotif -> {
+                            pendingBatteryAfterNotif = true
+                            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        }
+                        !nowBattery -> {
+                            DarajaPermissionHelper.openBatteryOptimizationSettings(context)
+                        }
+                        else -> {
+                            showPermissionOnboarding = false
+                            DarajaPermissionHelper.setOnboardingDismissed(context, true)
+                        }
+                    }
+                },
+                onLater = {
+                    DarajaPermissionHelper.setOnboardingDismissed(context, true)
+                    showPermissionOnboarding = false
                 }
             )
         }
