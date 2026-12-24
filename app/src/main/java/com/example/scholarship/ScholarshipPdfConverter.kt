@@ -7,6 +7,8 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.RectF
@@ -26,17 +28,15 @@ import kotlin.math.max
 import kotlin.math.min
 
 /**
- * Zero-dependency photo-to-PDF converter for the Daraja Scholarship (Eminha) Assistant.
- * Uses Android's built-in `android.graphics.pdf.PdfDocument`, preserves EXIF orientation,
- * fits photos crisply on A4 pages with balanced compression, and saves each document slot
- * as a separate PDF (NO ZIP) under `Documents/Daraja/Dossier_Bourse/`.
+ * Built-in `android.graphics.pdf.PdfDocument` A4 (`595×842 pt`, margin `24 pt`) converter
+ * implementing the exact progressive quality ladder for `1 MB` (max 0.95 MB) and
+ * `2 MB` (max 1.92 MB) presets, plus 90° rotation and scan enhancement (contrast 1.18, brightness 1.05).
  */
 object ScholarshipPdfConverter {
     private const val A4_WIDTH_PT = 595
     private const val A4_HEIGHT_PT = 842
-    private const val PAGE_MARGIN_PT = 20f
-    private const val MAX_BITMAP_DIM_PX = 1480
-    private const val JPEG_QUALITY = 80
+    private const val PAGE_MARGIN_PT = 24f
+    private const val IMPORT_MAX_DIM_PX = 1600
     private const val INTERNAL_PDF_DIR = "pdfs/dossier_bourse"
     private const val CAMERA_CACHE_DIR = "scholarship_cam"
 
@@ -51,105 +51,144 @@ object ScholarshipPdfConverter {
         return uri to file
     }
 
-    /**
-     * Copies a gallery URI or camera file into app-private slot storage with EXIF rotation
-     * and safe downscaling so multi-page previews stay fast and survive process restarts.
-     */
     suspend fun importPageImage(
         context: Context,
-        slotId: String,
+        itemId: String,
         sourceUri: Uri
-    ): String? = withContext(Dispatchers.IO) {
+    ): CapturedPage? = withContext(Dispatchers.IO) {
         runCatching {
-            val bitmap = decodeNormalizedBitmap(context, sourceUri, MAX_BITMAP_DIM_PX) ?: return@runCatching null
-            val destDir = ScholarshipStore.slotPagesDir(context, slotId)
+            val bitmap = decodeNormalizedBitmap(context, sourceUri, IMPORT_MAX_DIM_PX) ?: return@runCatching null
+            val destDir = ScholarshipStore.itemPagesDir(context, itemId)
             val destFile = File(destDir, "page_${System.currentTimeMillis()}_${(100..999).random()}.jpg")
             FileOutputStream(destFile).use { fos ->
-                bitmap.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, fos)
+                bitmap.compress(Bitmap.CompressFormat.JPEG, 86, fos)
             }
             bitmap.recycle()
-            destFile.absolutePath
+            CapturedPage(path = destFile.absolutePath, enhanced = false)
         }.getOrNull()
     }
 
     suspend fun importPageFile(
         context: Context,
-        slotId: String,
+        itemId: String,
         sourceFile: File
-    ): String? = withContext(Dispatchers.IO) {
+    ): CapturedPage? = withContext(Dispatchers.IO) {
         if (!sourceFile.exists() || sourceFile.length() == 0L) return@withContext null
-        val path = importPageImage(context, slotId, Uri.fromFile(sourceFile))
+        val page = importPageImage(context, itemId, Uri.fromFile(sourceFile))
         runCatching { sourceFile.delete() }
-        path
+        page
+    }
+
+    suspend fun rotatePage90Degrees(pagePath: String): Boolean = withContext(Dispatchers.IO) {
+        runCatching {
+            val file = File(pagePath)
+            if (!file.exists()) return@runCatching false
+            val src = BitmapFactory.decodeFile(file.absolutePath) ?: return@runCatching false
+            val matrix = Matrix().apply { postRotate(90f) }
+            val rotated = Bitmap.createBitmap(src, 0, 0, src.width, src.height, matrix, true)
+            if (rotated != src) src.recycle()
+            FileOutputStream(file).use { fos ->
+                rotated.compress(Bitmap.CompressFormat.JPEG, 86, fos)
+            }
+            rotated.recycle()
+            true
+        }.getOrDefault(false)
     }
 
     /**
-     * Converts all captured image pages for one document slot into a single clean A4 PDF.
+     * Generates a single separate PDF for one `DocPdfBundle` (merging all captured pages
+     * of its child items in order) using the exact progressive resize/JPEG quality ladder.
      */
-    suspend fun convertSlotToPdf(
+    suspend fun convertBundleToPdf(
         context: Context,
-        slot: ScholarshipDocumentSlot,
-        pageImagePaths: List<String>
+        bundle: DocPdfBundle,
+        pagesByItem: Map<String, List<CapturedPage>>,
+        preset: PdfSizePreset
     ): GeneratedScholarshipPdf? = withContext(Dispatchers.IO) {
-        val existingFiles = pageImagePaths.map { File(it) }.filter { it.exists() && it.length() > 0L }
-        if (existingFiles.isEmpty()) return@withContext null
+        val orderedPages = bundle.items.flatMap { item ->
+            pagesByItem[item.id].orEmpty().filter { File(it.path).exists() }
+        }
+        if (orderedPages.isEmpty()) return@withContext null
 
+        var bestBytes: ByteArray? = null
+        var bestPageCount = 0
+
+        for ((maxDim, jpegQuality) in preset.ladder) {
+            val bytes = renderPdfBytes(orderedPages, maxDim, jpegQuality) ?: continue
+            bestBytes = bytes
+            bestPageCount = orderedPages.size
+            if (bytes.size.toLong() <= preset.maxBytes) break
+        }
+
+        val finalBytes = bestBytes ?: return@withContext null
+        val exceededTarget = finalBytes.size.toLong() > preset.maxBytes
+
+        val internalDir = File(context.applicationContext.filesDir, INTERNAL_PDF_DIR).apply { mkdirs() }
+        val internalFile = File(internalDir, bundle.pdfFileName)
+        FileOutputStream(internalFile).use { it.write(finalBytes) }
+
+        val displayPath = saveToDocumentsDossier(context, internalFile, bundle.pdfFileName)
+
+        GeneratedScholarshipPdf(
+            bundleId = bundle.id,
+            titleAr = bundle.titleAr,
+            slotLabelFr = bundle.portalSlotLabel,
+            pdfFileName = bundle.pdfFileName,
+            pageCount = bestPageCount,
+            fileSizeBytes = internalFile.length(),
+            internalFilePath = internalFile.absolutePath,
+            displayPath = displayPath,
+            createdAtMs = System.currentTimeMillis(),
+            exceededTarget = exceededTarget
+        )
+    }
+
+    private fun renderPdfBytes(
+        pages: List<CapturedPage>,
+        maxDim: Int,
+        jpegQuality: Int
+    ): ByteArray? {
         val pdfDoc = PdfDocument()
         val drawPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-        var addedPages = 0
+        var pageNum = 0
 
-        try {
-            existingFiles.forEach { imgFile ->
-                val raw = decodeNormalizedBitmap(context, Uri.fromFile(imgFile), 1240) ?: return@forEach
-                // Recompress slightly to keep generated Eminha PDFs crisp & compact
-                val compactBytes = ByteArrayOutputStream().use { out ->
-                    raw.compress(Bitmap.CompressFormat.JPEG, 78, out)
+        return try {
+            pages.forEach { captured ->
+                val raw = decodeFileScaled(captured.path, maxDim) ?: return@forEach
+                val processed = if (captured.enhanced) applyScanEnhancement(raw) else raw
+                if (processed != raw) raw.recycle()
+
+                val jpegBytes = ByteArrayOutputStream().use { out ->
+                    processed.compress(Bitmap.CompressFormat.JPEG, jpegQuality, out)
                     out.toByteArray()
                 }
-                raw.recycle()
-                val pageBitmap = BitmapFactory.decodeByteArray(compactBytes, 0, compactBytes.size)
-                    ?: return@forEach
+                processed.recycle()
+                val pageBmp = BitmapFactory.decodeByteArray(jpegBytes, 0, jpegBytes.size) ?: return@forEach
 
-                addedPages++
-                val pageInfo = PdfDocument.PageInfo.Builder(A4_WIDTH_PT, A4_HEIGHT_PT, addedPages).create()
-                val page = pdfDoc.startPage(pageInfo)
+                pageNum++
+                val page = pdfDoc.startPage(
+                    PdfDocument.PageInfo.Builder(A4_WIDTH_PT, A4_HEIGHT_PT, pageNum).create()
+                )
                 val canvas: Canvas = page.canvas
                 canvas.drawColor(Color.WHITE)
 
-                val availW = A4_WIDTH_PT - PAGE_MARGIN_PT * 2
-                val availH = A4_HEIGHT_PT - PAGE_MARGIN_PT * 2
-                val scale = min(availW / pageBitmap.width.toFloat(), availH / pageBitmap.height.toFloat())
-                val drawW = pageBitmap.width * scale
-                val drawH = pageBitmap.height * scale
+                val availW = A4_WIDTH_PT - PAGE_MARGIN_PT * 2f
+                val availH = A4_HEIGHT_PT - PAGE_MARGIN_PT * 2f
+                val scale = min(availW / pageBmp.width.toFloat(), availH / pageBmp.height.toFloat())
+                val drawW = pageBmp.width * scale
+                val drawH = pageBmp.height * scale
                 val left = (A4_WIDTH_PT - drawW) / 2f
                 val top = (A4_HEIGHT_PT - drawH) / 2f
 
-                canvas.drawBitmap(pageBitmap, null, RectF(left, top, left + drawW, top + drawH), drawPaint)
-                pageBitmap.recycle()
+                canvas.drawBitmap(pageBmp, null, RectF(left, top, left + drawW, top + drawH), drawPaint)
+                pageBmp.recycle()
                 pdfDoc.finishPage(page)
             }
-
-            if (addedPages == 0) return@withContext null
-
-            val internalDir = File(context.applicationContext.filesDir, INTERNAL_PDF_DIR).apply { mkdirs() }
-            val internalFile = File(internalDir, slot.pdfFileName)
-            FileOutputStream(internalFile).use { fos ->
-                pdfDoc.writeTo(fos)
+            if (pageNum == 0) return null
+            ByteArrayOutputStream().use { out ->
+                pdfDoc.writeTo(out)
+                out.toByteArray()
             }
-
-            val displayPath = saveToDocumentsDossier(context, internalFile, slot.pdfFileName)
-
-            GeneratedScholarshipPdf(
-                slotId = slot.id,
-                titleAr = slot.titleAr,
-                slotLabelFr = slot.slotLabelFr,
-                pdfFileName = slot.pdfFileName,
-                pageCount = addedPages,
-                fileSizeBytes = internalFile.length(),
-                internalFilePath = internalFile.absolutePath,
-                displayPath = displayPath,
-                createdAtMs = System.currentTimeMillis()
-            )
         } catch (_: Exception) {
             null
         } finally {
@@ -157,16 +196,126 @@ object ScholarshipPdfConverter {
         }
     }
 
-    private fun saveToDocumentsDossier(
-        context: Context,
-        sourceFile: File,
-        fileName: String
-    ): String {
+    /**
+     * Exact scan enhancement filter: contrast 1.18, brightness 1.05.
+     */
+    private fun applyScanEnhancement(src: Bitmap): Bitmap {
+        val contrast = 1.18f
+        val brightness = 1.05f
+        val scale = contrast * brightness
+        val translate = (-0.5f * contrast + 0.5f) * 255f
+        val cm = ColorMatrix(
+            floatArrayOf(
+                scale, 0f, 0f, 0f, translate,
+                0f, scale, 0f, 0f, translate,
+                0f, 0f, scale, 0f, translate,
+                0f, 0f, 0f, 1f, 0f
+            )
+        )
+        val out = Bitmap.createBitmap(src.width, src.height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(out)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+            colorFilter = ColorMatrixColorFilter(cm)
+        }
+        canvas.drawBitmap(src, 0f, 0f, paint)
+        return out
+    }
+
+    private fun decodeFileScaled(path: String, maxDimension: Int): Bitmap? {
+        return try {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(path, bounds)
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+            var sampleSize = 1
+            val largest = max(bounds.outWidth, bounds.outHeight)
+            while (largest / sampleSize > maxDimension * 1.5f) sampleSize *= 2
+            val opts = BitmapFactory.Options().apply {
+                inSampleSize = sampleSize
+                inPreferredConfig = Bitmap.Config.RGB_565
+            }
+            val raw = BitmapFactory.decodeFile(path, opts) ?: return null
+            val curMax = max(raw.width, raw.height)
+            if (curMax > maxDimension) {
+                val ratio = maxDimension.toFloat() / curMax.toFloat()
+                val scaled = Bitmap.createScaledBitmap(
+                    raw,
+                    (raw.width * ratio).toInt().coerceAtLeast(1),
+                    (raw.height * ratio).toInt().coerceAtLeast(1),
+                    true
+                )
+                if (scaled != raw) raw.recycle()
+                scaled
+            } else raw
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun decodeNormalizedBitmap(context: Context, uri: Uri, maxDimension: Int): Bitmap? {
+        return try {
+            val resolver = context.contentResolver
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+
+            var sampleSize = 1
+            val largest = max(bounds.outWidth, bounds.outHeight)
+            while (largest / sampleSize > maxDimension * 1.5f) sampleSize *= 2
+            val raw = resolver.openInputStream(uri)?.use {
+                BitmapFactory.decodeStream(
+                    it,
+                    null,
+                    BitmapFactory.Options().apply {
+                        inSampleSize = sampleSize
+                        inPreferredConfig = Bitmap.Config.RGB_565
+                    }
+                )
+            } ?: return null
+
+            val rotationDeg = runCatching {
+                val orientation = resolver.openInputStream(uri)?.use { inp ->
+                    ExifInterface(inp).getAttributeInt(
+                        ExifInterface.TAG_ORIENTATION,
+                        ExifInterface.ORIENTATION_NORMAL
+                    )
+                } ?: ExifInterface.ORIENTATION_NORMAL
+                when (orientation) {
+                    ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+                    ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+                    ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+                    else -> 0f
+                }
+            }.getOrDefault(0f)
+
+            val rotated = if (rotationDeg != 0f) {
+                val matrix = Matrix().apply { postRotate(rotationDeg) }
+                val res = Bitmap.createBitmap(raw, 0, 0, raw.width, raw.height, matrix, true)
+                if (res != raw) raw.recycle()
+                res
+            } else raw
+
+            val curMax = max(rotated.width, rotated.height)
+            if (curMax > maxDimension) {
+                val ratio = maxDimension.toFloat() / curMax.toFloat()
+                val scaled = Bitmap.createScaledBitmap(
+                    rotated,
+                    (rotated.width * ratio).toInt().coerceAtLeast(1),
+                    (rotated.height * ratio).toInt().coerceAtLeast(1),
+                    true
+                )
+                if (scaled != rotated) rotated.recycle()
+                scaled
+            } else rotated
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun saveToDocumentsDossier(context: Context, sourceFile: File, fileName: String): String {
         val relativeFolder = "${Environment.DIRECTORY_DOCUMENTS}/Daraja/Dossier_Bourse"
         return try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 val resolver = context.contentResolver
-                // Replace any previous PDF with the same filename in the dossier folder
                 val collection = MediaStore.Files.getContentUri("external")
                 runCatching {
                     val sel = "${MediaStore.MediaColumns.DISPLAY_NAME}=? AND ${MediaStore.MediaColumns.RELATIVE_PATH} LIKE ?"
@@ -193,80 +342,12 @@ object ScholarshipPdfConverter {
                     context.getExternalFilesDir(Environment.DIRECTORY_DOCUMENTS),
                     "Daraja/Dossier_Bourse"
                 ).apply { mkdirs() }
-                val dest = File(extDir, fileName)
-                sourceFile.copyTo(dest, overwrite = true)
+                sourceFile.copyTo(File(extDir, fileName), overwrite = true)
                 "${ScholarshipDocumentEngine.EXPORT_FOLDER_DISPLAY}/$fileName"
             }
         } catch (_: Exception) {
             "${ScholarshipDocumentEngine.EXPORT_FOLDER_DISPLAY}/$fileName"
         }
-    }
-
-    private fun decodeNormalizedBitmap(
-        context: Context,
-        uri: Uri,
-        maxDimension: Int
-    ): Bitmap? {
-        return try {
-            val resolver = context.contentResolver
-            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
-            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
-
-            var sampleSize = 1
-            val largest = max(bounds.outWidth, bounds.outHeight)
-            while (largest / sampleSize > maxDimension * 1.5f) {
-                sampleSize *= 2
-            }
-
-            val decodeOpts = BitmapFactory.Options().apply {
-                inSampleSize = sampleSize
-                inPreferredConfig = Bitmap.Config.RGB_565
-            }
-            val raw = resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, decodeOpts) }
-                ?: return null
-
-            val rotationDeg = readExifRotationDegrees(context, uri)
-            val rotated = if (rotationDeg != 0f) {
-                val matrix = Matrix().apply { postRotate(rotationDeg) }
-                val res = Bitmap.createBitmap(raw, 0, 0, raw.width, raw.height, matrix, true)
-                if (res != raw) raw.recycle()
-                res
-            } else {
-                raw
-            }
-
-            val curMax = max(rotated.width, rotated.height)
-            if (curMax > maxDimension) {
-                val ratio = maxDimension.toFloat() / curMax.toFloat()
-                val scaledW = (rotated.width * ratio).toInt().coerceAtLeast(1)
-                val scaledH = (rotated.height * ratio).toInt().coerceAtLeast(1)
-                val scaled = Bitmap.createScaledBitmap(rotated, scaledW, scaledH, true)
-                if (scaled != rotated) rotated.recycle()
-                scaled
-            } else {
-                rotated
-            }
-        } catch (_: Exception) {
-            null
-        }
-    }
-
-    private fun readExifRotationDegrees(context: Context, uri: Uri): Float {
-        return runCatching {
-            val orientation = context.contentResolver.openInputStream(uri)?.use { inp ->
-                ExifInterface(inp).getAttributeInt(
-                    ExifInterface.TAG_ORIENTATION,
-                    ExifInterface.ORIENTATION_NORMAL
-                )
-            } ?: ExifInterface.ORIENTATION_NORMAL
-            when (orientation) {
-                ExifInterface.ORIENTATION_ROTATE_90 -> 90f
-                ExifInterface.ORIENTATION_ROTATE_180 -> 180f
-                ExifInterface.ORIENTATION_ROTATE_270 -> 270f
-                else -> 0f
-            }
-        }.getOrDefault(0f)
     }
 
     fun shareUriFor(context: Context, pdf: GeneratedScholarshipPdf): Uri? {
@@ -314,9 +395,6 @@ object ScholarshipPdfConverter {
     }
 
     fun openEminhaPortal(context: Context) {
-        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(ScholarshipDocumentEngine.EMINHA_URL)).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
-        runCatching { context.startActivity(intent) }
+        ScholarshipContentData.openAllowlistedUrl(context, ScholarshipContentData.URL_EMINHA)
     }
 }

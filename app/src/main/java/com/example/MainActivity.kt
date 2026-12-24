@@ -447,6 +447,7 @@ fun DarajaRootApp(
 
                                 DarajaSubScreen.SCHOLARSHIP -> {
                                     com.example.ui.screens.ScholarshipScreen(
+                                        studentBirthDate = uiState.basicInfo?.dateNaissance,
                                         onBack = viewModel::closeSubScreen
                                     )
                                 }
