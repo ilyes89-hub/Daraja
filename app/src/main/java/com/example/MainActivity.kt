@@ -346,6 +346,7 @@ fun DarajaRootApp(
             }
 
             else -> {
+                var showEminhaPortal by remember { mutableStateOf(false) }
                 Box(modifier = Modifier.fillMaxSize()) {
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -448,7 +449,8 @@ fun DarajaRootApp(
                                 DarajaSubScreen.SCHOLARSHIP -> {
                                     com.example.ui.screens.ScholarshipScreen(
                                         studentBirthDate = uiState.basicInfo?.dateNaissance,
-                                        onBack = viewModel::closeSubScreen
+                                        onBack = viewModel::closeSubScreen,
+                                        onOpenInAppPortal = { showEminhaPortal = true }
                                     )
                                 }
 
@@ -544,16 +546,28 @@ fun DarajaRootApp(
                         }
                     }
 
-                    // Detached Frosted Liquid-Glass Bottom Nav (fixed physical LTR order)
-                    FloatingGlassBottomNav(
-                        selectedTab = selectedTab,
-                        onSelectTab = { newTab ->
-                            viewModel.closeSubScreen()
-                            selectedTab = newTab
-                        },
-                        isScrollingDown = isScrollingDown,
-                        modifier = Modifier.align(Alignment.BottomCenter)
-                    )
+                    // Detached Frosted Liquid-Glass Bottom Nav (hidden while inside E-MINHA Portal)
+                    if (!showEminhaPortal) {
+                        FloatingGlassBottomNav(
+                            selectedTab = selectedTab,
+                            onSelectTab = { newTab ->
+                                viewModel.closeSubScreen()
+                                selectedTab = newTab
+                            },
+                            isScrollingDown = isScrollingDown,
+                            modifier = Modifier.align(Alignment.BottomCenter)
+                        )
+                    }
+
+                    // Full-Screen E-MINHA Wrapped Portal OUTSIDE any verticalScroll container
+                    if (showEminhaPortal) {
+                        com.example.ui.screens.EminhaPortalScreen(
+                            registrationNumber = uiState.detailedInfo?.numeroInscription
+                                ?: uiState.selectedEnrollment?.numeroInscription,
+                            onBack = { showEminhaPortal = false },
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
                 }
             }
         }

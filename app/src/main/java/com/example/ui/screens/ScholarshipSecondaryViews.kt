@@ -23,6 +23,8 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Visibility
@@ -59,6 +61,7 @@ import com.example.ui.theme.LocalDarajaPalette
 @Composable
 fun ScholarshipDoneContent(
     pdfs: List<GeneratedScholarshipPdf>,
+    onOpenInAppPortal: () -> Unit,
     onOpenEminha: () -> Unit,
     onOpenGuide: () -> Unit,
     onPreviewPdf: (GeneratedScholarshipPdf) -> Unit,
@@ -122,30 +125,96 @@ fun ScholarshipDoneContent(
                     }
                 }
 
-                Button(
-                    onClick = onOpenEminha,
+                // Dual-Option Submission Flow
+                // Option 1 (Primary): In-App Wrapped Portal
+                Surface(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(52.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .clickable(onClick = onOpenInAppPortal)
+                        .testTag("scholarship_open_in_app_portal"),
+                    shape = RoundedCornerShape(16.dp),
+                    color = palette.green
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(RoundedCornerShape(11.dp))
+                                .background(Color.White.copy(alpha = 0.2f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.PhoneAndroid,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = "مواصلة الرفع داخل التطبيق",
+                                color = Color.White,
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold)
+                            )
+                            Text(
+                                text = "بوابة منحتي المغلّفة • مع دليل الخانات ونسخ رقم التسجيل",
+                                color = Color.White.copy(alpha = 0.88f),
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium)
+                            )
+                        }
+                    }
+                }
+
+                // Option 2 (Secondary): Direct Official Browser
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .clickable(onClick = onOpenEminha)
                         .testTag("scholarship_open_eminha"),
                     shape = RoundedCornerShape(16.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = palette.green,
-                        contentColor = Color.White
-                    )
+                    color = Color.Transparent,
+                    border = BorderStroke(1.dp, palette.border.copy(alpha = 0.6f))
                 ) {
-                    Text(
-                        text = "التوجه لموقع منحتي (progres.mesrs.dz/eminha)",
-                        fontWeight = FontWeight.ExtraBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        TintedIconBadge(
+                            icon = Icons.Rounded.Language,
+                            tone = BadgeTone.SOCIAL_BLUE,
+                            size = 38.dp,
+                            cornerRadius = 11.dp
+                        )
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = "التوجه مباشرة لموقع المنحة الرسمي",
+                                color = palette.ink,
+                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.ExtraBold)
+                            )
+                            Text(
+                                text = "${BidiText.ltr("progres.mesrs.dz/eminha")} في المتصفح الخارجي",
+                                color = palette.muted,
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium)
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
+                            contentDescription = null,
+                            tint = palette.muted,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
                 }
 
                 OutlinedButton(

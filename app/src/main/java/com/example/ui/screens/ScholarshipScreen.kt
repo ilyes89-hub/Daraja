@@ -26,6 +26,7 @@ import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.HelpOutline
+import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -74,6 +75,7 @@ import java.io.File
 fun ScholarshipScreen(
     studentBirthDate: String? = null,
     onBack: () -> Unit,
+    onOpenInAppPortal: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -468,6 +470,53 @@ fun ScholarshipScreen(
             }
         }
 
+        // Compact Portal Shortcut Banner above Wizard & Builder
+        if (wizardState.stage == ScholarshipStage.WIZARD || wizardState.stage == ScholarshipStage.BUILDER) {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .clickable(onClick = onOpenInAppPortal)
+                    .testTag("scholarship_shortcut_portal"),
+                shape = RoundedCornerShape(16.dp),
+                color = palette.greenSoft,
+                border = BorderStroke(1.dp, palette.green.copy(alpha = 0.3f))
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 52.dp)
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    TintedIconBadge(
+                        icon = Icons.Rounded.PhoneAndroid,
+                        tone = BadgeTone.STUDENT_EMERALD,
+                        size = 34.dp,
+                        cornerRadius = 10.dp
+                    )
+                    Text(
+                        text = "لديك ملفاتك جاهزة؟",
+                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.ExtraBold),
+                        color = palette.ink,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = palette.green
+                    ) {
+                        Text(
+                            text = "فتح بوابة منحتي",
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
+                            color = androidx.compose.ui.graphics.Color.White,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                        )
+                    }
+                }
+            }
+        }
+
         // Exact 5-Mode Switch
         when (wizardState.stage) {
             ScholarshipStage.WIZARD -> {
@@ -523,6 +572,7 @@ fun ScholarshipScreen(
                 }
                 ScholarshipDoneContent(
                     pdfs = readyPdfs,
+                    onOpenInAppPortal = onOpenInAppPortal,
                     onOpenEminha = { ScholarshipPdfConverter.openEminhaPortal(context) },
                     onOpenGuide = { openOverlayMode(ScholarshipStage.GUIDE) },
                     onPreviewPdf = { pdf -> ScholarshipPdfConverter.previewPdf(context, pdf) },
