@@ -93,6 +93,25 @@ fun ExamsScreen(
         }.format(Date())
     }
 
+    var examFilter by rememberSaveable { mutableIntStateOf(0) } // 0=Upcoming, 1=Completed, 2=Unpublished
+
+    val filteredSchedule = remember(uiState.examSchedule, examFilter, todayDz) {
+        when (examFilter) {
+            0 -> uiState.examSchedule.filter {
+                val d = it.dateExamen?.take(10).orEmpty()
+                d.matches(Regex("\\d{4}-\\d{2}-\\d{2}")) && d >= todayDz
+            }
+            1 -> uiState.examSchedule.filter {
+                val d = it.dateExamen?.take(10).orEmpty()
+                d.matches(Regex("\\d{4}-\\d{2}-\\d{2}")) && d < todayDz
+            }
+            else -> uiState.examSchedule.filter {
+                val d = it.dateExamen?.take(10).orEmpty()
+                !d.matches(Regex("\\d{4}-\\d{2}-\\d{2}"))
+            }
+        }
+    }
+
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(16.dp)
@@ -103,6 +122,47 @@ fun ExamsScreen(
             isStaleOffline = uiState.isStaleOffline,
             onRefresh = onRefresh
         )
+
+        // 3-segment pill filter: القادمة | المكتملة | غير المنشورة
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(18.dp))
+                .background(palette.surface2)
+                .border(1.dp, palette.border, RoundedCornerShape(18.dp))
+                .padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            val segments = when (lang) {
+                AppLanguage.ARABIC -> listOf("القادمة", "المكتملة", "غير المنشورة")
+                AppLanguage.FRENCH -> listOf("À venir", "Terminés", "Non publiés")
+                AppLanguage.ENGLISH -> listOf("Upcoming", "Completed", "Unpublished")
+            }
+            segments.forEachIndexed { idx, label ->
+                val active = examFilter == idx
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(if (active) palette.green else Color.Transparent)
+                        .clickable { examFilter = idx }
+                        .padding(horizontal = 4.dp)
+                        .testTag("exams_filter_segment_$idx")
+                ) {
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontWeight = if (active) FontWeight.Bold else FontWeight.SemiBold
+                        ),
+                        color = if (active) Color.White else palette.muted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
 
         // Quick link to Appeals & Published Results
         OutlinedButton(
@@ -146,7 +206,7 @@ fun ExamsScreen(
 
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 uiState.groups.forEach { grp ->
-                    GlassCard(cornerRadius = 16.dp, modifier = Modifier.fillMaxWidth()) {
+                    GlassCard(cornerRadius = 20.dp, modifier = Modifier.fillMaxWidth()) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -155,15 +215,15 @@ fun ExamsScreen(
                             Box(
                                 contentAlignment = Alignment.Center,
                                 modifier = Modifier
-                                    .size(42.dp)
-                                    .clip(RoundedCornerShape(13.dp))
-                                    .background(palette.greenSoft)
+                                    .size(44.dp)
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(palette.skyBg)
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.Groups,
                                     contentDescription = null,
-                                    tint = palette.green,
-                                    modifier = Modifier.size(21.dp)
+                                    tint = palette.skyFg,
+                                    modifier = Modifier.size(22.dp)
                                 )
                             }
                             Text(
@@ -175,13 +235,13 @@ fun ExamsScreen(
                             Box(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(10.dp))
-                                    .background(palette.greenSoft)
+                                    .background(palette.emeraldBg)
                                     .padding(horizontal = 10.dp, vertical = 5.dp)
                             ) {
                                 Text(
                                     text = "${strings.sectionLabel}: ${BidiText.auto(grp.nomSection)} • ${strings.groupLabel}: ${BidiText.auto(grp.nomGroupePedagogique)}",
                                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = palette.green
+                                    color = palette.emeraldFg
                                 )
                             }
                         }
@@ -199,15 +259,19 @@ fun ExamsScreen(
 
         if (uiState.isLoading && uiState.examSchedule.isEmpty()) {
             DarajaLoadingSkeleton(cardCount = 3)
-        } else if (uiState.examSchedule.isEmpty()) {
+        } else if (filteredSchedule.isEmpty()) {
             AuroraStateIllustration(
-                title = strings.noExamScheduleYet,
+                title = when (examFilter) {
+                    0 -> if (isArabic) "لا توجد امتحانات قادمة حالياً" else "No upcoming exams"
+                    1 -> if (isArabic) "لا توجد امتحانات مكتملة بعد" else "No completed exams"
+                    else -> if (isArabic) "لا توجد امتحانات غير منشورة" else "No unpublished exams"
+                },
                 accentColor = palette.green,
                 badgeBgColor = palette.greenSoft
             )
         } else {
-            val groupedExams = remember(uiState.examSchedule) {
-                uiState.examSchedule.groupBy {
+            val groupedExams = remember(filteredSchedule) {
+                filteredSchedule.groupBy {
                     it.sessionLabel?.takeIf { s -> s.isNotBlank() } ?: ""
                 }
             }
@@ -223,14 +287,32 @@ fun ExamsScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     exams.forEach { item ->
                         val dateKey = item.dateExamen?.take(10).orEmpty()
-                        val isPast = dateKey.matches(Regex("\\d{4}-\\d{2}-\\d{2}")) && dateKey < todayDz
+                        val hasDate = dateKey.matches(Regex("\\d{4}-\\d{2}-\\d{2}"))
+                        val isPast = hasDate && dateKey < todayDz
+                        val (badgeText, badgeFg, badgeBg) = when {
+                            !hasDate -> Triple(
+                                if (isArabic) "غير منشور" else "Unpublished",
+                                palette.amberFg,
+                                palette.amberBg
+                            )
+                            isPast -> Triple(
+                                if (isArabic) "مكتمل" else "Completed",
+                                palette.skyFg,
+                                palette.skyBg
+                            )
+                            else -> Triple(
+                                if (isArabic) "قادم" else "Upcoming",
+                                palette.emeraldFg,
+                                palette.emeraldBg
+                            )
+                        }
 
                         GlassCard(
-                            cornerRadius = 16.dp,
-                            contentPadding = 14.dp,
+                            cornerRadius = 22.dp,
+                            contentPadding = 16.dp,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .alpha(if (isPast) 0.7f else 1f)
+                                .alpha(if (isPast) 0.85f else 1f)
                                 .testTag("exam_schedule_item_${item.id}")
                         ) {
                             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -247,20 +329,18 @@ fun ExamsScreen(
                                         overflow = TextOverflow.Ellipsis,
                                         modifier = Modifier.weight(1f)
                                     )
-                                    if (isPast) {
-                                        Spacer(modifier = Modifier.width(8.dp))
-                                        Box(
-                                            modifier = Modifier
-                                                .clip(RoundedCornerShape(8.dp))
-                                                .background(palette.unknownBg)
-                                                .padding(horizontal = 8.dp, vertical = 3.dp)
-                                        ) {
-                                            Text(
-                                                text = if (isArabic) "منتهي" else "Passé",
-                                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                                color = palette.unknownFg
-                                            )
-                                        }
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(badgeBg)
+                                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                                    ) {
+                                        Text(
+                                            text = badgeText,
+                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                            color = badgeFg
+                                        )
                                     }
                                 }
 
@@ -389,10 +469,9 @@ fun TimetableScreen(
         }
 
         val sessionJourIds = sortedSessions.map { it.jourId }.toSet()
-        val orderedIds = mutableListOf(1, 2, 3, 4, 5)
+        // Ordered Saturday (7) -> Thursday (5), including Friday (6) only if sessions exist
+        val orderedIds = mutableListOf(7, 1, 2, 3, 4, 5)
         if (6 in sessionJourIds) orderedIds.add(6)
-        if (7 in sessionJourIds) orderedIds.add(7)
-        // Add any unexpected jourIds from backend
         sessionJourIds.filter { it !in orderedIds }.sorted().forEach { orderedIds.add(it) }
 
         orderedIds.map { id ->
@@ -406,12 +485,16 @@ fun TimetableScreen(
         }
     }
 
-    var selectedDayIndex by rememberSaveable { mutableIntStateOf(0) }
+    var viewMode by rememberSaveable { mutableIntStateOf(0) } // 0 = Daily, 1 = Weekly
+    var selectedDayIndex by rememberSaveable { mutableIntStateOf(1) } // Default Sunday
     val safeDayIdx = if (dayTabs.isEmpty()) 0 else selectedDayIndex.coerceIn(0, dayTabs.lastIndex)
     val selectedDayId = dayTabs.getOrNull(safeDayIdx)?.key?.toIntOrNull()
-    val daySessions = remember(sortedSessions, selectedDayId) {
-        if (selectedDayId == null) emptyList()
-        else sortedSessions.filter { it.jourId == selectedDayId }
+    val daySessions = remember(sortedSessions, selectedDayId, viewMode) {
+        when {
+            viewMode == 1 -> sortedSessions
+            selectedDayId == null -> emptyList()
+            else -> sortedSessions.filter { it.jourId == selectedDayId }
+        }
     }
 
     Column(
@@ -425,37 +508,83 @@ fun TimetableScreen(
             onRefresh = onRefresh
         )
 
-        // Horizontal day-tabs pill strip
+        // Daily / Weekly pill toggle
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                .clip(RoundedCornerShape(16.dp))
+                .background(palette.surface2)
+                .border(1.dp, palette.border, RoundedCornerShape(16.dp))
+                .padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            dayTabs.forEachIndexed { idx, tab ->
-                val active = idx == safeDayIdx
+            listOf(
+                when (lang) {
+                    AppLanguage.ARABIC -> "يومي"
+                    AppLanguage.FRENCH -> "Journalier"
+                    AppLanguage.ENGLISH -> "Daily"
+                },
+                when (lang) {
+                    AppLanguage.ARABIC -> "أسبوعي"
+                    AppLanguage.FRENCH -> "Hebdomadaire"
+                    AppLanguage.ENGLISH -> "Weekly"
+                }
+            ).forEachIndexed { idx, label ->
+                val active = viewMode == idx
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
+                        .weight(1f)
                         .height(48.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(if (active) palette.green else palette.surface)
-                        .border(
-                            BorderStroke(1.dp, if (active) palette.green else palette.border),
-                            RoundedCornerShape(14.dp)
-                        )
-                        .clickable { selectedDayIndex = idx }
-                        .padding(horizontal = 16.dp)
-                        .testTag("timetable_day_tab_$idx")
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(if (active) palette.green else Color.Transparent)
+                        .clickable { viewMode = idx }
+                        .testTag("timetable_mode_$idx")
                 ) {
                     Text(
-                        text = tab.label,
+                        text = label,
                         style = MaterialTheme.typography.labelLarge.copy(
                             fontWeight = if (active) FontWeight.Bold else FontWeight.Medium
                         ),
-                        color = if (active) Color.White else palette.muted,
-                        maxLines = 1
+                        color = if (active) Color.White else palette.muted
                     )
+                }
+            }
+        }
+
+        // Horizontal day-tabs pill strip (السبت - الخميس) in Daily mode
+        if (viewMode == 0) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                dayTabs.forEachIndexed { idx, tab ->
+                    val active = idx == safeDayIdx
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .height(48.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(if (active) palette.green else palette.surface)
+                            .border(
+                                BorderStroke(1.dp, if (active) palette.green else palette.border),
+                                RoundedCornerShape(14.dp)
+                            )
+                            .clickable { selectedDayIndex = idx }
+                            .padding(horizontal = 16.dp)
+                            .testTag("timetable_day_tab_$idx")
+                    ) {
+                        Text(
+                            text = tab.label,
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium
+                            ),
+                            color = if (active) Color.White else palette.muted,
+                            maxLines = 1
+                        )
+                    }
                 }
             }
         }

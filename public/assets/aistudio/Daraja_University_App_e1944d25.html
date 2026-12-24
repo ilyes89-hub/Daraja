@@ -1,0 +1,2330 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>درجة | Daraja</title>
+  <!-- IBM Plex Sans Arabic Font -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@300;400;500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            arabic: ['"IBM Plex Sans Arabic"', 'Inter', 'sans-serif'],
+            latin: ['Inter', '"IBM Plex Sans Arabic"', 'sans-serif'],
+          },
+          colors: {
+            brand: {
+              DEFAULT: '#2E7D52',
+              light: '#3D9665',
+              soft: '#E6F2EB',
+              dark: '#1F5A3A',
+            },
+            surface: {
+              light: '#F6FBF7',
+              tinted: '#ECF5EE',
+              cardLight: 'rgba(255, 255, 255, 0.78)',
+              dark: '#0D1410',
+              darkElevated: '#15201A',
+              cardDark: 'rgba(23, 35, 29, 0.78)',
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    :root {
+      --spring-ease: cubic-bezier(0.34, 1.56, 0.64, 1);
+      --liquid-ease: cubic-bezier(0.22, 1, 0.36, 1);
+      --smooth-ease: cubic-bezier(0.22, 1, 0.36, 1);
+      --bg-base: #F6FBF7;
+      --bg-tint: #ECF5EE;
+      --card-bg: rgba(255, 255, 255, 0.78);
+      --card-border: rgba(46, 125, 82, 0.10);
+      --text-primary: #14221A;
+      --text-secondary: #4E6659;
+      --nav-bg: rgba(255, 255, 255, 0.56);
+      --nav-border: rgba(255, 255, 255, 0.78);
+      --nav-ring: rgba(46, 125, 82, 0.12);
+      --pill-bg: linear-gradient(145deg, rgba(255, 255, 255, 0.88) 0%, rgba(224, 244, 232, 0.78) 100%);
+      --pill-border: rgba(46, 125, 82, 0.22);
+      --pill-glow: 0 6px 22px -2px rgba(46, 125, 82, 0.28), 0 0 18px rgba(74, 196, 126, 0.18), inset 0 1px 1px rgba(255, 255, 255, 0.92);
+      --shadow-soft: 0 8px 28px -10px rgba(20, 48, 32, 0.08);
+      --shadow-float: 0 16px 40px -10px rgba(18, 48, 30, 0.16), 0 2px 10px rgba(46, 125, 82, 0.08);
+    }
+
+    html.dark {
+      --bg-base: #0D1410;
+      --bg-tint: #131E18;
+      --card-bg: rgba(22, 34, 28, 0.80);
+      --card-border: rgba(95, 190, 138, 0.12);
+      --text-primary: #ECF5EE;
+      --text-secondary: #8FA899;
+      --nav-bg: rgba(16, 26, 21, 0.62);
+      --nav-border: rgba(111, 212, 155, 0.22);
+      --nav-ring: rgba(111, 212, 155, 0.10);
+      --pill-bg: linear-gradient(145deg, rgba(46, 125, 82, 0.34) 0%, rgba(24, 62, 42, 0.42) 100%);
+      --pill-border: rgba(111, 212, 155, 0.40);
+      --pill-glow: 0 6px 24px -2px rgba(46, 190, 118, 0.28), 0 0 20px rgba(111, 212, 155, 0.20), inset 0 1px 1px rgba(255, 255, 255, 0.22);
+      --shadow-soft: 0 8px 28px -10px rgba(0, 0, 0, 0.35);
+      --shadow-float: 0 18px 44px -8px rgba(0, 0, 0, 0.65), 0 0 22px rgba(46, 125, 82, 0.14);
+    }
+
+    * {
+      -webkit-tap-highlight-color: transparent;
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      font-family: 'IBM Plex Sans Arabic', 'Inter', sans-serif;
+      background-color: #E4EDE6;
+      color: var(--text-primary);
+      transition: background-color 0.3s ease, color 0.3s ease;
+    }
+
+    html.dark body {
+      background-color: #060A08;
+    }
+
+    html[dir="ltr"] body {
+      font-family: 'Inter', 'IBM Plex Sans Arabic', sans-serif;
+    }
+
+    /* App Shell (Mobile-first, sleek Android viewport on desktop) */
+    .app-shell {
+      position: relative;
+      width: 100%;
+      min-height: 100dvh;
+      background: linear-gradient(180deg, var(--bg-base) 0%, var(--bg-tint) 100%);
+      overflow-x: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    @media (min-width: 640px) {
+      body {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 100dvh;
+        padding: 24px 0;
+      }
+      .app-shell {
+        width: 412px;
+        height: 876px;
+        min-height: unset;
+        border-radius: 40px;
+        box-shadow: 0 28px 80px -20px rgba(15, 38, 25, 0.28), 0 0 0 1px rgba(46, 125, 82, 0.14);
+        overflow: hidden;
+      }
+      html.dark .app-shell {
+        box-shadow: 0 28px 90px -20px rgba(0, 0, 0, 0.8), 0 0 0 1px rgba(95, 190, 138, 0.16);
+      }
+    }
+
+    /* Glassmorphism Cards */
+    .glass-card {
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      box-shadow: var(--shadow-soft);
+      border-radius: 24px;
+      transition: transform 0.28s var(--spring-ease), box-shadow 0.28s ease, background-color 0.25s ease;
+    }
+
+    .glass-card-interactive {
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .glass-card-interactive:hover {
+      transform: translateY(-2px);
+    }
+
+    .glass-card-interactive:active {
+      transform: scale(0.965);
+    }
+
+    /* Scrollable content area */
+    .screen-scroll {
+      flex: 1;
+      overflow-y: auto;
+      overflow-x: hidden;
+      padding: 16px 18px 120px 18px;
+      scroll-behavior: smooth;
+      -webkit-overflow-scrolling: touch;
+    }
+
+    .screen-scroll::-webkit-scrollbar {
+      width: 0px;
+      display: none;
+    }
+
+    /* Screen Transitions */
+    .screen-enter {
+      animation: screenIn 0.34s var(--smooth-ease) forwards;
+    }
+
+    @keyframes screenIn {
+      from {
+        opacity: 0;
+        transform: translateY(10px) scale(0.99);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+      }
+    }
+
+    /* =======================================================
+       FROSTED LIQUID-GLASS BOTTOM NAVIGATION (COLOROS 17)
+       ======================================================= */
+    .floating-nav-wrap {
+      position: absolute;
+      bottom: 16px;
+      left: 14px;
+      right: 14px;
+      z-index: 40;
+      pointer-events: none;
+      display: flex;
+      justify-content: center;
+    }
+
+    .floating-nav {
+      position: relative;
+      pointer-events: auto;
+      width: 100%;
+      max-width: 384px;
+      display: flex;
+      flex-direction: row;
+      align-items: center;
+      padding: 6px;
+      border-radius: 32px;
+      background: var(--nav-bg);
+      border: 1px solid var(--nav-border);
+      backdrop-filter: blur(22px) saturate(160%);
+      -webkit-backdrop-filter: blur(22px) saturate(160%);
+      box-shadow: var(--shadow-float), inset 0 0 0 1px var(--nav-ring), inset 0 1px 1px rgba(255, 255, 255, 0.35);
+      overflow: hidden;
+      isolation: isolate;
+    }
+
+    /* Subtle luminous top sheen across the frosted nav bar */
+    .floating-nav::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      background: linear-gradient(180deg, rgba(255, 255, 255, 0.32) 0%, rgba(255, 255, 255, 0) 48%);
+      pointer-events: none;
+      z-index: 0;
+    }
+    html.dark .floating-nav::before {
+      background: linear-gradient(180deg, rgba(111, 212, 155, 0.14) 0%, rgba(111, 212, 155, 0) 52%);
+    }
+
+    /* Liquid-glass sliding active indicator pill */
+    .nav-liquid-pill {
+      position: absolute;
+      top: 6px;
+      bottom: 6px;
+      left: 0;
+      width: 68px;
+      border-radius: 26px;
+      background: var(--pill-bg);
+      border: 1px solid var(--pill-border);
+      box-shadow: var(--pill-glow);
+      pointer-events: none;
+      z-index: 1;
+      transform: translate3d(0, 0, 0) scaleX(1) scaleY(1);
+      transform-origin: center;
+      transition: transform 0.52s var(--liquid-ease), width 0.42s var(--liquid-ease), opacity 0.25s ease, box-shadow 0.35s ease;
+      will-change: transform, width;
+      overflow: hidden;
+    }
+
+    /* Inner radial emerald glow inside the liquid droplet */
+    .nav-liquid-pill::after {
+      content: '';
+      position: absolute;
+      inset: -20%;
+      background: radial-gradient(circle at 50% 25%, rgba(111, 212, 155, 0.42) 0%, rgba(46, 125, 82, 0.08) 52%, transparent 72%);
+      pointer-events: none;
+    }
+
+    .nav-liquid-pill.is-flowing {
+      animation: liquidMorph 0.46s var(--liquid-ease);
+    }
+
+    @keyframes liquidMorph {
+      0% { scale: 1 1; }
+      38% { scale: 1.16 0.88; }
+      72% { scale: 0.96 1.05; }
+      100% { scale: 1 1; }
+    }
+
+    .nav-liquid-pill.is-instant {
+      transition: none !important;
+    }
+
+    .nav-item {
+      position: relative;
+      z-index: 2;
+      flex: 1 1 0%;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      padding: 8px 4px;
+      border-radius: 24px;
+      border: none;
+      background: transparent;
+      color: var(--text-secondary);
+      cursor: pointer;
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+      transform: scale(1);
+      transition: transform 0.36s var(--spring-ease), color 0.26s ease;
+      will-change: transform;
+    }
+
+    .nav-item.is-active {
+      color: #1B6B4A;
+    }
+
+    html.dark .nav-item.is-active {
+      color: #82E6AC;
+    }
+
+    /* Hover expansion (desktop pointers) */
+    @media (hover: hover) and (pointer: fine) {
+      .nav-item:hover:not(.is-pressed) {
+        transform: scale(1.07);
+      }
+    }
+
+    /* Critical press/hold state — stays expanded for the full press duration */
+    .nav-item.is-pressed {
+      transform: scale(1.18);
+      color: #1B6B4A;
+      z-index: 3;
+    }
+
+    html.dark .nav-item.is-pressed {
+      color: #9CF0BF;
+    }
+
+    .nav-item svg {
+      width: 21px;
+      height: 21px;
+      transition: transform 0.32s var(--spring-ease), filter 0.25s ease;
+    }
+
+    .nav-item.is-active svg {
+      filter: drop-shadow(0 2px 6px rgba(46, 125, 82, 0.28));
+    }
+
+    .nav-item span {
+      font-size: 10.5px;
+      font-weight: 600;
+      line-height: 1.2;
+      white-space: nowrap;
+    }
+
+    /* Pressable generic button */
+    .press-btn {
+      transition: transform 0.26s var(--spring-ease), background-color 0.2s ease, opacity 0.2s ease;
+      cursor: pointer;
+    }
+    .press-btn:active {
+      transform: scale(0.94);
+    }
+
+    /* Toggle Switch */
+    .switch-track {
+      width: 46px;
+      height: 26px;
+      border-radius: 999px;
+      background: rgba(78, 102, 89, 0.24);
+      position: relative;
+      transition: background-color 0.25s ease;
+      flex-shrink: 0;
+      cursor: pointer;
+    }
+    .switch-track.is-on {
+      background: #2E7D52;
+    }
+    .switch-thumb {
+      position: absolute;
+      top: 3px;
+      right: 3px;
+      width: 20px;
+      height: 20px;
+      border-radius: 999px;
+      background: #fff;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.16);
+      transition: transform 0.3s var(--spring-ease);
+    }
+    html[dir="ltr"] .switch-thumb {
+      right: auto;
+      left: 3px;
+    }
+    .switch-track.is-on .switch-thumb {
+      transform: translateX(-20px);
+    }
+    html[dir="ltr"] .switch-track.is-on .switch-thumb {
+      transform: translateX(20px);
+    }
+
+    /* Toast */
+    .toast-box {
+      position: absolute;
+      top: 18px;
+      left: 16px;
+      right: 16px;
+      z-index: 60;
+      padding: 12px 16px;
+      border-radius: 18px;
+      background: rgba(20, 34, 26, 0.92);
+      color: #F6FBF7;
+      backdrop-filter: blur(14px);
+      font-size: 13px;
+      font-weight: 500;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      box-shadow: 0 12px 28px rgba(0,0,0,0.22);
+      transform: translateY(-130%);
+      opacity: 0;
+      transition: transform 0.35s var(--spring-ease), opacity 0.25s ease;
+      pointer-events: none;
+    }
+    .toast-box.show {
+      transform: translateY(0);
+      opacity: 1;
+    }
+
+    /* Modal backdrop */
+    .modal-backdrop {
+      position: absolute;
+      inset: 0;
+      z-index: 70;
+      background: rgba(10, 18, 13, 0.45);
+      backdrop-filter: blur(6px);
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      padding: 14px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.25s ease;
+    }
+    .modal-backdrop.open {
+      opacity: 1;
+      pointer-events: auto;
+    }
+    .modal-sheet {
+      width: 100%;
+      background: var(--bg-base);
+      border: 1px solid var(--card-border);
+      border-radius: 28px;
+      padding: 20px;
+      box-shadow: 0 20px 50px rgba(0,0,0,0.22);
+      transform: translateY(24px) scale(0.97);
+      transition: transform 0.32s var(--spring-ease);
+    }
+    .modal-backdrop.open .modal-sheet {
+      transform: translateY(0) scale(1);
+    }
+
+    /* Reduced motion accessibility */
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        transition-duration: 0.01ms !important;
+      }
+    }
+
+    /* =========================================
+       LUXURY SPLASH & LOGIN OVERLAY ANIMATIONS
+       ========================================= */
+    .overlay-layer {
+      position: absolute;
+      inset: 0;
+      z-index: 80;
+      display: flex;
+      flex-direction: column;
+      background: linear-gradient(165deg, var(--bg-base) 0%, var(--bg-tint) 100%);
+      transition: opacity 0.68s cubic-bezier(0.22, 1, 0.36, 1), transform 0.68s cubic-bezier(0.22, 1, 0.36, 1), visibility 0.68s ease;
+      overflow: hidden;
+      will-change: transform, opacity;
+    }
+
+    .overlay-layer.is-hidden {
+      opacity: 0;
+      transform: scale(1.035);
+      pointer-events: none;
+      visibility: hidden;
+    }
+
+    /* Splash-specific smooth exit morph (elevate & soften, GPU-only) */
+    #splash-screen.is-leaving {
+      opacity: 0;
+      transform: scale(0.96) translateY(-18px);
+      pointer-events: none;
+    }
+
+    #splash-screen .emblem-stage {
+      transition: transform 0.72s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.56s ease;
+      will-change: transform, opacity;
+    }
+
+    #splash-screen.is-leaving .emblem-stage {
+      transform: translateY(-48px) scale(0.78);
+      opacity: 0;
+    }
+
+    /* Login screen fluid entrance with staggered reveals */
+    #login-screen {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+
+    #login-screen.is-hidden {
+      opacity: 0;
+      transform: translateY(20px) scale(0.975);
+      pointer-events: none;
+      visibility: hidden;
+    }
+
+    #login-screen .ambient-orb {
+      transition: opacity 0.9s cubic-bezier(0.22, 1, 0.36, 1), transform 0.9s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    #login-screen:not(.is-entered) .ambient-orb {
+      opacity: 0;
+      transform: scale(0.88);
+    }
+
+    #login-screen .login-stagger {
+      opacity: 0;
+      transform: translateY(14px);
+      transition: opacity 0.6s cubic-bezier(0.22, 1, 0.36, 1), transform 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+      will-change: transform, opacity;
+    }
+
+    #login-screen.is-entered .login-stagger {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    #login-screen.is-entered .login-stagger-1 { transition-delay: 0.05s; }
+    #login-screen.is-entered .login-stagger-2 { transition-delay: 0.12s; }
+    #login-screen.is-entered .login-stagger-3 { transition-delay: 0.19s; }
+    #login-screen.is-entered .login-stagger-4 { transition-delay: 0.26s; }
+    #login-screen.is-entered .login-stagger-5 { transition-delay: 0.34s; }
+
+    .ambient-orb {
+      position: absolute;
+      border-radius: 999px;
+      filter: blur(56px);
+      pointer-events: none;
+      opacity: 0.45;
+      animation: orbFloat 10s ease-in-out infinite alternate;
+    }
+
+    html.dark .ambient-orb {
+      opacity: 0.22;
+    }
+
+    @keyframes orbFloat {
+      0% { transform: translate(0, 0) scale(1); }
+      100% { transform: translate(12px, -16px) scale(1.08); }
+    }
+
+    .emblem-stage {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .emblem-glow-ring {
+      position: absolute;
+      width: 126px;
+      height: 126px;
+      border-radius: 36px;
+      background: radial-gradient(circle, rgba(27, 107, 74, 0.24) 0%, rgba(127, 191, 155, 0.08) 55%, transparent 74%);
+      opacity: 0;
+      transform: scale(0.7);
+      animation: ringExpand 1.3s var(--smooth-ease) 0.1s forwards, ringPulse 3.8s ease-in-out 1.4s infinite;
+    }
+
+    @keyframes ringExpand {
+      to {
+        opacity: 1;
+        transform: scale(1.18);
+      }
+    }
+
+    @keyframes ringPulse {
+      0%, 100% { transform: scale(1.12); opacity: 0.85; }
+      50% { transform: scale(1.24); opacity: 0.48; }
+    }
+
+    .daraja-logo-svg {
+      animation: logoSettle 0.95s var(--spring-ease) forwards;
+      transform-origin: center;
+    }
+
+    @keyframes logoSettle {
+      0% { transform: scale(0.72) translateY(10px); opacity: 0; }
+      65% { transform: scale(1.04) translateY(-2px); opacity: 1; }
+      100% { transform: scale(1) translateY(0); opacity: 1; }
+    }
+
+    .stair-step {
+      opacity: 0;
+      transform: translateY(14px);
+      animation: stepRise 0.65s var(--spring-ease) forwards;
+    }
+    .stair-step-1 { animation-delay: 0.14s; }
+    .stair-step-2 { animation-delay: 0.26s; }
+    .stair-step-3 { animation-delay: 0.38s; }
+    .stair-step-cap { animation-delay: 0.52s; }
+
+    @keyframes stepRise {
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    .splash-title-anim {
+      opacity: 0;
+      transform: translateY(12px);
+      animation: fadeSlideUp 0.72s var(--smooth-ease) 0.58s forwards;
+    }
+
+    .splash-sub-anim {
+      opacity: 0;
+      transform: translateY(10px);
+      animation: fadeSlideUp 0.72s var(--smooth-ease) 0.74s forwards;
+    }
+
+    @keyframes fadeSlideUp {
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    .login-logo-sheen {
+      position: relative;
+      overflow: hidden;
+    }
+    .login-logo-sheen::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(115deg, transparent 30%, rgba(255,255,255,0.28) 50%, transparent 70%);
+      transform: translateX(-120%);
+      animation: sheenSweep 4.2s ease-in-out infinite;
+    }
+    @keyframes sheenSweep {
+      0%, 55% { transform: translateX(-120%); }
+      100% { transform: translateX(130%); }
+    }
+
+    .btn-spinner {
+      width: 17px;
+      height: 17px;
+      border: 2.2px solid rgba(255,255,255,0.35);
+      border-top-color: #fff;
+      border-radius: 999px;
+      animation: spin 0.7s linear infinite;
+    }
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    .daraja-input {
+      width: 100%;
+      background: var(--card-bg);
+      border: 1px solid var(--card-border);
+      color: var(--text-primary);
+      border-radius: 18px;
+      padding: 13px 16px;
+      font-size: 14px;
+      outline: none;
+      transition: border-color 0.22s ease, box-shadow 0.22s ease, background-color 0.22s ease;
+    }
+    .daraja-input:focus {
+      border-color: #1B6B4A;
+      box-shadow: 0 0 0 4px rgba(27, 107, 74, 0.12);
+    }
+    html.dark .daraja-input:focus {
+      border-color: #6FD49B;
+      box-shadow: 0 0 0 4px rgba(111, 212, 155, 0.14);
+    }
+
+    /* =======================================================
+       1. LANGUAGE-SWITCH LOGO TRANSITION OVERLAY
+       ======================================================= */
+    .lang-overlay {
+      position: absolute;
+      inset: 0;
+      z-index: 95;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background: rgba(246, 251, 247, 0.72);
+      backdrop-filter: blur(24px) saturate(160%);
+      -webkit-backdrop-filter: blur(24px) saturate(160%);
+      opacity: 0;
+      pointer-events: none;
+      visibility: hidden;
+      transition: opacity 0.36s cubic-bezier(0.22, 1, 0.36, 1), visibility 0.36s ease;
+    }
+
+    html.dark .lang-overlay {
+      background: rgba(13, 20, 16, 0.76);
+    }
+
+    .lang-overlay.is-visible {
+      opacity: 1;
+      pointer-events: auto;
+      visibility: visible;
+    }
+
+    .lang-overlay-stage {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 16px;
+      transform: scale(0.84) translateY(12px);
+      opacity: 0;
+      transition: transform 0.44s var(--spring-ease), opacity 0.32s ease;
+      will-change: transform, opacity;
+    }
+
+    .lang-overlay.is-visible .lang-overlay-stage {
+      transform: scale(1) translateY(0);
+      opacity: 1;
+    }
+
+    .lang-glow-ring {
+      position: absolute;
+      top: -12px;
+      width: 112px;
+      height: 112px;
+      border-radius: 32px;
+      background: radial-gradient(circle, rgba(46, 125, 82, 0.28) 0%, rgba(111, 212, 155, 0.12) 55%, transparent 76%);
+      transform: scale(0.65);
+      opacity: 0;
+      transition: transform 0.65s var(--smooth-ease), opacity 0.45s ease;
+      pointer-events: none;
+    }
+
+    .lang-overlay.is-visible .lang-glow-ring {
+      transform: scale(1.26);
+      opacity: 1;
+    }
+
+    .lang-overlay .lang-step {
+      transform-origin: center bottom;
+      opacity: 0.75;
+    }
+
+    .lang-overlay.is-visible .lang-step-1 {
+      animation: langStepPop 0.56s var(--spring-ease) 0.04s forwards;
+    }
+    .lang-overlay.is-visible .lang-step-2 {
+      animation: langStepPop 0.56s var(--spring-ease) 0.12s forwards;
+    }
+    .lang-overlay.is-visible .lang-step-3 {
+      animation: langStepPop 0.56s var(--spring-ease) 0.20s forwards;
+    }
+
+    @keyframes langStepPop {
+      0% { transform: translateY(8px) scaleY(0.75); opacity: 0.5; }
+      60% { transform: translateY(-3px) scaleY(1.06); opacity: 1; }
+      100% { transform: translateY(0) scaleY(1); opacity: 1; }
+    }
+
+    .lang-target-pill {
+      padding: 6px 16px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 600;
+      color: #1B6B4A;
+      background: rgba(255, 255, 255, 0.86);
+      border: 1px solid rgba(46, 125, 82, 0.18);
+      box-shadow: 0 8px 22px -6px rgba(27, 107, 74, 0.22);
+    }
+
+    html.dark .lang-target-pill {
+      color: #82E6AC;
+      background: rgba(22, 34, 28, 0.9);
+      border-color: rgba(111, 212, 155, 0.28);
+    }
+
+    /* =======================================================
+       2. STEPPED-STAIRS WAVE LOADER (موجة الدرجات)
+       ======================================================= */
+    .daraja-loader-overlay {
+      position: absolute;
+      inset: 0;
+      z-index: 90;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      background: rgba(10, 18, 13, 0.34);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      opacity: 0;
+      pointer-events: none;
+      visibility: hidden;
+      transition: opacity 0.3s ease, visibility 0.3s ease;
+    }
+
+    .daraja-loader-overlay.is-visible {
+      opacity: 1;
+      pointer-events: auto;
+      visibility: visible;
+    }
+
+    .daraja-loader-card {
+      position: relative;
+      width: 100%;
+      max-width: 268px;
+      padding: 26px 22px 22px;
+      border-radius: 30px;
+      background: rgba(255, 255, 255, 0.86);
+      border: 1px solid rgba(255, 255, 255, 0.9);
+      box-shadow: 0 24px 60px -14px rgba(18, 48, 30, 0.28), 0 0 0 1px rgba(46, 125, 82, 0.1);
+      backdrop-filter: blur(22px) saturate(160%);
+      -webkit-backdrop-filter: blur(22px) saturate(160%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      transform: scale(0.92) translateY(10px);
+      transition: transform 0.38s var(--spring-ease);
+    }
+
+    html.dark .daraja-loader-card {
+      background: rgba(20, 31, 25, 0.88);
+      border-color: rgba(111, 212, 155, 0.22);
+      box-shadow: 0 24px 64px -12px rgba(0, 0, 0, 0.65), 0 0 24px rgba(46, 125, 82, 0.18);
+    }
+
+    .daraja-loader-overlay.is-visible .daraja-loader-card {
+      transform: scale(1) translateY(0);
+    }
+
+    .stairs-wave-stage {
+      position: relative;
+      height: 54px;
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      gap: 7px;
+      margin-bottom: 16px;
+    }
+
+    .stairs-wave-shadow {
+      position: absolute;
+      bottom: -8px;
+      width: 58px;
+      height: 8px;
+      border-radius: 999px;
+      background: rgba(46, 125, 82, 0.22);
+      filter: blur(5px);
+      animation: shadowBreath 1.35s ease-in-out infinite;
+    }
+
+    @keyframes shadowBreath {
+      0%, 100% { transform: scaleX(0.88); opacity: 0.5; }
+      50% { transform: scaleX(1.08); opacity: 0.9; }
+    }
+
+    .wave-bar {
+      width: 14px;
+      border-radius: 6px;
+      background: linear-gradient(180deg, #6FD49B 0%, #1B6B4A 100%);
+      transform-origin: bottom center;
+      will-change: transform, opacity;
+      animation: darajaWave 1.35s cubic-bezier(0.37, 0, 0.63, 1) infinite;
+    }
+
+    .wave-bar-1 { height: 20px; animation-delay: 0s; }
+    .wave-bar-2 { height: 34px; animation-delay: 0.16s; }
+    .wave-bar-3 { height: 48px; animation-delay: 0.32s; }
+
+    @keyframes darajaWave {
+      0%, 100% {
+        transform: translateY(0) scaleY(0.92);
+        opacity: 0.58;
+        box-shadow: 0 0 0 rgba(74, 196, 126, 0);
+      }
+      45% {
+        transform: translateY(-7px) scaleY(1.08);
+        opacity: 1;
+        box-shadow: 0 6px 16px rgba(74, 196, 126, 0.42);
+      }
+    }
+
+    /* Mini stepped-stairs wave indicator inside buttons */
+    .mini-stairs-wave {
+      display: inline-flex;
+      align-items: flex-end;
+      gap: 3px;
+      height: 15px;
+    }
+
+    .mini-wave-bar {
+      width: 3.5px;
+      border-radius: 2px;
+      background: #FFFFFF;
+      transform-origin: bottom center;
+      animation: miniDarajaWave 1.05s cubic-bezier(0.37, 0, 0.63, 1) infinite;
+    }
+
+    .mini-wave-bar-1 { height: 6px; animation-delay: 0s; }
+    .mini-wave-bar-2 { height: 10px; animation-delay: 0.14s; }
+    .mini-wave-bar-3 { height: 14px; animation-delay: 0.28s; }
+
+    @keyframes miniDarajaWave {
+      0%, 100% { transform: translateY(0) scaleY(0.85); opacity: 0.55; }
+      45% { transform: translateY(-3px) scaleY(1.1); opacity: 1; }
+    }
+  </style>
+</head>
+<body>
+
+  <div class="app-shell" id="app">
+    <!-- Toast Notification -->
+    <div id="toast" class="toast-box" role="status" aria-live="polite">
+      <svg class="w-4 h-4 text-emerald-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg>
+      <span id="toast-text"></span>
+    </div>
+
+    <!-- =====================================
+         1. ANIMATED LUXURY SPLASH SCREEN
+         ===================================== -->
+    <section id="splash-screen" class="overlay-layer items-center justify-center px-6" aria-label="Splash screen">
+      <div class="ambient-orb w-56 h-56 bg-[#1B6B4A]/35 -top-12 -right-12"></div>
+      <div class="ambient-orb w-52 h-52 bg-[#8FC7A7]/45 -bottom-10 -left-10" style="animation-delay: -3s;"></div>
+
+      <div id="splash-anim-stage" class="relative z-10 flex flex-col items-center text-center">
+        <div class="emblem-stage mb-6">
+          <div class="emblem-glow-ring"></div>
+          <svg class="daraja-logo-svg w-28 h-28 drop-shadow-[0_14px_28px_rgba(27,107,74,0.24)]" viewBox="0 0 120 120" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="Daraja Logo">
+            <defs>
+              <linearGradient id="bgGradSplash" x1="12" y1="8" x2="108" y2="112" gradientUnits="userSpaceOnUse">
+                <stop offset="0%" stop-color="#1B6B4A"/>
+                <stop offset="100%" stop-color="#114831"/>
+              </linearGradient>
+              <linearGradient id="sageStep" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stop-color="#CFEADF"/>
+                <stop offset="100%" stop-color="#91CBAE"/>
+              </linearGradient>
+            </defs>
+            <rect x="8" y="8" width="104" height="104" rx="30" fill="url(#bgGradSplash)"/>
+            <rect x="9" y="9" width="102" height="102" rx="29" stroke="rgba(255,255,255,0.20)" stroke-width="1.5"/>
+            <rect class="stair-step stair-step-1" x="28" y="72" width="22" height="16" rx="5" fill="url(#sageStep)" fill-opacity="0.72"/>
+            <rect class="stair-step stair-step-2" x="49" y="54" width="22" height="34" rx="5" fill="url(#sageStep)" fill-opacity="0.88"/>
+            <rect class="stair-step stair-step-3" x="70" y="34" width="22" height="54" rx="5" fill="#FFFFFF"/>
+            <path class="stair-step stair-step-cap" d="M40 31L46 37L40 43L34 37L40 31Z" fill="#A6D9BE"/>
+          </svg>
+        </div>
+
+        <h1 class="splash-title-anim text-3xl font-bold tracking-tight text-[#14221A] dark:text-[#ECF5EE]">
+          <span class="text-[#1B6B4A] dark:text-[#6FD49B]">درجة</span>
+          <span class="font-medium text-lg text-[#4E6659] dark:text-[#8FA899] mx-1.5">—</span>
+          <span class="font-semibold text-2xl">Daraja</span>
+        </h1>
+        <p class="splash-sub-anim text-xs font-medium text-[#4E6659] dark:text-[#8FA899] mt-2" id="splash-tagline">
+          بوابة الطالب الجامعي الذكية
+        </p>
+      </div>
+
+      <div class="absolute bottom-8 left-0 right-0 flex items-center justify-center gap-3 z-10 px-6">
+        <button id="replay-splash-btn" type="button" class="press-btn px-4 py-2 rounded-full text-xs font-semibold glass-card text-[#1B6B4A] dark:text-[#6FD49B] flex items-center gap-1.5">
+          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+          <span data-i18n="splash_replay">إعادة العرض</span>
+        </button>
+        <button id="skip-splash-btn" type="button" class="press-btn px-4 py-2 rounded-full text-xs font-semibold bg-[#1B6B4A] text-white shadow-sm">
+          <span data-i18n="splash_continue">متابعة</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- =====================================
+         2. ULTRA-PREMIUM LOGIN SCREEN
+         ===================================== -->
+    <section id="login-screen" class="overlay-layer is-hidden px-5 pt-5 pb-6 overflow-y-auto" aria-label="Login screen">
+      <div class="ambient-orb w-56 h-56 bg-[#1B6B4A]/28 -top-16 -left-16"></div>
+      <div class="ambient-orb w-48 h-48 bg-[#A3D2B6]/40 bottom-8 -right-14" style="animation-delay: -4s;"></div>
+
+      <div class="login-stagger login-stagger-1 relative z-10 flex items-center justify-between mb-6 shrink-0" dir="ltr">
+        <div class="flex items-center gap-1 p-1 rounded-full glass-card" dir="ltr">
+          <button onclick="setLanguage('ar')" class="lang-pill px-2.5 py-1 rounded-full text-[11px] font-semibold press-btn" data-lang="ar">AR</button>
+          <button onclick="setLanguage('fr')" class="lang-pill px-2.5 py-1 rounded-full text-[11px] font-semibold press-btn" data-lang="fr">FR</button>
+          <button onclick="setLanguage('en')" class="lang-pill px-2.5 py-1 rounded-full text-[11px] font-semibold press-btn" data-lang="en">EN</button>
+        </div>
+
+        <div class="flex items-center gap-2" dir="ltr">
+          <button onclick="replaySplash()" type="button" class="w-9 h-9 rounded-full glass-card flex items-center justify-center press-btn text-[#1B6B4A] dark:text-[#6FD49B]" title="Replay Logo">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+          </button>
+          <button id="login-theme-toggle" type="button" class="w-9 h-9 rounded-full glass-card flex items-center justify-center press-btn text-[#14221A] dark:text-[#ECF5EE]" aria-label="Toggle theme">
+            <svg class="w-4 h-4 hidden dark:block" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+            <svg class="w-4 h-4 block dark:hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="relative z-10 flex-1 flex flex-col justify-center max-w-sm mx-auto w-full">
+        <div class="flex flex-col items-center text-center mb-6">
+          <div class="login-stagger login-stagger-2 login-logo-sheen w-20 h-20 rounded-[24px] shadow-[0_14px_30px_rgba(27,107,74,0.22)] mb-4">
+            <svg class="w-full h-full" viewBox="0 0 120 120" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <defs>
+                <linearGradient id="bgGradLogin" x1="12" y1="8" x2="108" y2="112" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stop-color="#1B6B4A"/>
+                  <stop offset="100%" stop-color="#114831"/>
+                </linearGradient>
+              </defs>
+              <rect width="120" height="120" rx="34" fill="url(#bgGradLogin)"/>
+              <rect x="28" y="72" width="22" height="16" rx="5" fill="#BFE4D1" fill-opacity="0.72"/>
+              <rect x="49" y="54" width="22" height="34" rx="5" fill="#BFE4D1" fill-opacity="0.90"/>
+              <rect x="70" y="34" width="22" height="54" rx="5" fill="#FFFFFF"/>
+              <path d="M40 31L46 37L40 43L34 37L40 31Z" fill="#A6D9BE"/>
+            </svg>
+          </div>
+          <div class="login-stagger login-stagger-3">
+            <h2 class="text-2xl font-bold tracking-tight" data-i18n="login_title">تسجيل الدخول</h2>
+            <p class="text-xs text-[#4E6659] dark:text-[#8FA899] mt-1" data-i18n="login_subtitle">واجهة عصرية بديلة لمنصة بروغرس الجامعية</p>
+
+            <div class="mt-3.5 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-medium bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/20">
+              <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
+              <span data-i18n="login_preview_badge">وضع المعاينة — غير متصل بخوادم بروغرس الرسمية</span>
+            </div>
+          </div>
+        </div>
+
+        <form id="login-form" class="login-stagger login-stagger-4 glass-card p-5 flex flex-col gap-4" novalidate>
+          <div>
+            <label for="matricule-input" class="block text-xs font-semibold text-[#4E6659] dark:text-[#8FA899] mb-1.5" data-i18n="login_matricule">رقم التسجيل الجامعي (BAC)</label>
+            <input id="matricule-input" type="text" inputmode="numeric" autocomplete="username" class="daraja-input" placeholder="مثال: 202431000000" data-i18n-placeholder="login_matricule_ph" />
+          </div>
+
+          <div>
+            <label for="password-input" class="block text-xs font-semibold text-[#4E6659] dark:text-[#8FA899] mb-1.5" data-i18n="login_password">كلمة المرور أو السنة الدراسية</label>
+            <div class="relative">
+              <input id="password-input" type="password" autocomplete="current-password" class="daraja-input" style="padding-inline-end: 44px;" placeholder="••••••••" />
+              <button id="toggle-pw-btn" type="button" class="absolute inset-y-0 end-0 px-3.5 flex items-center text-[#4E6659] dark:text-[#8FA899] press-btn" aria-label="Toggle password visibility">
+                <svg id="eye-open" class="w-4.5 h-4.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+                <svg id="eye-closed" class="w-4.5 h-4.5 hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" x2="22" y1="2" y2="22"/></svg>
+              </button>
+            </div>
+          </div>
+
+          <div class="flex items-center justify-between text-xs">
+            <label class="inline-flex items-center gap-2 cursor-pointer select-none">
+              <input id="remember-checkbox" type="checkbox" class="w-4 h-4 rounded accent-[#1B6B4A]" checked />
+              <span class="font-medium text-[#4E6659] dark:text-[#8FA899]" data-i18n="login_remember">تذكرني</span>
+            </label>
+            <button type="button" id="login-help-btn" class="font-semibold text-[#1B6B4A] dark:text-[#6FD49B] press-btn" data-i18n="login_help">مساعدة</button>
+          </div>
+
+          <button id="login-submit-btn" type="submit" class="press-btn w-full py-3.5 rounded-2xl bg-[#1B6B4A] hover:bg-[#16593D] text-white font-semibold text-sm shadow-[0_10px_22px_-8px_rgba(27,107,74,0.55)] flex items-center justify-center gap-2 mt-1">
+            <span id="login-btn-label" data-i18n="login_submit">تسجيل الدخول</span>
+            <span id="login-btn-spinner" class="mini-stairs-wave hidden" aria-hidden="true">
+              <span class="mini-wave-bar mini-wave-bar-1"></span>
+              <span class="mini-wave-bar mini-wave-bar-2"></span>
+              <span class="mini-wave-bar mini-wave-bar-3"></span>
+            </span>
+          </button>
+        </form>
+
+        <button id="guest-explore-btn" type="button" class="login-stagger login-stagger-5 press-btn mt-4 py-2.5 text-xs font-semibold text-[#4E6659] dark:text-[#8FA899] hover:text-[#1B6B4A] dark:hover:text-[#6FD49B] text-center" data-i18n="login_guest">
+          دخول بدون حساب (استعراض التطبيق)
+        </button>
+      </div>
+    </section>
+
+    <!-- Top Header -->
+    <header class="px-5 pt-5 pb-2 flex items-center justify-between shrink-0">
+      <div class="flex items-center gap-2.5">
+        <span class="text-lg font-bold tracking-tight text-[#2E7D52] dark:text-[#6FD49B]" id="brand-title">درجة</span>
+        <span class="text-xs font-medium text-[#4E6659] dark:text-[#8FA899] opacity-70">| Daraja</span>
+      </div>
+      <div class="flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/20">
+        <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
+        <span id="status-badge">غير متصل</span>
+      </div>
+    </header>
+
+    <!-- Main Dynamic Content -->
+    <main id="screen-container" class="screen-scroll"></main>
+
+    <!-- Floating Frosted Liquid-Glass Bottom Navigation Bar (Physical order fixed LTR) -->
+    <div class="floating-nav-wrap" dir="ltr">
+      <nav class="floating-nav" id="bottom-nav" dir="ltr" aria-label="Main navigation">
+        <!-- Sliding liquid-glass pill indicator -->
+        <div class="nav-liquid-pill" id="nav-liquid-pill" aria-hidden="true"></div>
+
+        <button class="nav-item is-active" data-tab="home" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m3 10 9-7 9 7v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/><path d="M9 22V12h6v10"/></svg>
+          <span data-i18n="nav_home">الرئيسية</span>
+        </button>
+        <button class="nav-item" data-tab="results" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/><path d="M8 7h8M8 11h5"/></svg>
+          <span data-i18n="nav_results">النتائج</span>
+        </button>
+        <button class="nav-item" data-tab="exams" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M16 2v4M8 2v4M3 10h18M9 16l2 2 4-4"/></svg>
+          <span data-i18n="nav_exams">الامتحانات</span>
+        </button>
+        <button class="nav-item" data-tab="timetable" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>
+          <span data-i18n="nav_timetable">الجدول</span>
+        </button>
+        <button class="nav-item" data-tab="settings" type="button">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>
+          <span data-i18n="nav_settings">الإعدادات</span>
+        </button>
+      </nav>
+    </div>
+
+    <!-- Reusable Modal Sheet -->
+    <div id="modal-backdrop" class="modal-backdrop" role="dialog" aria-modal="true">
+      <div class="modal-sheet">
+        <div class="flex items-center justify-between mb-3">
+          <h3 id="modal-title" class="text-base font-bold"></h3>
+          <button id="modal-close" class="w-8 h-8 rounded-full flex items-center justify-center bg-black/5 dark:bg-white/10 press-btn" aria-label="Close">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg>
+          </button>
+        </div>
+        <div id="modal-body" class="text-sm text-[#4E6659] dark:text-[#8FA899] leading-relaxed"></div>
+      </div>
+    </div>
+
+    <!-- Language-Switch Logo Transition Overlay -->
+    <div id="lang-transition-overlay" class="lang-overlay" aria-hidden="true">
+      <div class="lang-overlay-stage">
+        <div class="lang-glow-ring"></div>
+        <svg class="w-20 h-20 drop-shadow-[0_12px_26px_rgba(27,107,74,0.28)]" viewBox="0 0 120 120" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="Daraja Logo">
+          <defs>
+            <linearGradient id="bgGradLang" x1="12" y1="8" x2="108" y2="112" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stop-color="#1B6B4A"/>
+              <stop offset="100%" stop-color="#114831"/>
+            </linearGradient>
+          </defs>
+          <rect x="8" y="8" width="104" height="104" rx="30" fill="url(#bgGradLang)"/>
+          <rect x="9" y="9" width="102" height="102" rx="29" stroke="rgba(255,255,255,0.22)" stroke-width="1.5"/>
+          <rect class="lang-step lang-step-1" x="28" y="72" width="22" height="16" rx="5" fill="#BFE4D1" fill-opacity="0.72"/>
+          <rect class="lang-step lang-step-2" x="49" y="54" width="22" height="34" rx="5" fill="#BFE4D1" fill-opacity="0.90"/>
+          <rect class="lang-step lang-step-3" x="70" y="34" width="22" height="54" rx="5" fill="#FFFFFF"/>
+          <path d="M40 31L46 37L40 43L34 37L40 31Z" fill="#A6D9BE"/>
+        </svg>
+        <div id="lang-target-pill" class="lang-target-pill">العربية</div>
+      </div>
+    </div>
+
+    <!-- Custom Branded Slow-Network Loader Overlay (موجة الدرجات) -->
+    <div id="daraja-loader-overlay" class="daraja-loader-overlay" role="status" aria-live="polite" aria-label="Loading">
+      <div class="daraja-loader-card">
+        <button id="loader-close-btn" type="button" class="absolute top-3 end-3 w-7 h-7 rounded-full flex items-center justify-center bg-black/5 dark:bg-white/10 text-[#4E6659] dark:text-[#8FA899] press-btn" aria-label="Close">
+          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+
+        <div class="stairs-wave-stage" aria-hidden="true">
+          <div class="wave-bar wave-bar-1"></div>
+          <div class="wave-bar wave-bar-2"></div>
+          <div class="wave-bar wave-bar-3"></div>
+          <div class="stairs-wave-shadow"></div>
+        </div>
+
+        <p id="loader-status-text" class="text-sm font-bold text-[#14221A] dark:text-[#ECF5EE]">جارٍ التحميل...</p>
+        <p id="loader-sub-text" class="text-[11px] font-medium text-[#4E6659] dark:text-[#8FA899] mt-1">اتصال بطيء؟ نعيد المحاولة...</p>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ==============================
+    // 1. LOCALIZATION DICTIONARY
+    // ==============================
+    const I18N = {
+      ar: {
+        dir: 'rtl',
+        brand: 'درجة',
+        offline: 'غير متصل',
+        offline_full: 'غير متصل بـ PROGRES',
+        welcome: 'مرحباً بك في درجة',
+        welcome_sub: 'واجهة جامعية بسيطة ومنظمة',
+        nav_home: 'الرئيسية',
+        nav_results: 'النتائج',
+        nav_exams: 'الامتحانات',
+        nav_timetable: 'الجدول',
+        nav_settings: 'الإعدادات',
+        srv_results: 'الدراسة والنتائج',
+        srv_exams: 'الامتحانات',
+        srv_timetable: 'جدول التوقيت',
+        srv_card: 'بطاقة الطالب',
+        srv_transport: 'النقل الجامعي',
+        srv_catering: 'الإطعام والحجز',
+        srv_services: 'الخدمات الجامعية',
+        back: 'رجوع',
+        unavailable: 'غير متوفر',
+        not_published: 'غير منشور',
+        view_details: 'عرض التفاصيل',
+        academic_year: 'السنة الجامعية',
+        semester_avg: 'معدل السداسي',
+        validation_status: 'الحالة',
+        modules_count: 'المقاييس',
+        semesters: [
+          'السداسي الأول',
+          'السداسي الثاني',
+          'السداسي الثالث',
+          'السداسي الرابع',
+          'السداسي الخامس',
+          'السداسي السادس'
+        ],
+        mod_name: 'المقياس',
+        mod_coef: 'المعامل',
+        mod_exam: 'الامتحان',
+        mod_td: 'TD / TP',
+        mod_avg: 'المعدل',
+        mod_empty_title: 'لم تُنشر البيانات بعد',
+        mod_empty_desc: 'لا يوجد اتصال حي بمنصة PROGRES حالياً. ستظهر العلامات والمقاييس تلقائياً عند توفر الاتصال الرسمي.',
+        exam_upcoming: 'القادمة',
+        exam_completed: 'المكتملة',
+        exam_unpublished: 'غير المنشورة',
+        exam_empty: 'لا يوجد جدول امتحانات منشور أو متصل حالياً.',
+        tt_daily: 'يومي',
+        tt_weekly: 'أسبوعي',
+        tt_lecture: 'محاضرة',
+        tt_empty: 'لا توجد حصص مجدولة متاحة حالياً.',
+        days: ['السبت', 'الأحد', 'الإثنين', 'الثلاثاء', 'الأربعاء', 'الخميس'],
+        card_fullname: 'الاسم الكامل',
+        card_reg: 'رقم التسجيل',
+        card_univ: 'الجامعة',
+        card_faculty: 'الكلية',
+        card_dept: 'القسم',
+        card_spec: 'التخصص',
+        card_qr_note: 'يظهر رمز QR فقط عند الاتصال بمصدر جامعي موثوق.',
+        trans_empty: 'لا توجد خطوط نقل متاحة حالياً — الخدمة غير متصلة.',
+        cat_breakfast: 'الفطور',
+        cat_lunch: 'الغداء',
+        cat_dinner: 'العشاء',
+        cat_history: 'سجل الحجوزات',
+        cat_avail: 'متاح',
+        cat_reserved: 'محجوز',
+        cat_unavail: 'غير متاح',
+        cat_cancelled: 'ملغى',
+        cat_notice: 'نظام الحجز الجامعي الرسمي غير متصل حالياً، لذلك لا يتم عرض أي تأكيدات حجز.',
+        set_account: 'الحساب',
+        set_student_info: 'معلومات الطالب',
+        set_conn_status: 'حالة الاتصال',
+        set_signout: 'تسجيل الخروج',
+        set_appearance: 'المظهر',
+        set_theme: 'السمة',
+        theme_light: 'فاتح',
+        theme_dark: 'داكن',
+        theme_system: 'تلقائي',
+        set_lang: 'اللغة',
+        set_notif: 'الإشعارات',
+        notif_exams: 'إشعارات الامتحانات',
+        notif_results: 'إشعارات النتائج',
+        notif_timetable: 'تحديثات الجدول',
+        notif_news: 'الإعلانات الجامعية',
+        set_privacy: 'الخصوصية والأمان',
+        set_password: 'تغيير كلمة المرور',
+        set_session: 'معلومات الجلسة',
+        set_policy: 'سياسة الخصوصية',
+        set_app: 'عن التطبيق',
+        set_about: 'حول درجة',
+        set_version: 'الإصدار',
+        set_terms: 'الشروط والأحكام',
+        set_help: 'المساعدة والدعم',
+        splash_tagline: 'بوابة الطالب الجامعي الذكية',
+        splash_replay: 'إعادة العرض',
+        splash_continue: 'متابعة',
+        login_title: 'تسجيل الدخول',
+        login_subtitle: 'واجهة عصرية بديلة لمنصة بروغرس الجامعية',
+        login_preview_badge: 'وضع المعاينة — غير متصل بخوادم بروغرس الرسمية',
+        login_matricule: 'رقم التسجيل الجامعي (BAC)',
+        login_matricule_ph: 'مثال: 202431000000',
+        login_password: 'كلمة المرور أو السنة الدراسية',
+        login_remember: 'تذكرني',
+        login_help: 'مساعدة',
+        login_submit: 'تسجيل الدخول',
+        login_guest: 'دخول بدون حساب (استعراض التطبيق)',
+        login_help_desc: 'تطبيق درجة يعمل حالياً في وضع المعاينة المحلية ولا يرتبط بخوادم بروغرس (PROGRES) الرسمية، ولا يقوم بحفظ أو إرسال أي بيانات خاصة.',
+        set_replay_splash: 'إعادة عرض الشعار المتحرك',
+        set_preview_loader: 'معاينة حركة الانتظار (بطء الإنترنت)',
+        loader_status: 'جارٍ التحميل...',
+        loader_sub: 'اتصال بطيء؟ نعيد المحاولة...',
+      },
+      fr: {
+        dir: 'ltr',
+        brand: 'Daraja',
+        offline: 'Hors ligne',
+        offline_full: 'Non connecté à PROGRES',
+        welcome: 'Bienvenue sur Daraja',
+        welcome_sub: 'Interface universitaire simple et épurée',
+        nav_home: 'Accueil',
+        nav_results: 'Résultats',
+        nav_exams: 'Examens',
+        nav_timetable: 'Emploi',
+        nav_settings: 'Réglages',
+        srv_results: 'Études & Résultats',
+        srv_exams: 'Examens',
+        srv_timetable: 'Emploi du temps',
+        srv_card: 'Carte étudiant',
+        srv_transport: 'Transport',
+        srv_catering: 'Restauration',
+        srv_services: 'Services',
+        back: 'Retour',
+        unavailable: 'Indisponible',
+        not_published: 'Non publié',
+        view_details: 'Voir les détails',
+        academic_year: 'Année universitaire',
+        semester_avg: 'Moyenne',
+        validation_status: 'Statut',
+        modules_count: 'Modules',
+        semesters: [
+          'Semestre 1',
+          'Semestre 2',
+          'Semestre 3',
+          'Semestre 4',
+          'Semestre 5',
+          'Semestre 6'
+        ],
+        mod_name: 'Module',
+        mod_coef: 'Coef',
+        mod_exam: 'Examen',
+        mod_td: 'TD / TP',
+        mod_avg: 'Moyenne',
+        mod_empty_title: 'Données non publiées',
+        mod_empty_desc: 'Aucune connexion active à PROGRES. Les notes et modules apparaîtront une fois la connexion officielle établie.',
+        exam_upcoming: 'À venir',
+        exam_completed: 'Terminés',
+        exam_unpublished: 'Non publiés',
+        exam_empty: 'Aucun calendrier d’examens publié ou connecté.',
+        tt_daily: 'Jour',
+        tt_weekly: 'Semaine',
+        tt_lecture: 'Cours',
+        tt_empty: 'Aucune séance programmée disponible actuellement.',
+        days: ['Sam', 'Dim', 'Lun', 'Mar', 'Mer', 'Jeu'],
+        card_fullname: 'Nom complet',
+        card_reg: 'Matricule',
+        card_univ: 'Université',
+        card_faculty: 'Faculté',
+        card_dept: 'Département',
+        card_spec: 'Spécialité',
+        card_qr_note: 'Le QR code s’affiche uniquement avec une source officielle vérifiée.',
+        trans_empty: 'Aucune ligne de transport disponible — service hors ligne.',
+        cat_breakfast: 'Petit-déj',
+        cat_lunch: 'Déjeuner',
+        cat_dinner: 'Dîner',
+        cat_history: 'Historique',
+        cat_avail: 'Disponible',
+        cat_reserved: 'Réservé',
+        cat_unavail: 'Indisponible',
+        cat_cancelled: 'Annulé',
+        cat_notice: 'Le système officiel de réservation n’est pas connecté.',
+        set_account: 'Compte',
+        set_student_info: 'Infos étudiant',
+        set_conn_status: 'Statut de connexion',
+        set_signout: 'Déconnexion',
+        set_appearance: 'Apparence',
+        set_theme: 'Thème',
+        theme_light: 'Clair',
+        theme_dark: 'Sombre',
+        theme_system: 'Système',
+        set_lang: 'Langue',
+        set_notif: 'Notifications',
+        notif_exams: 'Alertes examens',
+        notif_results: 'Alertes résultats',
+        notif_timetable: 'Mises à jour emploi',
+        notif_news: 'Annonces',
+        set_privacy: 'Confidentialité & Sécurité',
+        set_password: 'Changer le mot de passe',
+        set_session: 'Infos de session',
+        set_policy: 'Confidentialité',
+        set_app: 'À propos',
+        set_about: 'À propos de Daraja',
+        set_version: 'Version',
+        set_terms: 'Conditions',
+        set_help: 'Aide & Support',
+        splash_tagline: 'Portail universitaire intelligent',
+        splash_replay: 'Revoir',
+        splash_continue: 'Continuer',
+        login_title: 'Connexion',
+        login_subtitle: 'Interface moderne alternative à PROGRES',
+        login_preview_badge: 'Mode aperçu — non connecté aux serveurs PROGRES',
+        login_matricule: 'Numéro d’inscription (BAC)',
+        login_matricule_ph: 'Ex : 202431000000',
+        login_password: 'Mot de passe ou année d’étude',
+        login_remember: 'Se souvenir de moi',
+        login_help: 'Aide',
+        login_submit: 'Se connecter',
+        login_guest: 'Explorer sans compte',
+        login_help_desc: 'Daraja fonctionne actuellement en mode aperçu local sans connexion aux serveurs officiels PROGRES. Aucune donnée personnelle n’est envoyée ni stockée.',
+        set_replay_splash: 'Revoir l’animation du logo',
+        set_preview_loader: 'Aperçu du chargement',
+        loader_status: 'Chargement...',
+        loader_sub: 'Connexion lente ?',
+      },
+      en: {
+        dir: 'ltr',
+        brand: 'Daraja',
+        offline: 'Offline',
+        offline_full: 'Not connected to PROGRES',
+        welcome: 'Welcome to Daraja',
+        welcome_sub: 'A simple, organized university interface',
+        nav_home: 'Home',
+        nav_results: 'Results',
+        nav_exams: 'Exams',
+        nav_timetable: 'Schedule',
+        nav_settings: 'Settings',
+        srv_results: 'Academics & Results',
+        srv_exams: 'Examinations',
+        srv_timetable: 'Timetable',
+        srv_card: 'Student Card',
+        srv_transport: 'Transport',
+        srv_catering: 'Catering',
+        srv_services: 'Services',
+        back: 'Back',
+        unavailable: 'Unavailable',
+        not_published: 'Not published',
+        view_details: 'View details',
+        academic_year: 'Academic year',
+        semester_avg: 'Average',
+        validation_status: 'Status',
+        modules_count: 'Modules',
+        semesters: [
+          'Semester 1',
+          'Semester 2',
+          'Semester 3',
+          'Semester 4',
+          'Semester 5',
+          'Semester 6'
+        ],
+        mod_name: 'Module',
+        mod_coef: 'Coef',
+        mod_exam: 'Exam',
+        mod_td: 'TD / TP',
+        mod_avg: 'Average',
+        mod_empty_title: 'Data not published yet',
+        mod_empty_desc: 'No live connection to PROGRES is available. Marks and modules will appear once connected to an official source.',
+        exam_upcoming: 'Upcoming',
+        exam_completed: 'Completed',
+        exam_unpublished: 'Unpublished',
+        exam_empty: 'No examination schedule is currently published or connected.',
+        tt_daily: 'Daily',
+        tt_weekly: 'Weekly',
+        tt_lecture: 'Lecture',
+        tt_empty: 'No scheduled classes are currently available.',
+        days: ['Sat', 'Sun', 'Mon', 'Tue', 'Wed', 'Thu'],
+        card_fullname: 'Full name',
+        card_reg: 'Registration ID',
+        card_univ: 'University',
+        card_faculty: 'Faculty',
+        card_dept: 'Department',
+        card_spec: 'Specialty',
+        card_qr_note: 'QR code appears only when connected to a verified university source.',
+        trans_empty: 'No bus routes available right now — service offline.',
+        cat_breakfast: 'Breakfast',
+        cat_lunch: 'Lunch',
+        cat_dinner: 'Dinner',
+        cat_history: 'History',
+        cat_avail: 'Available',
+        cat_reserved: 'Reserved',
+        cat_unavail: 'Unavailable',
+        cat_cancelled: 'Cancelled',
+        cat_notice: 'The official university booking system is not connected, so no confirmations are shown.',
+        set_account: 'Account',
+        set_student_info: 'Student info',
+        set_conn_status: 'Connection status',
+        set_signout: 'Sign out',
+        set_appearance: 'Appearance',
+        set_theme: 'Theme',
+        theme_light: 'Light',
+        theme_dark: 'Dark',
+        theme_system: 'System',
+        set_lang: 'Language',
+        set_notif: 'Notifications',
+        notif_exams: 'Exam notifications',
+        notif_results: 'Results notifications',
+        notif_timetable: 'Timetable updates',
+        notif_news: 'Announcements',
+        set_privacy: 'Privacy & Security',
+        set_password: 'Change password',
+        set_session: 'Session info',
+        set_policy: 'Privacy policy',
+        set_app: 'Application',
+        set_about: 'About Daraja',
+        set_version: 'Version',
+        set_terms: 'Terms & conditions',
+        set_help: 'Help & support',
+        splash_tagline: 'Smart University Student Portal',
+        splash_replay: 'Replay',
+        splash_continue: 'Continue',
+        login_title: 'Sign In',
+        login_subtitle: 'A modern alternative interface for PROGRES',
+        login_preview_badge: 'Preview mode — not connected to official PROGRES servers',
+        login_matricule: 'Registration Number (BAC / Matricule)',
+        login_matricule_ph: 'e.g. 202431000000',
+        login_password: 'Password or academic year',
+        login_remember: 'Remember me',
+        login_help: 'Help',
+        login_submit: 'Sign In',
+        login_guest: 'Explore without account',
+        login_help_desc: 'Daraja currently runs in local preview mode with no connection to official PROGRES servers. No private credentials are stored or transmitted.',
+        set_replay_splash: 'Replay logo animation',
+        set_preview_loader: 'Preview Slow-Network Loader',
+        loader_status: 'Loading...',
+        loader_sub: 'Slow connection?',
+      }
+    };
+
+    // ==============================
+    // 2. APP STATE & STORAGE
+    // ==============================
+    const state = {
+      screen: 'home',
+      lang: localStorage.getItem('daraja_lang') || 'ar',
+      theme: localStorage.getItem('daraja_theme') || 'system',
+      selectedSemester: null,
+      examFilter: 'upcoming',
+      timetableView: 'daily',
+      selectedDay: new Date().getDay() === 5 ? 0 : (new Date().getDay() + 1) % 6,
+      cateringTab: 'lunch',
+      notifs: JSON.parse(localStorage.getItem('daraja_notifs') || '{"exams":true,"results":true,"timetable":true,"news":false}')
+    };
+
+    const t = (key) => I18N[state.lang][key] || key;
+
+    // Theme Application
+    function applyTheme() {
+      const root = document.documentElement;
+      const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+      const isDark = state.theme === 'dark' || (state.theme === 'system' && prefersDark);
+      root.classList.toggle('dark', isDark);
+    }
+
+    function applyLanguage() {
+      const root = document.documentElement;
+      const dict = I18N[state.lang];
+      root.setAttribute('lang', state.lang);
+      root.setAttribute('dir', dict.dir);
+      document.getElementById('brand-title').textContent = dict.brand;
+      document.getElementById('status-badge').textContent = dict.offline;
+      const tagline = document.getElementById('splash-tagline');
+      if (tagline) tagline.textContent = dict.splash_tagline;
+
+      // Keep physical bottom nav button positions strictly fixed (never mirror on RTL/LTR switch)
+      const nav = document.getElementById('bottom-nav');
+      if (nav) {
+        nav.setAttribute('dir', 'ltr');
+      }
+
+      document.querySelectorAll('[data-i18n]').forEach(el => {
+        const key = el.getAttribute('data-i18n');
+        el.textContent = t(key);
+      });
+      document.querySelectorAll('[data-i18n-placeholder]').forEach(el => {
+        const key = el.getAttribute('data-i18n-placeholder');
+        el.setAttribute('placeholder', t(key));
+      });
+      document.querySelectorAll('.lang-pill').forEach(btn => {
+        const active = btn.dataset.lang === state.lang;
+        btn.classList.toggle('bg-[#1B6B4A]', active);
+        btn.classList.toggle('text-white', active);
+        btn.classList.toggle('text-[#4E6659]', !active);
+        btn.classList.toggle('dark:text-[#8FA899]', !active);
+      });
+
+      // Recalculate sliding liquid pill position after RTL/LTR reflow
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          positionLiquidPill({ instant: false, animateFlow: true });
+        });
+      });
+    }
+
+    // ==============================
+    // 2B. SPLASH & LOGIN CONTROLLER
+    // ==============================
+    let splashAutoTimer = null;
+
+    function showSplash(autoAdvance = true) {
+      const splash = document.getElementById('splash-screen');
+      const login = document.getElementById('login-screen');
+      const stage = document.getElementById('splash-anim-stage');
+      if (!splash || !stage) return;
+
+      clearTimeout(splashAutoTimer);
+      login.classList.remove('is-entered');
+      login.classList.add('is-hidden');
+      splash.classList.remove('is-hidden', 'is-leaving');
+
+      const clone = stage.cloneNode(true);
+      stage.parentNode.replaceChild(clone, stage);
+      const refreshedTagline = clone.querySelector('#splash-tagline');
+      if (refreshedTagline) refreshedTagline.textContent = t('splash_tagline');
+
+      if (autoAdvance) {
+        splashAutoTimer = setTimeout(() => {
+          hideSplashToLogin();
+        }, 2350);
+      }
+    }
+
+    function replaySplash() {
+      showSplash(true);
+    }
+
+    function hideSplashToLogin() {
+      const splash = document.getElementById('splash-screen');
+      const login = document.getElementById('login-screen');
+      clearTimeout(splashAutoTimer);
+
+      // Start smooth morph exit on splash & reveal login simultaneously
+      splash.classList.add('is-leaving');
+      login.classList.remove('is-hidden');
+
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          login.classList.add('is-entered');
+        });
+      });
+
+      setTimeout(() => {
+        splash.classList.add('is-hidden');
+        splash.classList.remove('is-leaving');
+      }, 720);
+    }
+
+    function enterAppFromLogin() {
+      const login = document.getElementById('login-screen');
+      login.classList.remove('is-entered');
+      login.classList.add('is-hidden');
+      navigate('home');
+      requestAnimationFrame(() => positionLiquidPill({ instant: true }));
+    }
+
+    function signOutToLogin() {
+      const login = document.getElementById('login-screen');
+      document.getElementById('password-input').value = '';
+      login.classList.remove('is-hidden');
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          login.classList.add('is-entered');
+        });
+      });
+      showToast(t('offline_full'));
+    }
+
+    function setupAuthOverlays() {
+      document.getElementById('replay-splash-btn').addEventListener('click', () => {
+        showSplash(false);
+      });
+
+      document.getElementById('skip-splash-btn').addEventListener('click', hideSplashToLogin);
+
+      document.getElementById('login-theme-toggle').addEventListener('click', () => {
+        const isDark = document.documentElement.classList.contains('dark');
+        setTheme(isDark ? 'light' : 'dark');
+      });
+
+      const pwInput = document.getElementById('password-input');
+      const eyeOpen = document.getElementById('eye-open');
+      const eyeClosed = document.getElementById('eye-closed');
+      document.getElementById('toggle-pw-btn').addEventListener('click', () => {
+        const show = pwInput.type === 'password';
+        pwInput.type = show ? 'text' : 'password';
+        eyeOpen.classList.toggle('hidden', show);
+        eyeClosed.classList.toggle('hidden', !show);
+      });
+
+      document.getElementById('login-help-btn').addEventListener('click', () => {
+        openModal(t('login_help'), t('login_help_desc'));
+      });
+
+      document.getElementById('guest-explore-btn').addEventListener('click', enterAppFromLogin);
+
+      document.getElementById('login-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const btn = document.getElementById('login-submit-btn');
+        const label = document.getElementById('login-btn-label');
+        const spinner = document.getElementById('login-btn-spinner');
+
+        btn.disabled = true;
+        label.textContent = t('login_submit');
+        spinner.classList.remove('hidden');
+
+        setTimeout(() => {
+          btn.disabled = false;
+          spinner.classList.add('hidden');
+          enterAppFromLogin();
+          showToast(t('login_preview_badge'));
+        }, 720);
+      });
+    }
+
+    // Toast feedback (No alert/confirm!)
+    let toastTimer;
+    function showToast(message) {
+      const el = document.getElementById('toast');
+      document.getElementById('toast-text').textContent = message;
+      el.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.remove('show'), 2600);
+    }
+
+    // Modal sheet
+    function openModal(title, bodyHtml) {
+      document.getElementById('modal-title').textContent = title;
+      document.getElementById('modal-body').innerHTML = bodyHtml;
+      document.getElementById('modal-backdrop').classList.add('open');
+    }
+
+    function closeModal() {
+      document.getElementById('modal-backdrop').classList.remove('open');
+    }
+
+    document.getElementById('modal-close').addEventListener('click', closeModal);
+    document.getElementById('modal-backdrop').addEventListener('click', (e) => {
+      if (e.target.id === 'modal-backdrop') closeModal();
+    });
+
+    // ==============================
+    // 3. FROSTED LIQUID-GLASS NAV
+    // ==============================
+    function positionLiquidPill({ instant = false, animateFlow = false } = {}) {
+      const nav = document.getElementById('bottom-nav');
+      const pill = document.getElementById('nav-liquid-pill');
+      const activeBtn = nav ? nav.querySelector('.nav-item.is-active') : null;
+      if (!nav || !pill || !activeBtn) return;
+
+      const navRect = nav.getBoundingClientRect();
+      const btnRect = activeBtn.getBoundingClientRect();
+      if (navRect.width === 0 || btnRect.width === 0) return;
+
+      // Exact physical X offset relative to the nav bar's left edge (works identically in RTL & LTR)
+      const offsetX = btnRect.left - navRect.left;
+      const targetWidth = btnRect.width;
+
+      if (instant) {
+        pill.classList.add('is-instant');
+      } else {
+        pill.classList.remove('is-instant');
+      }
+
+      pill.style.width = `${targetWidth}px`;
+      pill.style.transform = `translate3d(${offsetX}px, 0, 0)`;
+
+      if (instant) {
+        // Force reflow so subsequent transitions animate smoothly
+        pill.getBoundingClientRect();
+        pill.classList.remove('is-instant');
+      } else if (animateFlow) {
+        pill.classList.remove('is-flowing');
+        void pill.offsetWidth;
+        pill.classList.add('is-flowing');
+      }
+    }
+
+    function setupBottomNav() {
+      const navItems = document.querySelectorAll('.nav-item');
+      navItems.forEach(item => {
+        const tab = item.dataset.tab;
+
+        const clearPress = () => {
+          item.classList.remove('is-pressed');
+        };
+
+        item.addEventListener('pointerdown', (e) => {
+          try { item.setPointerCapture(e.pointerId); } catch (_) {}
+          item.classList.add('is-pressed');
+        });
+
+        item.addEventListener('pointerup', () => {
+          clearPress();
+          navigate(tab);
+        });
+
+        item.addEventListener('pointercancel', clearPress);
+        item.addEventListener('pointerleave', clearPress);
+        item.addEventListener('lostpointercapture', clearPress);
+      });
+
+      window.addEventListener('resize', () => {
+        positionLiquidPill({ instant: true });
+      });
+    }
+
+    function updateActiveNav({ animateFlow = true } = {}) {
+      const mapped = ['card', 'transport', 'catering', 'services'].includes(state.screen)
+        ? 'home'
+        : state.screen;
+      let changed = false;
+      document.querySelectorAll('.nav-item').forEach(btn => {
+        const shouldBeActive = btn.dataset.tab === mapped;
+        if (btn.classList.contains('is-active') !== shouldBeActive) {
+          changed = true;
+        }
+        btn.classList.toggle('is-active', shouldBeActive);
+      });
+
+      requestAnimationFrame(() => {
+        positionLiquidPill({ instant: false, animateFlow: animateFlow && changed });
+      });
+    }
+
+    function navigate(screenName) {
+      if (screenName !== 'results') state.selectedSemester = null;
+      state.screen = screenName;
+      updateActiveNav({ animateFlow: true });
+      renderScreen();
+    }
+
+    // ==============================
+    // 4. REUSABLE UI HELPERS
+    // ==============================
+    function emptyStateBox(title, desc) {
+      return `
+        <div class="glass-card p-6 text-center flex flex-col items-center gap-2.5 my-3">
+          <div class="w-12 h-12 rounded-2xl bg-[#2E7D52]/10 dark:bg-[#6FD49B]/10 flex items-center justify-center text-[#2E7D52] dark:text-[#6FD49B]">
+            <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="9"/><path d="M12 8v4M12 16h.01"/>
+            </svg>
+          </div>
+          <p class="text-sm font-semibold">${title}</p>
+          <p class="text-xs text-[#4E6659] dark:text-[#8FA899] leading-relaxed max-w-[270px]">${desc}</p>
+        </div>
+      `;
+    }
+
+    function subHeader(title, backTarget = 'home') {
+      return `
+        <div class="flex items-center gap-3 mb-4">
+          <button onclick="navigate('${backTarget}')" class="w-9 h-9 rounded-full glass-card flex items-center justify-center press-btn" aria-label="${t('back')}">
+            <svg class="w-4 h-4 ${state.lang === 'ar' ? '' : 'rotate-180'}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="m9 18 6-6-6-6"/>
+            </svg>
+          </button>
+          <h2 class="text-lg font-bold">${title}</h2>
+        </div>
+      `;
+    }
+
+    // ==============================
+    // 5. SCREEN RENDERERS
+    // ==============================
+    function renderHome() {
+      const services = [
+        { id: 'results', label: t('srv_results'), icon: `<path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/><path d="M8 7h8M8 11h5"/>` },
+        { id: 'exams', label: t('srv_exams'), icon: `<rect width="18" height="18" x="3" y="4" rx="2"/><path d="M16 2v4M8 2v4M3 10h18M9 16l2 2 4-4"/>` },
+        { id: 'timetable', label: t('srv_timetable'), icon: `<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>` },
+        { id: 'card', label: t('srv_card'), icon: `<rect width="20" height="14" x="2" y="5" rx="2"/><circle cx="8" cy="12" r="2"/><path d="M14 10h4M14 14h3"/>` },
+        { id: 'transport', label: t('srv_transport'), icon: `<path d="M8 6v6M15 6v6M2 12h19.6M18 18h3s.5-1.7.8-2.8c.1-.4.2-.8.2-1.2 0-.4-.1-.8-.2-1.2l-1.4-5C20.1 6.8 19.1 6 18 6H4a2 2 0 0 0-2 2v10h3"/><circle cx="7" cy="18" r="2"/><path d="M9 18h5"/><circle cx="16" cy="18" r="2"/>` },
+        { id: 'catering', label: t('srv_catering'), icon: `<path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2v0a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/>` },
+        { id: 'settings', label: t('srv_services'), icon: `<rect width="7" height="7" x="3" y="3" rx="1.5"/><rect width="7" height="7" x="14" y="3" rx="1.5"/><rect width="7" height="7" x="14" y="14" rx="1.5"/><rect width="7" height="7" x="3" y="14" rx="1.5"/>` },
+      ];
+
+      return `
+        <div class="screen-enter">
+          <div class="mt-2 mb-6 px-1">
+            <h1 class="text-2xl font-bold tracking-tight">${t('welcome')}</h1>
+            <p class="text-xs text-[#4E6659] dark:text-[#8FA899] mt-1">${t('welcome_sub')}</p>
+          </div>
+
+          <div class="grid grid-cols-2 gap-3.5">
+            ${services.map((s, idx) => `
+              <button onclick="navigate('${s.id}')" class="glass-card glass-card-interactive p-4 flex flex-col items-start gap-3 text-start ${idx === 6 ? 'col-span-2 flex-row items-center' : ''}">
+                <div class="w-11 h-11 rounded-2xl bg-[#2E7D52]/10 dark:bg-[#6FD49B]/12 text-[#2E7D52] dark:text-[#6FD49B] flex items-center justify-center shrink-0">
+                  <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${s.icon}</svg>
+                </div>
+                <span class="text-sm font-semibold leading-snug">${s.label}</span>
+              </button>
+            `).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    function renderResults() {
+      const sems = t('semesters');
+
+      if (state.selectedSemester !== null) {
+        const semTitle = sems[state.selectedSemester];
+        return `
+          <div class="screen-enter">
+            <div class="flex items-center gap-3 mb-4">
+              <button onclick="state.selectedSemester = null; renderScreen();" class="w-9 h-9 rounded-full glass-card flex items-center justify-center press-btn" aria-label="${t('back')}">
+                <svg class="w-4 h-4 ${state.lang === 'ar' ? '' : 'rotate-180'}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m9 18 6-6-6-6"/></svg>
+              </button>
+              <div>
+                <h2 class="text-lg font-bold">${semTitle}</h2>
+                <p class="text-[11px] text-[#4E6659] dark:text-[#8FA899]">${t('academic_year')}: ${t('unavailable')}</p>
+              </div>
+            </div>
+
+            <div class="glass-card p-4 mb-3 grid grid-cols-3 gap-2 text-center">
+              <div>
+                <p class="text-[11px] text-[#4E6659] dark:text-[#8FA899]">${t('semester_avg')}</p>
+                <p class="text-base font-bold mt-0.5">—</p>
+              </div>
+              <div>
+                <p class="text-[11px] text-[#4E6659] dark:text-[#8FA899]">${t('validation_status')}</p>
+                <p class="text-xs font-semibold text-amber-600 dark:text-amber-300 mt-1">${t('not_published')}</p>
+              </div>
+              <div>
+                <p class="text-[11px] text-[#4E6659] dark:text-[#8FA899]">${t('modules_count')}</p>
+                <p class="text-base font-bold mt-0.5">—</p>
+              </div>
+            </div>
+
+            <div class="glass-card p-3.5 mb-2 flex items-center justify-between text-[11px] font-semibold text-[#4E6659] dark:text-[#8FA899]">
+              <span>${t('mod_name')}</span>
+              <div class="flex gap-3">
+                <span>${t('mod_coef')}</span>
+                <span>${t('mod_td')}</span>
+                <span>${t('mod_exam')}</span>
+                <span>${t('mod_avg')}</span>
+              </div>
+            </div>
+
+            ${emptyStateBox(t('mod_empty_title'), t('mod_empty_desc'))}
+          </div>
+        `;
+      }
+
+      return `
+        <div class="screen-enter">
+          <div class="mb-4 px-1">
+            <h2 class="text-xl font-bold">${t('srv_results')}</h2>
+            <p class="text-xs text-[#4E6659] dark:text-[#8FA899] mt-0.5">${t('offline_full')}</p>
+          </div>
+
+          <div class="flex flex-col gap-3">
+            ${sems.map((name, idx) => `
+              <div onclick="state.selectedSemester = ${idx}; renderScreen();" class="glass-card glass-card-interactive p-4">
+                <div class="flex items-center justify-between mb-2.5">
+                  <div>
+                    <h3 class="text-sm font-bold">${name}</h3>
+                    <p class="text-[11px] text-[#4E6659] dark:text-[#8FA899] mt-0.5">${t('academic_year')}: ${t('unavailable')}</p>
+                  </div>
+                  <span class="px-2.5 py-1 rounded-full text-[11px] font-medium bg-[#2E7D52]/10 text-[#2E7D52] dark:text-[#6FD49B]">${t('not_published')}</span>
+                </div>
+                <div class="flex items-center justify-between pt-2.5 border-t border-black/5 dark:border-white/5 text-xs">
+                  <div class="flex items-center gap-4 text-[#4E6659] dark:text-[#8FA899]">
+                    <span>${t('semester_avg')}: <strong class="text-[var(--text-primary)]">—</strong></span>
+                    <span>${t('modules_count')}: <strong class="text-[var(--text-primary)]">—</strong></span>
+                  </div>
+                  <span class="text-[#2E7D52] dark:text-[#6FD49B] font-semibold flex items-center gap-1">
+                    ${t('view_details')}
+                    <svg class="w-3.5 h-3.5 ${state.lang === 'ar' ? 'rotate-180' : ''}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m9 18 6-6-6-6"/></svg>
+                  </span>
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    function renderExams() {
+      const filters = [
+        { id: 'upcoming', label: t('exam_upcoming') },
+        { id: 'completed', label: t('exam_completed') },
+        { id: 'unpublished', label: t('exam_unpublished') },
+      ];
+      return `
+        <div class="screen-enter">
+          <div class="mb-4 px-1">
+            <h2 class="text-xl font-bold">${t('srv_exams')}</h2>
+          </div>
+
+          <div class="grid grid-cols-3 gap-1.5 p-1 rounded-2xl glass-card mb-4">
+            ${filters.map(f => `
+              <button onclick="state.examFilter='${f.id}'; renderScreen();" class="py-2 rounded-xl text-xs font-semibold press-btn ${state.examFilter === f.id ? 'bg-[#2E7D52] text-white shadow-sm' : 'text-[#4E6659] dark:text-[#8FA899]'}">${f.label}</button>
+            `).join('')}
+          </div>
+
+          <div class="flex flex-col gap-3">
+            ${t('semesters').map(sem => `
+              <div class="glass-card p-4">
+                <div class="flex items-center justify-between">
+                  <h3 class="text-sm font-bold">${sem}</h3>
+                  <span class="text-[11px] text-[#4E6659] dark:text-[#8FA899]">${t('not_published')}</span>
+                </div>
+                <p class="text-xs text-[#4E6659] dark:text-[#8FA899] mt-2">${t('exam_empty')}</p>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    function renderTimetable() {
+      const days = t('days');
+      return `
+        <div class="screen-enter">
+          <div class="flex items-center justify-between mb-4 px-1">
+            <h2 class="text-xl font-bold">${t('srv_timetable')}</h2>
+            <div class="flex p-1 rounded-xl glass-card gap-1">
+              <button onclick="state.timetableView='daily'; renderScreen();" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold press-btn ${state.timetableView === 'daily' ? 'bg-[#2E7D52] text-white' : 'text-[#4E6659] dark:text-[#8FA899]'}">${t('tt_daily')}</button>
+              <button onclick="state.timetableView='weekly'; renderScreen();" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold press-btn ${state.timetableView === 'weekly' ? 'bg-[#2E7D52] text-white' : 'text-[#4E6659] dark:text-[#8FA899]'}">${t('tt_weekly')}</button>
+            </div>
+          </div>
+
+          ${state.timetableView === 'daily' ? `
+            <div class="flex gap-2 overflow-x-auto pb-2 mb-2">
+              ${days.map((d, i) => `
+                <button onclick="state.selectedDay=${i}; renderScreen();" class="px-3.5 py-2 rounded-2xl text-xs font-semibold shrink-0 press-btn ${state.selectedDay === i ? 'bg-[#2E7D52] text-white shadow-sm' : 'glass-card text-[#4E6659] dark:text-[#8FA899]'}">${d}</button>
+              `).join('')}
+            </div>
+          ` : ''}
+
+          <div class="flex items-center gap-2 mb-3 px-1">
+            <span class="px-2.5 py-1 rounded-full text-[10.5px] font-semibold bg-emerald-500/12 text-emerald-700 dark:text-emerald-300">${t('tt_lecture')}</span>
+            <span class="px-2.5 py-1 rounded-full text-[10.5px] font-semibold bg-sky-500/12 text-sky-700 dark:text-sky-300">TD</span>
+            <span class="px-2.5 py-1 rounded-full text-[10.5px] font-semibold bg-purple-500/12 text-purple-700 dark:text-purple-300">TP</span>
+          </div>
+
+          ${emptyStateBox(t('tt_empty'), t('offline_full'))}
+        </div>
+      `;
+    }
+
+    function renderStudentCard() {
+      const fields = [
+        [t('card_fullname'), t('offline')],
+        [t('card_reg'), '—'],
+        [t('card_univ'), '—'],
+        [t('card_faculty'), '—'],
+        [t('card_dept'), '—'],
+        [t('card_spec'), '—'],
+        [t('academic_year'), '—'],
+      ];
+      return `
+        <div class="screen-enter">
+          ${subHeader(t('srv_card'), 'home')}
+
+          <div class="rounded-[28px] p-5 text-white bg-gradient-to-br from-[#2E7D52] to-[#1D5236] shadow-xl">
+            <div class="flex items-center justify-between mb-5">
+              <div>
+                <p class="text-xs opacity-80">${t('brand')} | ID</p>
+                <h3 class="text-base font-bold mt-0.5">${t('srv_card')}</h3>
+              </div>
+              <div class="w-12 h-12 rounded-2xl bg-white/15 flex items-center justify-center">
+                <svg class="w-6 h-6 text-white/80" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/></svg>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-3 text-xs">
+              ${fields.map(([k, v]) => `
+                <div class="bg-white/10 rounded-xl p-2.5">
+                  <p class="text-[10px] opacity-75">${k}</p>
+                  <p class="font-semibold mt-0.5">${v}</p>
+                </div>
+              `).join('')}
+            </div>
+
+            <div class="mt-4 pt-3 border-t border-white/15 flex items-center gap-2 text-[11px] opacity-85">
+              <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect width="6" height="6" x="3" y="3" rx="1"/><rect width="6" height="6" x="15" y="3" rx="1"/><rect width="6" height="6" x="3" y="15" rx="1"/><path d="M15 15h6v6h-6z"/></svg>
+              <span>${t('card_qr_note')}</span>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderTransport() {
+      return `
+        <div class="screen-enter">
+          ${subHeader(t('srv_transport'), 'home')}
+          ${emptyStateBox(t('trans_empty'), t('offline_full'))}
+        </div>
+      `;
+    }
+
+    function renderCatering() {
+      const tabs = [
+        { id: 'breakfast', label: t('cat_breakfast') },
+        { id: 'lunch', label: t('cat_lunch') },
+        { id: 'dinner', label: t('cat_dinner') },
+        { id: 'history', label: t('cat_history') },
+      ];
+      return `
+        <div class="screen-enter">
+          ${subHeader(t('srv_catering'), 'home')}
+
+          <div class="grid grid-cols-4 gap-1 p-1 rounded-2xl glass-card mb-3">
+            ${tabs.map(tb => `
+              <button onclick="state.cateringTab='${tb.id}'; renderScreen();" class="py-2 rounded-xl text-[11px] font-semibold press-btn ${state.cateringTab === tb.id ? 'bg-[#2E7D52] text-white' : 'text-[#4E6659] dark:text-[#8FA899]'}">${tb.label}</button>
+            `).join('')}
+          </div>
+
+          <div class="flex flex-wrap gap-2 mb-3 px-1">
+            <span class="px-2.5 py-1 rounded-full text-[10.5px] font-medium bg-emerald-500/12 text-emerald-700 dark:text-emerald-300">${t('cat_avail')}</span>
+            <span class="px-2.5 py-1 rounded-full text-[10.5px] font-medium bg-sky-500/12 text-sky-700 dark:text-sky-300">${t('cat_reserved')}</span>
+            <span class="px-2.5 py-1 rounded-full text-[10.5px] font-medium bg-amber-500/12 text-amber-700 dark:text-amber-300">${t('cat_unavail')}</span>
+            <span class="px-2.5 py-1 rounded-full text-[10.5px] font-medium bg-rose-500/12 text-rose-700 dark:text-rose-300">${t('cat_cancelled')}</span>
+          </div>
+
+          ${emptyStateBox(t('offline_full'), t('cat_notice'))}
+        </div>
+      `;
+    }
+
+    function toggleNotif(key) {
+      state.notifs[key] = !state.notifs[key];
+      localStorage.setItem('daraja_notifs', JSON.stringify(state.notifs));
+      renderScreen();
+    }
+
+    function setTheme(mode) {
+      state.theme = mode;
+      localStorage.setItem('daraja_theme', mode);
+      applyTheme();
+      renderScreen();
+    }
+
+    let isSwitchingLang = false;
+    const LANG_LABELS = {
+      ar: 'العربية',
+      fr: 'Français',
+      en: 'English'
+    };
+
+    function setLanguage(lang) {
+      if (lang === state.lang || isSwitchingLang) return;
+      isSwitchingLang = true;
+
+      const overlay = document.getElementById('lang-transition-overlay');
+      const pill = document.getElementById('lang-target-pill');
+
+      if (!overlay || !pill) {
+        state.lang = lang;
+        localStorage.setItem('daraja_lang', lang);
+        applyLanguage();
+        renderScreen();
+        isSwitchingLang = false;
+        return;
+      }
+
+      pill.textContent = LANG_LABELS[lang] || lang;
+      overlay.classList.add('is-visible');
+
+      // Swap language cleanly at peak overlay opacity
+      setTimeout(() => {
+        state.lang = lang;
+        localStorage.setItem('daraja_lang', lang);
+        applyLanguage();
+        renderScreen();
+      }, 380);
+
+      // Smooth fade & scale exit + align liquid nav pill
+      setTimeout(() => {
+        overlay.classList.remove('is-visible');
+        setTimeout(() => {
+          positionLiquidPill({ instant: false, animateFlow: true });
+          isSwitchingLang = false;
+        }, 380);
+      }, 820);
+    }
+
+    let loaderAutoTimer = null;
+
+    function showDarajaLoader({ statusText, subText, autoDismissMs = 0 } = {}) {
+      const overlay = document.getElementById('daraja-loader-overlay');
+      const statusEl = document.getElementById('loader-status-text');
+      const subEl = document.getElementById('loader-sub-text');
+      if (!overlay) return;
+
+      clearTimeout(loaderAutoTimer);
+      if (statusEl) statusEl.textContent = statusText || t('loader_status');
+      if (subEl) subEl.textContent = subText || t('loader_sub');
+
+      overlay.classList.add('is-visible');
+
+      if (autoDismissMs > 0) {
+        loaderAutoTimer = setTimeout(hideDarajaLoader, autoDismissMs);
+      }
+    }
+
+    function hideDarajaLoader() {
+      const overlay = document.getElementById('daraja-loader-overlay');
+      clearTimeout(loaderAutoTimer);
+      if (overlay) overlay.classList.remove('is-visible');
+    }
+
+    function previewSlowLoader() {
+      showDarajaLoader({ autoDismissMs: 3500 });
+    }
+
+    function renderSettings() {
+      const notifItems = [
+        ['exams', t('notif_exams')],
+        ['results', t('notif_results')],
+        ['timetable', t('notif_timetable')],
+        ['news', t('notif_news')],
+      ];
+      return `
+        <div class="screen-enter">
+          <div class="mb-4 px-1">
+            <h2 class="text-xl font-bold">${t('nav_settings')}</h2>
+          </div>
+
+          <p class="text-xs font-semibold text-[#4E6659] dark:text-[#8FA899] px-2 mb-1.5">${t('set_account')}</p>
+          <div class="glass-card divide-y divide-black/5 dark:divide-white/5 mb-4">
+            <button onclick="navigate('card')" class="w-full p-3.5 flex items-center justify-between text-sm press-btn">
+              <span>${t('set_student_info')}</span>
+              <span class="text-xs text-[#4E6659] dark:text-[#8FA899]">${t('offline')}</span>
+            </button>
+            <div class="p-3.5 flex items-center justify-between text-sm">
+              <span>${t('set_conn_status')}</span>
+              <span class="text-xs font-semibold text-amber-600 dark:text-amber-300">${t('offline_full')}</span>
+            </div>
+            <button onclick="replaySplash()" class="w-full p-3.5 flex items-center justify-between text-sm text-[#1B6B4A] dark:text-[#6FD49B] press-btn">
+              <span>${t('set_replay_splash')}</span>
+              <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+            </button>
+            <button onclick="signOutToLogin()" class="w-full p-3.5 flex items-center justify-between text-sm text-rose-600 dark:text-rose-400 press-btn">
+              <span>${t('set_signout')}</span>
+            </button>
+          </div>
+
+          <p class="text-xs font-semibold text-[#4E6659] dark:text-[#8FA899] px-2 mb-1.5">${t('set_appearance')}</p>
+          <div class="glass-card p-3.5 flex flex-col gap-3.5 mb-4">
+            <div>
+              <p class="text-sm font-medium mb-2">${t('set_theme')}</p>
+              <div class="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-black/5 dark:bg-white/5">
+                <button onclick="setTheme('light')" class="py-1.5 rounded-lg text-xs font-semibold press-btn ${state.theme === 'light' ? 'bg-white dark:bg-[#2E7D52] shadow-sm text-[#14221A] dark:text-white' : ''}">${t('theme_light')}</button>
+                <button onclick="setTheme('dark')" class="py-1.5 rounded-lg text-xs font-semibold press-btn ${state.theme === 'dark' ? 'bg-white dark:bg-[#2E7D52] shadow-sm text-[#14221A] dark:text-white' : ''}">${t('theme_dark')}</button>
+                <button onclick="setTheme('system')" class="py-1.5 rounded-lg text-xs font-semibold press-btn ${state.theme === 'system' ? 'bg-white dark:bg-[#2E7D52] shadow-sm text-[#14221A] dark:text-white' : ''}">${t('theme_system')}</button>
+              </div>
+            </div>
+            <div>
+              <p class="text-sm font-medium mb-2">${t('set_lang')}</p>
+              <div class="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-black/5 dark:bg-white/5" dir="ltr">
+                <button onclick="setLanguage('ar')" class="py-1.5 rounded-lg text-xs font-semibold press-btn ${state.lang === 'ar' ? 'bg-[#2E7D52] text-white' : ''}">العربية</button>
+                <button onclick="setLanguage('fr')" class="py-1.5 rounded-lg text-xs font-semibold press-btn ${state.lang === 'fr' ? 'bg-[#2E7D52] text-white' : ''}">Français</button>
+                <button onclick="setLanguage('en')" class="py-1.5 rounded-lg text-xs font-semibold press-btn ${state.lang === 'en' ? 'bg-[#2E7D52] text-white' : ''}">English</button>
+              </div>
+            </div>
+          </div>
+
+          <p class="text-xs font-semibold text-[#4E6659] dark:text-[#8FA899] px-2 mb-1.5">${t('set_notif')}</p>
+          <div class="glass-card divide-y divide-black/5 dark:divide-white/5 mb-4">
+            ${notifItems.map(([key, label]) => `
+              <div class="p-3.5 flex items-center justify-between text-sm">
+                <span>${label}</span>
+                <div onclick="toggleNotif('${key}')" class="switch-track ${state.notifs[key] ? 'is-on' : ''}" role="switch" aria-checked="${state.notifs[key]}">
+                  <div class="switch-thumb"></div>
+                </div>
+              </div>
+            `).join('')}
+          </div>
+
+          <p class="text-xs font-semibold text-[#4E6659] dark:text-[#8FA899] px-2 mb-1.5">${t('set_privacy')}</p>
+          <div class="glass-card divide-y divide-black/5 dark:divide-white/5 mb-4">
+            <button onclick="showToast('${t('offline_full')}')" class="w-full p-3.5 flex items-center justify-between text-sm press-btn">
+              <span>${t('set_password')}</span>
+              <span class="text-xs text-[#4E6659] dark:text-[#8FA899]">${t('unavailable')}</span>
+            </button>
+            <button onclick="openModal('${t('set_session')}', '${t('offline_full')}')" class="w-full p-3.5 flex items-center justify-between text-sm press-btn">
+              <span>${t('set_session')}</span>
+            </button>
+            <button onclick="openModal('${t('set_policy')}', '${t('mod_empty_desc')}')" class="w-full p-3.5 flex items-center justify-between text-sm press-btn">
+              <span>${t('set_policy')}</span>
+            </button>
+          </div>
+
+          <p class="text-xs font-semibold text-[#4E6659] dark:text-[#8FA899] px-2 mb-1.5">${t('set_app')}</p>
+          <div class="glass-card divide-y divide-black/5 dark:divide-white/5 mb-2">
+            <button onclick="previewSlowLoader()" class="w-full p-3.5 flex items-center justify-between text-sm text-[#1B6B4A] dark:text-[#6FD49B] press-btn">
+              <span>${t('set_preview_loader')}</span>
+              <span class="mini-stairs-wave" aria-hidden="true">
+                <span class="mini-wave-bar mini-wave-bar-1" style="background: currentColor;"></span>
+                <span class="mini-wave-bar mini-wave-bar-2" style="background: currentColor;"></span>
+                <span class="mini-wave-bar mini-wave-bar-3" style="background: currentColor;"></span>
+              </span>
+            </button>
+            <button onclick="openModal('${t('set_about')}', 'Daraja 1.0.0 — ${t('welcome_sub')}')" class="w-full p-3.5 flex items-center justify-between text-sm press-btn">
+              <span>${t('set_about')}</span>
+              <span class="text-xs text-[#4E6659] dark:text-[#8FA899]">1.0.0</span>
+            </button>
+            <button onclick="openModal('${t('set_terms')}', '${t('cat_notice')}')" class="w-full p-3.5 flex items-center justify-between text-sm press-btn">
+              <span>${t('set_terms')}</span>
+            </button>
+            <button onclick="openModal('${t('set_help')}', '${t('offline_full')}')" class="w-full p-3.5 flex items-center justify-between text-sm press-btn">
+              <span>${t('set_help')}</span>
+            </button>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderScreen() {
+      const container = document.getElementById('screen-container');
+      const map = {
+        home: renderHome,
+        results: renderResults,
+        exams: renderExams,
+        timetable: renderTimetable,
+        card: renderStudentCard,
+        transport: renderTransport,
+        catering: renderCatering,
+        settings: renderSettings,
+      };
+      container.innerHTML = (map[state.screen] || renderHome)();
+      container.scrollTop = 0;
+    }
+
+    // Boot
+    window.addEventListener('DOMContentLoaded', () => {
+      applyTheme();
+      applyLanguage();
+      setupBottomNav();
+      setupAuthOverlays();
+
+      const loaderCloseBtn = document.getElementById('loader-close-btn');
+      if (loaderCloseBtn) loaderCloseBtn.addEventListener('click', hideDarajaLoader);
+
+      renderScreen();
+      requestAnimationFrame(() => positionLiquidPill({ instant: true }));
+      showSplash(true);
+
+      window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
+        if (state.theme === 'system') applyTheme();
+      });
+    });
+  </script>
+</body>
+</html>

@@ -215,8 +215,8 @@ fun TransportScreen(
             }
         }
 
-        // Search + Auto-suggest card (22.dp radius)
-        GlassCard(cornerRadius = 22.dp, contentPadding = 16.dp, modifier = Modifier.fillMaxWidth()) {
+        // Search + Auto-suggest card (24.dp radius)
+        GlassCard(cornerRadius = 24.dp, contentPadding = 16.dp, modifier = Modifier.fillMaxWidth()) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 OutlinedTextField(
                     value = searchQuery,
@@ -413,7 +413,7 @@ fun TransportScreen(
         }
 
         // Interactive Leaflet.js + OpenStreetMap Card
-        GlassCard(cornerRadius = 22.dp, contentPadding = 14.dp, modifier = Modifier.fillMaxWidth()) {
+        GlassCard(cornerRadius = 24.dp, contentPadding = 14.dp, modifier = Modifier.fillMaxWidth()) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -549,7 +549,7 @@ fun TransportScreen(
         // Departure Times for Selected Line
         val selectedLine = uiState.selectedBusLine
         if (selectedLine != null) {
-            GlassCard(cornerRadius = 22.dp, modifier = Modifier.fillMaxWidth()) {
+            GlassCard(cornerRadius = 24.dp, modifier = Modifier.fillMaxWidth()) {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -713,7 +713,7 @@ private fun BusLineCard(
 
     GlassCard(
         borderColorOverride = if (isSelected) palette.green else palette.border,
-        cornerRadius = 20.dp,
+        cornerRadius = 24.dp,
         contentPadding = 14.dp,
         onClick = onSelect,
         modifier = Modifier

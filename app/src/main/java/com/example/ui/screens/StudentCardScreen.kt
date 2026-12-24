@@ -69,6 +69,7 @@ import com.example.api.ProgresEndpoints
 import com.example.api.TransportStatus
 import com.example.i18n.AppLanguage
 import com.example.i18n.BidiText
+import com.example.ui.components.DarajaLogoMark
 import com.example.ui.components.GlassCard
 import com.example.ui.components.OfficialSourceHeader
 import com.example.ui.components.QrCodeCanvas
@@ -400,65 +401,74 @@ fun StudentCardScreen(
             )
         )
 
+        // 2-column frosted field tiles inside 24.dp GlassCard
         GlassCard(
-            cornerRadius = 22.dp,
-            contentPadding = 6.dp,
+            cornerRadius = 24.dp,
+            contentPadding = 12.dp,
             modifier = Modifier.fillMaxWidth()
         ) {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                rows.forEachIndexed { index, (label, value, isTabular) ->
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                rows.chunked(2).forEach { pair ->
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 13.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Text(
-                            text = label,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = palette.muted
-                        )
-                        Spacer(modifier = Modifier.width(12.dp))
-                        val isValidityRow = index == rows.lastIndex
-                        if (isValidityRow) {
+                        pair.forEach { (label, value, isTabular) ->
+                            val isValidityTile = label == rows.last().first
                             Box(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(if (isCurrentAcademicYear) palette.validatedBg else palette.dangerSoft)
-                                    .padding(horizontal = 10.dp, vertical = 4.dp)
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(palette.surface2)
+                                    .border(1.dp, palette.border, RoundedCornerShape(16.dp))
+                                    .padding(horizontal = 12.dp, vertical = 11.dp)
                             ) {
-                                Text(
-                                    text = value,
-                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = if (isCurrentAcademicYear) palette.validatedFg else palette.danger,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
+                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = palette.muted,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    if (isValidityTile) {
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(99.dp))
+                                                .background(if (isCurrentAcademicYear) palette.emeraldBg else palette.roseBg)
+                                                .padding(horizontal = 10.dp, vertical = 4.dp)
+                                        ) {
+                                            Text(
+                                                text = value,
+                                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                                color = if (isCurrentAcademicYear) palette.emeraldFg else palette.roseFg,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    } else {
+                                        Text(
+                                            text = value,
+                                            style = if (isTabular) TabularGradeTextStyle.copy(
+                                                fontWeight = FontWeight.Bold,
+                                                color = palette.ink
+                                            ) else MaterialTheme.typography.bodyMedium.copy(
+                                                fontWeight = FontWeight.Bold
+                                            ),
+                                            color = palette.ink,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
                             }
-                        } else {
-                            Text(
-                                text = value,
-                                style = if (isTabular) TabularGradeTextStyle.copy(
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = palette.ink
-                                ) else MaterialTheme.typography.bodyMedium.copy(
-                                    fontWeight = FontWeight.SemiBold
-                                ),
-                                color = palette.ink,
-                                textAlign = TextAlign.End,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f, fill = false)
-                            )
                         }
-                    }
-                    if (index < rows.lastIndex) {
-                        HorizontalDivider(
-                            thickness = 1.dp,
-                            color = palette.border,
-                            modifier = Modifier.padding(horizontal = 12.dp)
-                        )
+                        if (pair.size == 1) {
+                            Spacer(modifier = Modifier.weight(1f))
+                        }
                     }
                 }
             }
@@ -560,7 +570,7 @@ private fun StudentCardFront(
         decodeCardBase64Bitmap(uiState.institutionLogoBase64)
     }
 
-    val shape = RoundedCornerShape(24.dp)
+    val shape = RoundedCornerShape(28.dp)
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -613,16 +623,17 @@ private fun StudentCardFront(
                                 modifier = Modifier.fillMaxSize().padding(3.dp)
                             )
                         } else {
-                            Text(
-                                text = "د",
-                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                color = Color.White
+                            DarajaLogoMark(
+                                size = 34.dp,
+                                animated = false,
+                                showHalo = false,
+                                showSheen = false
                             )
                         }
                     }
                     Column {
                         Text(
-                            text = if (isArabic) "دارجة" else "Daraja",
+                            text = if (isArabic) "درجة" else "Daraja",
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                             color = Color.White
                         )
@@ -786,7 +797,7 @@ private fun StudentCardBack(
 ) {
     val strings = LocalDarajaStrings.current
     val palette = LocalDarajaPalette.current
-    val shape = RoundedCornerShape(24.dp)
+    val shape = RoundedCornerShape(28.dp)
 
     Box(
         modifier = Modifier

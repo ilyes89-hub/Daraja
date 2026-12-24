@@ -128,15 +128,15 @@ fun AuroraBackground(
 }
 
 /**
- * Tactile Daraja Card:
- * - Default 20.dp radius (pass 22.dp/24.dp for hero & grouped cards, 16.dp for item cards)
- * - Surface token with 1.dp emerald-tinted hairline border
+ * Frosted Daraja Glass Card:
+ * - Default 24.dp radius matching Daraja University App design system
+ * - Surface token (White @ 78% Light / #16221C @ 80% Dark) with 1.dp emerald-tinted hairline border
  */
 @Composable
 fun GlassCard(
     modifier: Modifier = Modifier,
     glowColor: Color? = null,
-    cornerRadius: Dp = 20.dp,
+    cornerRadius: Dp = 24.dp,
     contentPadding: Dp = 16.dp,
     backgroundColorOverride: Color? = null,
     backgroundBrush: Brush? = null,
@@ -148,8 +148,8 @@ fun GlassCard(
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (onClick != null && isPressed) 0.985f else 1f,
-        animationSpec = tween(durationMillis = 100),
+        targetValue = if (onClick != null && isPressed) 0.965f else 1f,
+        animationSpec = tween(durationMillis = 120),
         label = "daraja_card_press_scale"
     )
 
@@ -182,8 +182,7 @@ fun GlassCard(
 }
 
 /**
- * Solid matte tinted square icon badge (44.dp × 44.dp, 14.dp radius, 24.dp rounded icon).
- * Zero transparency — crisp high-contrast category color pairing.
+ * Tinted squircle icon badge (44.dp × 44.dp, 16.dp radius, 22.dp rounded icon).
  */
 @Composable
 fun MintIconBadge(
@@ -191,14 +190,14 @@ fun MintIconBadge(
     contentDescription: String? = null,
     modifier: Modifier = Modifier,
     containerSize: Dp = 44.dp,
-    iconSize: Dp = 24.dp,
-    cornerRadius: Dp = 14.dp,
+    iconSize: Dp = 22.dp,
+    cornerRadius: Dp = 16.dp,
     tint: Color? = null,
     backgroundColor: Color? = null
 ) {
-    val isDark = LocalIsDarkTheme.current
-    val resolvedBg = backgroundColor ?: if (isDark) MatteDarkTinted else BadgeAcademicBg
-    val resolvedTint = tint ?: if (isDark) MatteDarkPrimary else BadgeAcademicFg
+    val palette = com.example.ui.theme.LocalDarajaPalette.current
+    val resolvedBg = backgroundColor ?: palette.emeraldBg
+    val resolvedTint = tint ?: palette.emeraldFg
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
@@ -216,7 +215,7 @@ fun MintIconBadge(
 }
 
 /**
- * Clean Matte Screen Header (no decorative logos, crisp 44.dp rounded refresh button).
+ * Clean Screen Header with glass 44.dp rounded refresh button.
  */
 @Composable
 fun DarajaScreenHeader(
@@ -227,7 +226,7 @@ fun DarajaScreenHeader(
     onRefresh: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
-    val isDark = LocalIsDarkTheme.current
+    val palette = com.example.ui.theme.LocalDarajaPalette.current
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -239,8 +238,8 @@ fun DarajaScreenHeader(
         ) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
-                color = MaterialTheme.colorScheme.onSurface,
+                style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+                color = palette.ink,
                 modifier = Modifier.weight(1f)
             )
             if (onRefresh != null) {
@@ -253,18 +252,18 @@ fun DarajaScreenHeader(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
                             .size(44.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(if (isDark) MatteDarkTinted else BadgeSettingsBg)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(palette.greenSoft)
                             .border(
-                                BorderStroke(1.dp, if (isDark) MatteDarkBorder else MatteCardBorder),
-                                RoundedCornerShape(14.dp)
+                                BorderStroke(1.dp, palette.border),
+                                RoundedCornerShape(16.dp)
                             )
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Refresh,
                             contentDescription = strings.refreshData,
-                            tint = if (isDark) MatteDarkPrimary else BadgeSettingsFg,
-                            modifier = Modifier.size(24.dp)
+                            tint = palette.green,
+                            modifier = Modifier.size(22.dp)
                         )
                     }
                 }
@@ -275,7 +274,7 @@ fun DarajaScreenHeader(
             Text(
                 text = subtitle,
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = palette.muted
             )
         }
 

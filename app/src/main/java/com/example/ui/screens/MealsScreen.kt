@@ -39,6 +39,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -112,6 +113,7 @@ fun MealsScreen(
         }
     }
 
+    var mealTab by rememberSaveable { mutableIntStateOf(1) } // 0=Breakfast, 1=Lunch, 2=Dinner, 3=History
     var selectedDates by remember { mutableStateOf(setOf(availableDates.first().first)) }
     var selectedMealTypes by remember { mutableStateOf(setOf(2)) } // Lunch default
     var selectedDepotId by rememberSaveable { mutableStateOf<Int?>(null) }
@@ -250,30 +252,78 @@ fun MealsScreen(
             }
         }
 
-        // Smart Weekly Auto-Booking Section (works for residents & external students with wilaya only)
-        MealAutoBookSection(
-            config = uiState.mealAutoBookConfig,
-            depots = uiState.onouDepots,
-            isRunning = uiState.isAutoBookRunning,
-            feedbackMessage = uiState.autoBookFeedbackMessage,
-            feedbackIsError = uiState.autoBookFeedbackIsError,
-            onUpdateConfig = onUpdateAutoBookConfig,
-            onRunNow = onRunAutoBookNow
-        )
+        // 4-segment tab bar: Breakfast | Lunch | Dinner | Reservations History
+        val historyTabLabel = if (isArabic) "سجل الحجوزات" else "Historique"
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(18.dp))
+                .background(palette.surface2)
+                .border(1.dp, palette.border, RoundedCornerShape(18.dp))
+                .padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            listOf(
+                0 to strings.mealBreakfast,
+                1 to strings.mealLunch,
+                2 to strings.mealDinner,
+                3 to historyTabLabel
+            ).forEach { (tabIdx, label) ->
+                val active = mealTab == tabIdx
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(if (active) palette.green else Color.Transparent)
+                        .clickable {
+                            mealTab = tabIdx
+                            if (tabIdx in 0..2) {
+                                selectedMealTypes = setOf(tabIdx + 1)
+                            }
+                        }
+                        .padding(horizontal = 4.dp)
+                        .testTag("meal_tab_$tabIdx")
+                ) {
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium
+                        ),
+                        color = if (active) Color.White else palette.muted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
 
-        if (!hasWilayaOrResidence) {
-            AuroraStateIllustration(
-                title = strings.noResidenceForMeals,
-                accentColor = palette.pendingFg,
-                badgeBgColor = palette.pendingBg
+        if (mealTab in 0..2) {
+            // Smart Weekly Auto-Booking Section (works for residents & external students with wilaya only)
+            MealAutoBookSection(
+                config = uiState.mealAutoBookConfig,
+                depots = uiState.onouDepots,
+                isRunning = uiState.isAutoBookRunning,
+                feedbackMessage = uiState.autoBookFeedbackMessage,
+                feedbackIsError = uiState.autoBookFeedbackIsError,
+                onUpdateConfig = onUpdateAutoBookConfig,
+                onRunNow = onRunAutoBookNow
             )
-        } else {
-            // Booking Card (22.dp radius)
-            GlassCard(
-                cornerRadius = 22.dp,
-                contentPadding = 16.dp,
-                modifier = Modifier.fillMaxWidth()
-            ) {
+
+            if (!hasWilayaOrResidence) {
+                AuroraStateIllustration(
+                    title = strings.noResidenceForMeals,
+                    accentColor = palette.amberFg,
+                    badgeBgColor = palette.amberBg
+                )
+            } else {
+                // Booking Card (24.dp radius)
+                GlassCard(
+                    cornerRadius = 24.dp,
+                    contentPadding = 16.dp,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
                 Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     // Date selection (strictly tomorrow to today + 3, Algeria GMT+1)
                     Text(
@@ -287,16 +337,22 @@ fun MealsScreen(
                     ) {
                         availableDates.forEach { (iso, display) ->
                             val active = iso in selectedDates
+                            val activeMealType = mealTab + 1
+                            val isAlreadyBooked = uiState.mealReservations.any {
+                                it.dateReserve.startsWith(iso) && it.menuType == activeMealType
+                            }
+                            val statusFg = if (isAlreadyBooked) palette.skyFg else palette.emeraldFg
+                            val statusBg = if (isAlreadyBooked) palette.skyBg else palette.emeraldBg
                             Box(
                                 contentAlignment = Alignment.Center,
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(48.dp)
+                                    .height(58.dp)
                                     .clip(RoundedCornerShape(14.dp))
-                                    .background(if (active) palette.pendingFg else palette.surface2)
+                                    .background(if (active) palette.green else palette.surface2)
                                     .border(
                                         1.dp,
-                                        if (active) palette.pendingFg else palette.border,
+                                        if (active) palette.green else palette.border,
                                         RoundedCornerShape(14.dp)
                                     )
                                     .clickable {
@@ -308,13 +364,35 @@ fun MealsScreen(
                                     }
                                     .testTag("meal_date_$iso")
                             ) {
-                                Text(
-                                    text = BidiText.ltr(display),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (active) Color.White else palette.ink,
-                                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                                    maxLines = 1
-                                )
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    Text(
+                                        text = BidiText.ltr(display),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (active) Color.White else palette.ink,
+                                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                        maxLines = 1
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(99.dp))
+                                            .background(if (active) Color.White.copy(alpha = 0.22f) else statusBg)
+                                            .padding(horizontal = 6.dp, vertical = 1.dp)
+                                    ) {
+                                        Text(
+                                            text = if (isAlreadyBooked) {
+                                                if (isArabic) "محجوز" else "Réservé"
+                                            } else {
+                                                if (isArabic) "متاح" else "Dispo"
+                                            },
+                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                            color = if (active) Color.White else statusFg,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -468,6 +546,7 @@ fun MealsScreen(
                 }
             }
         }
+        }
 
         // Upcoming reservations list grouped by date
         Text(
@@ -497,8 +576,24 @@ fun MealsScreen(
                     )
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         items.forEach { res ->
+                            val isCancelled = !res.canDelete && res.dateReserve < availableDates.first().first
+                            val pillFg = when {
+                                isCancelled -> palette.roseFg
+                                res.canDelete -> palette.skyFg
+                                else -> palette.amberFg
+                            }
+                            val pillBg = when {
+                                isCancelled -> palette.roseBg
+                                res.canDelete -> palette.skyBg
+                                else -> palette.amberBg
+                            }
+                            val pillLabel = when {
+                                isCancelled -> if (isArabic) "ملغى" else "Annulé"
+                                res.canDelete -> if (isArabic) "محجوز" else "Réservé"
+                                else -> if (isArabic) "غير متاح" else "Passé"
+                            }
                             GlassCard(
-                                cornerRadius = 20.dp,
+                                cornerRadius = 24.dp,
                                 contentPadding = 14.dp,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
@@ -516,22 +611,40 @@ fun MealsScreen(
                                             contentAlignment = Alignment.Center,
                                             modifier = Modifier
                                                 .size(44.dp)
-                                                .clip(RoundedCornerShape(14.dp))
-                                                .background(palette.pendingBg)
+                                                .clip(RoundedCornerShape(16.dp))
+                                                .background(pillBg)
                                         ) {
                                             Icon(
                                                 imageVector = Icons.Rounded.Restaurant,
                                                 contentDescription = null,
-                                                tint = palette.pendingFg,
+                                                tint = pillFg,
                                                 modifier = Modifier.size(22.dp)
                                             )
                                         }
-                                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                            Text(
-                                                text = mealTypeLabel(res.menuType),
-                                                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
-                                                color = palette.ink
-                                            )
+                                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                            ) {
+                                                Text(
+                                                    text = mealTypeLabel(res.menuType),
+                                                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
+                                                    color = palette.ink
+                                                )
+                                                Box(
+                                                    modifier = Modifier
+                                                        .clip(RoundedCornerShape(99.dp))
+                                                        .background(pillBg)
+                                                        .padding(horizontal = 8.dp, vertical = 2.dp)
+                                                ) {
+                                                    Text(
+                                                        text = pillLabel,
+                                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                                        color = pillFg,
+                                                        maxLines = 1
+                                                    )
+                                                }
+                                            }
                                             val displayDepot = if (isArabic) {
                                                 res.depotNameAr ?: res.depotNameFr ?: res.depotName
                                             } else {

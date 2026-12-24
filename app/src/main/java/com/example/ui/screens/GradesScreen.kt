@@ -209,7 +209,7 @@ fun GradesScreen(
                     val moduleCount = transcript.bilanUes.sumOf { it.bilanMcs.size }
 
                     GlassCard(
-                        cornerRadius = 22.dp,
+                        cornerRadius = 24.dp,
                         contentPadding = 16.dp,
                         borderColorOverride = if (isSelected) palette.green.copy(alpha = 0.45f) else palette.border,
                         modifier = Modifier
@@ -303,13 +303,13 @@ fun GradesScreen(
                                 )
                             }
 
-                            // Full-width palette.greenSoft button ("عرض التفاصيل", 14.dp radius)
+                            // Full-width palette.greenSoft button ("عرض التفاصيل", 16.dp radius)
                             Box(
                                 contentAlignment = Alignment.Center,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(48.dp)
-                                    .clip(RoundedCornerShape(14.dp))
+                                    .clip(RoundedCornerShape(16.dp))
                                     .background(if (isSelected) palette.green else palette.greenSoft)
                                     .clickable { selectedSemesterIdx = index }
                                     .testTag("semester_details_btn_$index")
@@ -468,36 +468,138 @@ fun GradesScreen(
                             )
                         }
 
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            ue.bilanMcs.forEach { mc ->
-                                GlassCard(cornerRadius = 18.dp, modifier = Modifier.fillMaxWidth()) {
+                        // Structured Module Table: المقياس | المعامل | TD/TP | الامتحان | المعدل
+                        GlassCard(
+                            cornerRadius = 24.dp,
+                            contentPadding = 12.dp,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                // Table header
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(palette.surface2)
+                                        .padding(horizontal = 8.dp, vertical = 7.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = when (lang) {
+                                            AppLanguage.ARABIC -> "المقياس"
+                                            AppLanguage.FRENCH -> "Module"
+                                            AppLanguage.ENGLISH -> "Module"
+                                        },
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = palette.muted,
+                                        modifier = Modifier.weight(2.2f)
+                                    )
+                                    Text(
+                                        text = when (lang) {
+                                            AppLanguage.ARABIC -> "المعامل"
+                                            AppLanguage.FRENCH -> "Coef"
+                                            AppLanguage.ENGLISH -> "Coef"
+                                        },
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = palette.muted,
+                                        modifier = Modifier.weight(0.8f)
+                                    )
+                                    Text(
+                                        text = "TD/TP",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = palette.muted,
+                                        modifier = Modifier.weight(0.95f)
+                                    )
+                                    Text(
+                                        text = when (lang) {
+                                            AppLanguage.ARABIC -> "الامتحان"
+                                            AppLanguage.FRENCH -> "Exam"
+                                            AppLanguage.ENGLISH -> "Exam"
+                                        },
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = palette.muted,
+                                        modifier = Modifier.weight(0.95f)
+                                    )
+                                    Text(
+                                        text = when (lang) {
+                                            AppLanguage.ARABIC -> "المعدل"
+                                            AppLanguage.FRENCH -> "Moy."
+                                            AppLanguage.ENGLISH -> "Avg"
+                                        },
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = palette.muted,
+                                        modifier = Modifier.weight(0.95f)
+                                    )
+                                }
+
+                                ue.bilanMcs.forEachIndexed { rowIdx, mc ->
+                                    val mcName = if (isArabic) mc.mcLibelleAr else mc.mcLibelleFr
+                                    val normFr = mc.mcLibelleFr.trim().lowercase()
+                                    val normAr = mc.mcLibelleAr.trim().lowercase()
+                                    val ccMatch = uiState.continuousAssessments.firstOrNull { cc ->
+                                        val cFr = cc.rattachementMcMcLibelleFr.trim().lowercase()
+                                        val cAr = cc.rattachementMcMcLibelleAr.trim().lowercase()
+                                        (normFr.isNotEmpty() && cFr == normFr) || (normAr.isNotEmpty() && cAr == normAr)
+                                    }?.note?.rawText ?: strings.missingDash
+                                    val examMatch = uiState.examResults.firstOrNull { ex ->
+                                        val eFr = ex.mcLibelleFr.trim().lowercase()
+                                        val eAr = ex.mcLibelleAr.trim().lowercase()
+                                        (normFr.isNotEmpty() && eFr == normFr) || (normAr.isNotEmpty() && eAr == normAr)
+                                    }?.noteExamen?.rawText ?: strings.missingDash
+                                    val avgNum = mc.moyenneGenerale
+                                    val avgColor = when {
+                                        avgNum == null -> palette.muted
+                                        avgNum.numericValue >= 10.0 -> palette.emeraldFg
+                                        else -> palette.amberFg
+                                    }
+
                                     Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 8.dp, vertical = 6.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Column(
-                                            modifier = Modifier.weight(1f),
-                                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                                        ) {
-                                            val mcName = if (isArabic) mc.mcLibelleAr else mc.mcLibelleFr
-                                            Text(
-                                                text = BidiText.auto(mcName),
-                                                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
-                                                color = palette.ink,
-                                                maxLines = 2,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                            val coeffStr = mc.coefficient?.rawText ?: strings.missingDash
-                                            val credStr = mc.creditObtenu?.rawText ?: strings.missingDash
-                                            Text(
-                                                text = "${strings.coefficientShort}: ${BidiText.ltr(coeffStr)} • ${strings.creditShort}: ${BidiText.ltr(credStr)}",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = palette.muted
-                                            )
-                                        }
-                                        Spacer(modifier = Modifier.width(12.dp))
-                                        VerbatimGradeBadge(number = mc.moyenneGenerale)
+                                        Text(
+                                            text = BidiText.auto(mcName),
+                                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                                            color = palette.ink,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(2.2f).padding(end = 4.dp)
+                                        )
+                                        Text(
+                                            text = BidiText.ltr(mc.coefficient?.rawText ?: strings.missingDash),
+                                            style = TabularGradeTextStyle.copy(fontSize = 12.sp),
+                                            color = palette.muted,
+                                            modifier = Modifier.weight(0.8f)
+                                        )
+                                        Text(
+                                            text = BidiText.ltr(ccMatch),
+                                            style = TabularGradeTextStyle.copy(fontSize = 12.sp),
+                                            color = palette.skyFg,
+                                            modifier = Modifier.weight(0.95f)
+                                        )
+                                        Text(
+                                            text = BidiText.ltr(examMatch),
+                                            style = TabularGradeTextStyle.copy(fontSize = 12.sp),
+                                            color = palette.ink,
+                                            modifier = Modifier.weight(0.95f)
+                                        )
+                                        Text(
+                                            text = BidiText.ltr(avgNum?.rawText ?: strings.missingDash),
+                                            style = TabularGradeTextStyle.copy(
+                                                fontSize = 12.5.sp,
+                                                fontWeight = FontWeight.Bold
+                                            ),
+                                            color = avgColor,
+                                            modifier = Modifier.weight(0.95f)
+                                        )
+                                    }
+                                    if (rowIdx < ue.bilanMcs.lastIndex) {
+                                        androidx.compose.material3.HorizontalDivider(
+                                            thickness = 1.dp,
+                                            color = palette.border
+                                        )
                                     }
                                 }
                             }

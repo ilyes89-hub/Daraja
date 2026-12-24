@@ -12,20 +12,20 @@ import com.example.i18n.AppLanguage
 import com.example.i18n.AppTranslations
 
 private val DarkDarajaColorScheme = darkColorScheme(
-    primary = DarkDarajaPalette.green,
-    onPrimary = Color(0xFF062114),
-    secondary = DarkDarajaPalette.greenLight,
-    onSecondary = Color(0xFF062114),
-    tertiary = DarkDarajaPalette.coursFg,
+    primary = Color(0xFF2E7D52),
+    onPrimary = Color(0xFFECF5EE),
+    secondary = Color(0xFF6FD49B),
+    onSecondary = Color(0xFF0D1410),
+    tertiary = DarkDarajaPalette.skyFg,
     onTertiary = Color(0xFF032336),
     background = DarkDarajaPalette.bgBase,
     onBackground = DarkDarajaPalette.ink,
-    surface = DarkDarajaPalette.surface,
+    surface = Color(0xFF16221C),
     onSurface = DarkDarajaPalette.ink,
-    surfaceVariant = DarkDarajaPalette.surface2,
+    surfaceVariant = Color(0xFF1D2D25),
     onSurfaceVariant = DarkDarajaPalette.muted,
-    outline = Color(0xFF1E382C),
-    error = DarkDarajaPalette.danger,
+    outline = Color(0xFF253A30),
+    error = DarkDarajaPalette.roseFg,
     onError = Color(0xFF2D0A0C)
 )
 
@@ -34,16 +34,16 @@ private val LightDarajaColorScheme = lightColorScheme(
     onPrimary = Color.White,
     secondary = LightDarajaPalette.greenLight,
     onSecondary = Color.White,
-    tertiary = LightDarajaPalette.coursFg,
+    tertiary = LightDarajaPalette.skyFg,
     onTertiary = Color.White,
     background = LightDarajaPalette.bgBase,
     onBackground = LightDarajaPalette.ink,
-    surface = LightDarajaPalette.surface,
+    surface = Color(0xFFFFFFFF),
     onSurface = LightDarajaPalette.ink,
-    surfaceVariant = LightDarajaPalette.surface2,
+    surfaceVariant = LightDarajaPalette.bgTint,
     onSurfaceVariant = LightDarajaPalette.muted,
     outline = Color(0xFFD6EAE0),
-    error = LightDarajaPalette.danger,
+    error = LightDarajaPalette.roseFg,
     onError = Color.White
 )
 

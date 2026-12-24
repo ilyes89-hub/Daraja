@@ -1,8 +1,57 @@
 <?xml version="1.0" encoding="utf-8"?>
-<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
-    <item
-        android:width="66dp"
-        android:height="66dp"
-        android:drawable="@drawable/img_launcher_icon_fg_1794425011274"
-        android:gravity="center" />
-</layer-list>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Stepped-stairs Daraja mark scaled from 120x120 into the 66dp safe zone of 108x108 -->
+    <group
+        android:pivotX="60"
+        android:pivotY="60"
+        android:scaleX="0.78"
+        android:scaleY="0.78"
+        android:translateX="-6"
+        android:translateY="-6">
+        <!-- Step 1: (28, 72, 22, 16), rx=5, gradient #CFEADF -> #91CBAE @ 72% -->
+        <path
+            android:fillAlpha="0.72"
+            android:pathData="M33,72h12a5,5 0,0 1,5 5v6a5,5 0,0 1,-5 5h-12a5,5 0,0 1,-5 -5v-6a5,5 0,0 1,5 -5z">
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:startX="28"
+                    android:startY="72"
+                    android:endX="50"
+                    android:endY="88"
+                    android:type="linear">
+                    <item android:offset="0" android:color="#FFCFEADF" />
+                    <item android:offset="1" android:color="#FF91CBAE" />
+                </gradient>
+            </aapt:attr>
+        </path>
+        <!-- Step 2: (49, 54, 22, 34), rx=5, gradient #CFEADF -> #91CBAE @ 88% -->
+        <path
+            android:fillAlpha="0.88"
+            android:pathData="M54,54h12a5,5 0,0 1,5 5v24a5,5 0,0 1,-5 5h-12a5,5 0,0 1,-5 -5v-24a5,5 0,0 1,5 -5z">
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:startX="49"
+                    android:startY="54"
+                    android:endX="71"
+                    android:endY="88"
+                    android:type="linear">
+                    <item android:offset="0" android:color="#FFCFEADF" />
+                    <item android:offset="1" android:color="#FF91CBAE" />
+                </gradient>
+            </aapt:attr>
+        </path>
+        <!-- Step 3: (70, 34, 22, 54), rx=5, solid #FFFFFF -->
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M75,34h12a5,5 0,0 1,5 5v44a5,5 0,0 1,-5 5h-12a5,5 0,0 1,-5 -5v-44a5,5 0,0 1,5 -5z" />
+        <!-- Diamond accent above Step 1: M40 31 L46 37 L40 43 L34 37 Z, fill #A6D9BE -->
+        <path
+            android:fillColor="#FFA6D9BE"
+            android:pathData="M40,31L46,37L40,43L34,37Z" />
+    </group>
+</vector>

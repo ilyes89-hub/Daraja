@@ -33,8 +33,10 @@ import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.WarningAmber
+import androidx.compose.material.icons.rounded.Waves
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -73,6 +75,7 @@ import com.example.ui.components.AuroraStateIllustration
 import com.example.ui.components.DarajaLoadingSkeleton
 import com.example.ui.components.DarajaScreenHeader
 import com.example.ui.components.GlassCard
+import com.example.ui.components.MiniStairsWave
 import com.example.ui.components.OfficialSourceHeader
 import com.example.ui.components.VerbatimCircularAverageRing
 import com.example.ui.components.VerbatimGradeBadge
@@ -98,6 +101,8 @@ fun SettingsScreen(
     onToggleNotifications: (Boolean) -> Unit,
     onCheckGradesNow: () -> Unit,
     onOpenSubScreen: (DarajaSubScreen) -> Unit = {},
+    onReplaySplash: () -> Unit = {},
+    onPreviewLoader: () -> Unit = {},
     onWipeAndLogout: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -144,7 +149,7 @@ fun SettingsScreen(
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         DarajaScreenHeader(
-            title = if (isArabic) "المزيد" else strings.settingsScreenTitle,
+            title = if (isArabic) "الإعدادات" else strings.settingsScreenTitle,
             lastSyncedIso = uiState.lastSyncedIso,
             isStaleOffline = uiState.isStaleOffline
         )
@@ -157,7 +162,7 @@ fun SettingsScreen(
                 AppLanguage.ENGLISH -> "Account"
             }
         )
-        GlassCard(cornerRadius = 22.dp, contentPadding = 6.dp, modifier = Modifier.fillMaxWidth()) {
+        GlassCard(cornerRadius = 24.dp, contentPadding = 6.dp, modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.fillMaxWidth()) {
                 // Digital student card shortcut
                 SettingsActionRow(
@@ -189,9 +194,9 @@ fun SettingsScreen(
                 AppLanguage.ENGLISH -> "Appearance"
             }
         )
-        GlassCard(cornerRadius = 22.dp, contentPadding = 14.dp, modifier = Modifier.fillMaxWidth()) {
+        GlassCard(cornerRadius = 24.dp, contentPadding = 14.dp, modifier = Modifier.fillMaxWidth()) {
             Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                // Animated 44.dp × 26.dp pill Dark Mode toggle row
+                // Animated 46.dp × 26.dp pill Dark Mode toggle row
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -348,7 +353,7 @@ fun SettingsScreen(
 
         // 3. Notifications Group (الإشعارات)
         SettingsGroupTitle(text = strings.notificationsSection)
-        GlassCard(cornerRadius = 22.dp, contentPadding = 14.dp, modifier = Modifier.fillMaxWidth()) {
+        GlassCard(cornerRadius = 24.dp, contentPadding = 14.dp, modifier = Modifier.fillMaxWidth()) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -387,14 +392,10 @@ fun SettingsScreen(
                             )
                         }
                     }
-                    Switch(
+                    DarajaPillToggle(
                         checked = uiState.notificationsEnabled,
                         onCheckedChange = onToggleNotifications,
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = Color.White,
-                            checkedTrackColor = palette.green
-                        ),
-                        modifier = Modifier.testTag("notifications_toggle_switch")
+                        testTag = "notifications_toggle_switch"
                     )
                 }
 
@@ -424,7 +425,7 @@ fun SettingsScreen(
 
         // 4. Security & Privacy (الأمان والخصوصية)
         SettingsGroupTitle(text = strings.securitySection)
-        GlassCard(cornerRadius = 22.dp, contentPadding = 14.dp, modifier = Modifier.fillMaxWidth()) {
+        GlassCard(cornerRadius = 24.dp, contentPadding = 14.dp, modifier = Modifier.fillMaxWidth()) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -463,14 +464,10 @@ fun SettingsScreen(
                             )
                         }
                     }
-                    Switch(
+                    DarajaPillToggle(
                         checked = uiState.screenshotProtectionEnabled,
                         onCheckedChange = onToggleScreenshotProtection,
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = Color.White,
-                            checkedTrackColor = palette.green
-                        ),
-                        modifier = Modifier.testTag("flag_secure_toggle_switch")
+                        testTag = "flag_secure_toggle_switch"
                     )
                 }
 
@@ -594,7 +591,7 @@ fun SettingsScreen(
                 AppLanguage.ENGLISH -> "App"
             }
         )
-        GlassCard(cornerRadius = 22.dp, contentPadding = 14.dp, modifier = Modifier.fillMaxWidth()) {
+        GlassCard(cornerRadius = 24.dp, contentPadding = 14.dp, modifier = Modifier.fillMaxWidth()) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -626,6 +623,59 @@ fun SettingsScreen(
                             color = palette.muted
                         )
                     }
+                }
+
+                HorizontalDivider(thickness = 1.dp, color = palette.border)
+
+                // Replay Splash & Preview Loader actions
+                SettingsActionRow(
+                    icon = Icons.Rounded.PlayArrow,
+                    title = when (lang) {
+                        AppLanguage.ARABIC -> "إعادة عرض الشعار المتحرك"
+                        AppLanguage.FRENCH -> "Revoir l'animation d'accueil"
+                        AppLanguage.ENGLISH -> "Replay Animated Splash"
+                    },
+                    onClick = onReplaySplash,
+                    testTag = "settings_replay_splash_row"
+                )
+                HorizontalDivider(thickness = 1.dp, color = palette.border)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .clickable(onClick = onPreviewLoader)
+                        .padding(horizontal = 12.dp, vertical = 12.dp)
+                        .testTag("settings_preview_loader_row"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(RoundedCornerShape(13.dp))
+                            .background(palette.greenSoft)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Waves,
+                            contentDescription = null,
+                            tint = palette.green,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    Text(
+                        text = when (lang) {
+                            AppLanguage.ARABIC -> "معاينة حركة الانتظار"
+                            AppLanguage.FRENCH -> "Aperçu du chargement"
+                            AppLanguage.ENGLISH -> "Preview Loading Wave"
+                        },
+                        style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
+                        color = palette.ink,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    MiniStairsWave(color = palette.green)
                 }
 
                 // Mandatory Unofficial Disclaimer
@@ -801,7 +851,7 @@ private fun SettingsActionRow(
 }
 
 /**
- * Custom animated 44.dp × 26.dp pill toggle with 48.dp minimum interactive target.
+ * Custom animated 46.dp × 26.dp pill toggle with 48.dp minimum interactive target.
  */
 @Composable
 private fun DarajaPillToggle(
@@ -815,7 +865,7 @@ private fun DarajaPillToggle(
         label = "pill_track_color"
     )
     val thumbOffset by animateDpAsState(
-        targetValue = if (checked) 18.dp else 0.dp,
+        targetValue = if (checked) 20.dp else 0.dp,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioMediumBouncy,
             stiffness = Spring.StiffnessMedium
@@ -827,7 +877,7 @@ private fun DarajaPillToggle(
         contentAlignment = Alignment.Center,
         modifier = Modifier
             .minimumInteractiveComponentSize()
-            .size(width = 44.dp, height = 26.dp)
+            .size(width = 46.dp, height = 26.dp)
             .clip(RoundedCornerShape(99.dp))
             .background(trackColor)
             .clickable { onCheckedChange(!checked) }

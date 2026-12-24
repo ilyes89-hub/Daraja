@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
@@ -10,329 +11,480 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Replay
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathMeasure
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.scale
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.example.i18n.AppLanguage
+import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.LocalDarajaPalette
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
- * Animated Daraja (دارجة) 120×120 vector logo mark in Compose Canvas:
- * - Outer right arc: M60 16 C84 16 104 36 104 60 C104 84 84 104 60 104,
- *   stroke gradient #1DBF6E → #0D8A4F, 5.dp rounded cap, animated draw-in.
- * - Stylized rounded "D" body gradient #1DBF6E → #0D8A4F → #0A6B3D with spring pop.
- * - White inner cutout + horizontal green dash inside (#0D8A4F, animated draw-in).
- * - Top floating spark dot at (60, 16) with soft halo pulse.
+ * Exact Daraja (درجة) 120×120 stepped-stairs vector logo mark in Compose Canvas:
+ * - Rounded square (rx=30, rect 8,8,104,104) with gradient #1B6B4A -> #114831 & inner white 20% border
+ * - Step 1: (28, 72, 22, 16) rx=5, gradient #CFEADF -> #91CBAE @ 72%
+ * - Step 2: (49, 54, 22, 34) rx=5, gradient #CFEADF -> #91CBAE @ 88%
+ * - Step 3: (70, 34, 22, 54) rx=5, solid #FFFFFF
+ * - Diamond accent above Step 1: M40 31 L46 37 L40 43 L34 37 Z, fill #A6D9BE
  */
 @Composable
 fun DarajaLogoMark(
-    size: Dp = 120.dp,
+    size: Dp = 112.dp,
     animated: Boolean = true,
-    showHalo: Boolean = true,
+    showHalo: Boolean = false,
+    showSheen: Boolean = false,
+    animationKey: Int = 0,
     modifier: Modifier = Modifier
 ) {
-    val palette = LocalDarajaPalette.current
     val reducedMotion = rememberReducedMotion()
     val shouldAnimate = animated && !reducedMotion
 
-    val arcProgress = remember { Animatable(if (shouldAnimate) 0f else 1f) }
-    val bodyScale = remember { Animatable(if (shouldAnimate) 0f else 1f) }
-    val dashProgress = remember { Animatable(if (shouldAnimate) 0f else 1f) }
-    val sparkAlpha = remember { Animatable(if (shouldAnimate) 0f else 1f) }
+    val step1Anim = remember(animationKey) { Animatable(if (shouldAnimate) 0f else 1f) }
+    val step2Anim = remember(animationKey) { Animatable(if (shouldAnimate) 0f else 1f) }
+    val step3Anim = remember(animationKey) { Animatable(if (shouldAnimate) 0f else 1f) }
+    val diamondAnim = remember(animationKey) { Animatable(if (shouldAnimate) 0f else 1f) }
 
-    LaunchedEffect(shouldAnimate) {
-        if (!shouldAnimate) return@LaunchedEffect
+    LaunchedEffect(shouldAnimate, animationKey) {
+        if (!shouldAnimate) {
+            step1Anim.snapTo(1f)
+            step2Anim.snapTo(1f)
+            step3Anim.snapTo(1f)
+            diamondAnim.snapTo(1f)
+            return@LaunchedEffect
+        }
         launch {
-            arcProgress.animateTo(
-                targetValue = 1f,
-                animationSpec = tween(durationMillis = 720, easing = FastOutSlowInEasing)
+            delay(80)
+            step1Anim.animateTo(
+                1f,
+                spring(dampingRatio = 0.62f, stiffness = Spring.StiffnessMediumLow)
             )
         }
         launch {
-            delay(180)
-            bodyScale.animateTo(
-                targetValue = 1f,
-                animationSpec = spring(
-                    dampingRatio = Spring.DampingRatioMediumBouncy,
-                    stiffness = Spring.StiffnessMediumLow
-                )
+            delay(220)
+            step2Anim.animateTo(
+                1f,
+                spring(dampingRatio = 0.62f, stiffness = Spring.StiffnessMediumLow)
             )
         }
         launch {
-            delay(460)
-            dashProgress.animateTo(
-                targetValue = 1f,
-                animationSpec = tween(durationMillis = 420, easing = FastOutSlowInEasing)
+            delay(360)
+            step3Anim.animateTo(
+                1f,
+                spring(dampingRatio = 0.60f, stiffness = Spring.StiffnessMediumLow)
             )
         }
         launch {
-            delay(540)
-            sparkAlpha.animateTo(
-                targetValue = 1f,
-                animationSpec = tween(durationMillis = 360)
+            delay(520)
+            diamondAnim.animateTo(
+                1f,
+                spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMedium)
             )
         }
     }
 
-    val infinite = rememberInfiniteTransition(label = "daraja_logo_pulse")
+    val infinite = rememberInfiniteTransition(label = "daraja_logo_ambient")
     val haloScale by infinite.animateFloat(
-        initialValue = 0.92f,
-        targetValue = 1.10f,
+        initialValue = 0.90f,
+        targetValue = 1.12f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1900, easing = FastOutSlowInEasing),
+            animation = tween(durationMillis = 2000, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse
         ),
-        label = "daraja_halo_scale"
+        label = "logo_halo_scale"
     )
     val haloAlpha by infinite.animateFloat(
-        initialValue = 0.16f,
+        initialValue = 0.14f,
         targetValue = 0.34f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1900, easing = FastOutSlowInEasing),
+            animation = tween(durationMillis = 2000, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse
         ),
-        label = "daraja_halo_alpha"
+        label = "logo_halo_alpha"
     )
-
-    val effectiveHaloScale = if (reducedMotion) 1f else haloScale
-    val effectiveHaloAlpha = if (reducedMotion) 0.22f else haloAlpha
+    val sheenOffset by infinite.animateFloat(
+        initialValue = -0.8f,
+        targetValue = 1.8f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 2900, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "logo_sheen"
+    )
 
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier.size(size)
     ) {
         if (showHalo) {
+            val hScale = if (reducedMotion) 1f else haloScale
+            val hAlpha = if (reducedMotion) 0.2f else haloAlpha
             Canvas(modifier = Modifier.fillMaxSize()) {
-                val radius = this.size.minDimension * 0.48f * effectiveHaloScale
+                val radius = this.size.minDimension * 0.58f * hScale
                 drawCircle(
                     brush = Brush.radialGradient(
                         colors = listOf(
-                            Color(0xFF1DBF6E).copy(alpha = effectiveHaloAlpha),
+                            Color(0xFF6FD49B).copy(alpha = hAlpha),
+                            Color(0xFF2E7D52).copy(alpha = hAlpha * 0.35f),
                             Color.Transparent
                         ),
-                        center = Offset(this.size.width / 2f, this.size.height / 2f),
+                        center = center,
                         radius = radius
                     ),
                     radius = radius,
-                    center = Offset(this.size.width / 2f, this.size.height / 2f)
+                    center = center
                 )
             }
         }
 
         Canvas(modifier = Modifier.fillMaxSize()) {
             val s = this.size.minDimension / 120f
-            fun p(x: Float, y: Float) = Offset(x * s, y * s)
+            val rxOuter = 30f * s
+            val outerLeft = 8f * s
+            val outerTop = 8f * s
+            val outerSize = 104f * s
 
-            // 1. Outer right arc: M60 16 C84 16 104 36 104 60 C104 84 84 104 60 104
-            val fullArc = Path().apply {
-                moveTo(60f * s, 16f * s)
-                cubicTo(84f * s, 16f * s, 104f * s, 36f * s, 104f * s, 60f * s)
-                cubicTo(104f * s, 84f * s, 84f * s, 104f * s, 60f * s, 104f * s)
-            }
-            val arcMeasure = PathMeasure().apply { setPath(fullArc, false) }
-            val drawnArc = Path()
-            arcMeasure.getSegment(0f, arcMeasure.length * arcProgress.value, drawnArc, true)
-
-            drawPath(
-                path = drawnArc,
+            // Outer rounded square (#1B6B4A -> #114831)
+            drawRoundRect(
                 brush = Brush.linearGradient(
-                    colors = listOf(Color(0xFF1DBF6E), Color(0xFF0D8A4F)),
-                    start = p(60f, 16f),
-                    end = p(60f, 104f)
+                    colors = listOf(Color(0xFF1B6B4A), Color(0xFF114831)),
+                    start = Offset(outerLeft, outerTop),
+                    end = Offset(outerLeft + outerSize, outerTop + outerSize)
                 ),
-                style = Stroke(width = 5.dp.toPx() * (s / (this.density)).coerceIn(0.65f, 1.15f), cap = StrokeCap.Round)
+                topLeft = Offset(outerLeft, outerTop),
+                size = Size(outerSize, outerSize),
+                cornerRadius = CornerRadius(rxOuter, rxOuter)
             )
 
-            // 2. Stylized rounded "D" body with spring pop
-            val pop = bodyScale.value.coerceAtLeast(0.01f)
-            scale(scale = pop, pivot = p(60f, 60f)) {
-                val dBody = Path().apply {
-                    moveTo(32f * s, 28f * s)
-                    lineTo(58f * s, 28f * s)
-                    cubicTo(78f * s, 28f * s, 91f * s, 41f * s, 91f * s, 60f * s)
-                    cubicTo(91f * s, 79f * s, 78f * s, 92f * s, 58f * s, 92f * s)
-                    lineTo(32f * s, 92f * s)
-                    cubicTo(27.5f * s, 92f * s, 25f * s, 89f * s, 25f * s, 84f * s)
-                    lineTo(25f * s, 36f * s)
-                    cubicTo(25f * s, 31f * s, 27.5f * s, 28f * s, 32f * s, 28f * s)
-                    close()
+            // Clip inside square for bars + sheen
+            val outerPath = Path().apply {
+                addRoundRect(
+                    androidx.compose.ui.geometry.RoundRect(
+                        left = outerLeft,
+                        top = outerTop,
+                        right = outerLeft + outerSize,
+                        bottom = outerTop + outerSize,
+                        cornerRadius = CornerRadius(rxOuter, rxOuter)
+                    )
+                )
+            }
+
+            clipPath(outerPath) {
+                val stepBrush = Brush.linearGradient(
+                    colors = listOf(Color(0xFFCFEADF), Color(0xFF91CBAE)),
+                    start = Offset(28f * s, 54f * s),
+                    end = Offset(71f * s, 88f * s)
+                )
+
+                // Step 1: (28, 72, 22, 16) rx=5, alpha 0.72
+                val p1 = step1Anim.value.coerceIn(0f, 1.15f)
+                val h1 = (16f * p1.coerceAtLeast(0f)) * s
+                val y1 = (88f * s) - h1
+                if (h1 > 0.5f) {
+                    drawRoundRect(
+                        brush = stepBrush,
+                        topLeft = Offset(28f * s, y1),
+                        size = Size(22f * s, h1),
+                        cornerRadius = CornerRadius(5f * s, 5f * s),
+                        alpha = 0.72f * p1.coerceIn(0f, 1f)
+                    )
                 }
-                drawPath(
-                    path = dBody,
-                    brush = Brush.linearGradient(
-                        colors = listOf(
-                            Color(0xFF1DBF6E),
-                            Color(0xFF0D8A4F),
-                            Color(0xFF0A6B3D)
+
+                // Step 2: (49, 54, 22, 34) rx=5, alpha 0.88
+                val p2 = step2Anim.value.coerceIn(0f, 1.15f)
+                val h2 = (34f * p2.coerceAtLeast(0f)) * s
+                val y2 = (88f * s) - h2
+                if (h2 > 0.5f) {
+                    drawRoundRect(
+                        brush = stepBrush,
+                        topLeft = Offset(49f * s, y2),
+                        size = Size(22f * s, h2),
+                        cornerRadius = CornerRadius(5f * s, 5f * s),
+                        alpha = 0.88f * p2.coerceIn(0f, 1f)
+                    )
+                }
+
+                // Step 3: (70, 34, 22, 54) rx=5, solid #FFFFFF
+                val p3 = step3Anim.value.coerceIn(0f, 1.15f)
+                val h3 = (54f * p3.coerceAtLeast(0f)) * s
+                val y3 = (88f * s) - h3
+                if (h3 > 0.5f) {
+                    drawRoundRect(
+                        color = Color.White,
+                        topLeft = Offset(70f * s, y3),
+                        size = Size(22f * s, h3),
+                        cornerRadius = CornerRadius(5f * s, 5f * s),
+                        alpha = p3.coerceIn(0f, 1f)
+                    )
+                }
+
+                // Diamond accent above Step 1: M40 31 L46 37 L40 43 L34 37 Z, fill #A6D9BE
+                val pd = diamondAnim.value.coerceIn(0f, 1.2f)
+                if (pd > 0.02f) {
+                    val riseY = (1f - pd.coerceIn(0f, 1f)) * 10f * s
+                    translate(top = riseY) {
+                        val diamond = Path().apply {
+                            moveTo(40f * s, 31f * s)
+                            lineTo(46f * s, 37f * s)
+                            lineTo(40f * s, 43f * s)
+                            lineTo(34f * s, 37f * s)
+                            close()
+                        }
+                        drawPath(
+                            path = diamond,
+                            color = Color(0xFFA6D9BE),
+                            alpha = pd.coerceIn(0f, 1f)
+                        )
+                    }
+                }
+
+                // Optional subtle diagonal sheen sweep
+                if (showSheen && !reducedMotion) {
+                    val bandX = sheenOffset * this.size.width
+                    drawRect(
+                        brush = Brush.linearGradient(
+                            colors = listOf(
+                                Color.Transparent,
+                                Color.White.copy(alpha = 0.22f),
+                                Color.Transparent
+                            ),
+                            start = Offset(bandX - 28f * s, 0f),
+                            end = Offset(bandX + 28f * s, 60f * s)
                         ),
-                        start = p(25f, 28f),
-                        end = p(91f, 92f)
-                    )
-                )
-
-                // White inner cutout
-                val dCutout = Path().apply {
-                    moveTo(43f * s, 43f * s)
-                    lineTo(57f * s, 43f * s)
-                    cubicTo(68f * s, 43f * s, 74f * s, 50f * s, 74f * s, 60f * s)
-                    cubicTo(74f * s, 70f * s, 68f * s, 77f * s, 57f * s, 77f * s)
-                    lineTo(43f * s, 77f * s)
-                    close()
-                }
-                drawPath(
-                    path = dCutout,
-                    color = if (palette.isDark) Color(0xFF12201A) else Color.White
-                )
-
-                // Horizontal green dash inside cutout (animated draw-in)
-                val dashStartX = 48f * s
-                val dashEndX = dashStartX + (19f * s * dashProgress.value)
-                if (dashProgress.value > 0.02f) {
-                    drawLine(
-                        color = if (palette.isDark) Color(0xFF1DBF6E) else Color(0xFF0D8A4F),
-                        start = Offset(dashStartX, 60f * s),
-                        end = Offset(dashEndX, 60f * s),
-                        strokeWidth = 5.5f * s,
-                        cap = StrokeCap.Round
+                        size = this.size
                     )
                 }
             }
 
-            // 3. Top floating spark dot at (60, 16) with soft halo pulse
-            val spAlpha = sparkAlpha.value
-            if (spAlpha > 0.01f) {
-                val sparkCenter = p(60f, 16f)
-                drawCircle(
-                    color = Color(0xFF1DBF6E).copy(alpha = 0.28f * spAlpha * (if (reducedMotion) 1f else haloScale)),
-                    radius = 9.5f * s * (if (reducedMotion) 1f else haloScale),
-                    center = sparkCenter
-                )
-                drawCircle(
-                    color = Color(0xFF2EE08A).copy(alpha = spAlpha),
-                    radius = 5f * s,
-                    center = sparkCenter
-                )
-                drawCircle(
-                    color = Color.White.copy(alpha = 0.85f * spAlpha),
-                    radius = 1.9f * s,
-                    center = Offset(sparkCenter.x - 1.2f * s, sparkCenter.y - 1.2f * s)
-                )
-            }
+            // Inner white 20% border stroke
+            drawRoundRect(
+                color = Color.White.copy(alpha = 0.20f),
+                topLeft = Offset(outerLeft, outerTop),
+                size = Size(outerSize, outerSize),
+                cornerRadius = CornerRadius(rxOuter, rxOuter),
+                style = Stroke(width = 1.5f * s)
+            )
         }
     }
 }
 
 /**
- * Styled wordmark "دارجة" with "جة" highlighted in emerald green.
+ * Exact brand wordmark: درجة | Daraja
  */
 @Composable
 fun DarajaWordmark(
-    fontSize: TextUnit = 34.sp,
+    fontSize: TextUnit = 26.sp,
+    compact: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val palette = LocalDarajaPalette.current
-    Text(
-        text = buildAnnotatedString {
-            withStyle(SpanStyle(color = palette.ink, fontWeight = FontWeight.Bold)) {
-                append("دار")
-            }
-            withStyle(SpanStyle(color = palette.green, fontWeight = FontWeight.Bold)) {
-                append("جة")
-            }
-        },
-        style = MaterialTheme.typography.headlineLarge.copy(
-            fontSize = fontSize,
-            lineHeight = fontSize * 1.18f,
-            fontWeight = FontWeight.Bold
-        ),
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(if (compact) 6.dp else 8.dp),
         modifier = modifier
-    )
+    ) {
+        Text(
+            text = "درجة",
+            style = MaterialTheme.typography.titleLarge.copy(
+                fontSize = fontSize,
+                fontWeight = FontWeight.Bold,
+                lineHeight = fontSize * 1.18f
+            ),
+            color = palette.ink,
+            maxLines = 1
+        )
+        Box(
+            modifier = Modifier
+                .width(1.dp)
+                .height((fontSize.value * 0.72f).dp)
+                .background(palette.border.copy(alpha = 0.55f))
+        )
+        Text(
+            text = "Daraja",
+            style = MaterialTheme.typography.titleMedium.copy(
+                fontSize = fontSize * 0.76f,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 0.2.sp
+            ),
+            color = palette.green,
+            maxLines = 1
+        )
+    }
 }
 
 /**
- * Home header brand row: pulsing 8.dp green dot + "دارجة".
+ * Compact header brand row with stepped-stairs mark + "درجة | Daraja".
  */
 @Composable
 fun DarajaBrandMarkRow(modifier: Modifier = Modifier) {
-    val palette = LocalDarajaPalette.current
-    val reducedMotion = rememberReducedMotion()
-    val infinite = rememberInfiniteTransition(label = "brand_dot_pulse")
-    val dotScale by infinite.animateFloat(
-        initialValue = 0.88f,
-        targetValue = 1.24f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1200, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "brand_dot_scale"
-    )
-    val scaleVal = if (reducedMotion) 1f else dotScale
-
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         modifier = modifier
     ) {
-        Box(contentAlignment = Alignment.Center, modifier = Modifier.size(16.dp)) {
-            Box(
-                modifier = Modifier
-                    .size(14.dp * scaleVal)
-                    .clip(CircleShape)
-                    .background(palette.green.copy(alpha = 0.22f))
-            )
-            Box(
-                modifier = Modifier
-                    .size(8.dp)
-                    .clip(CircleShape)
-                    .background(palette.green)
-            )
-        }
-        DarajaWordmark(fontSize = 19.sp)
+        DarajaLogoMark(
+            size = 30.dp,
+            animated = false,
+            showHalo = false
+        )
+        DarajaWordmark(fontSize = 17.sp, compact = true)
     }
 }
 
 /**
- * Animated 2.2s Splash Screen shown on app launch before Login or Home.
+ * Top app header bar displayed inside authenticated screens:
+ * - Start: Stepped logo + "درجة | Daraja"
+ * - End: Live connection status pill (green when connected, amber when offline/cached)
+ */
+@Composable
+fun DarajaTopHeaderBar(
+    isOnline: Boolean,
+    isSyncing: Boolean = false,
+    modifier: Modifier = Modifier
+) {
+    val palette = LocalDarajaPalette.current
+    val lang = LocalAppLanguage.current
+
+    val pillBg = if (isOnline) palette.emeraldBg else palette.amberBg
+    val pillFg = if (isOnline) palette.emeraldFg else palette.amberFg
+    val statusText = when {
+        isSyncing -> when (lang) {
+            AppLanguage.ARABIC -> "جارٍ المزامنة"
+            AppLanguage.FRENCH -> "Synchro..."
+            AppLanguage.ENGLISH -> "Syncing..."
+        }
+        isOnline -> when (lang) {
+            AppLanguage.ARABIC -> "متصل"
+            AppLanguage.FRENCH -> "En ligne"
+            AppLanguage.ENGLISH -> "Connected"
+        }
+        else -> when (lang) {
+            AppLanguage.ARABIC -> "غير متصل"
+            AppLanguage.FRENCH -> "Hors ligne"
+            AppLanguage.ENGLISH -> "Offline"
+        }
+    }
+
+    val reducedMotion = rememberReducedMotion()
+    val infinite = rememberInfiniteTransition(label = "conn_dot_pulse")
+    val dotAlpha by infinite.animateFloat(
+        initialValue = 0.55f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1200, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "conn_dot_alpha"
+    )
+
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(bottom = 12.dp)
+            .testTag("daraja_top_header")
+    ) {
+        DarajaBrandMarkRow()
+
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier
+                .clip(RoundedCornerShape(999.dp))
+                .background(pillBg)
+                .border(
+                    BorderStroke(1.dp, pillFg.copy(alpha = 0.22f)),
+                    shape = RoundedCornerShape(999.dp)
+                )
+                .padding(horizontal = 11.dp, vertical = 6.dp)
+                .testTag("connection_status_badge")
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(8.dp)
+                    .alpha(if (reducedMotion) 1f else dotAlpha)
+                    .clip(CircleShape)
+                    .background(pillFg)
+            )
+            Text(
+                text = statusText,
+                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                color = pillFg,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+/**
+ * Animated 2.35s Splash Screen with ambient green blur orbs, pulsing ring,
+ * sequential spring rise of the stepped-stairs emblem, replay & continue controls.
  */
 @Composable
 fun DarajaSplashScreen(
@@ -340,69 +492,444 @@ fun DarajaSplashScreen(
     modifier: Modifier = Modifier
 ) {
     val palette = LocalDarajaPalette.current
-    val progress = remember { Animatable(0f) }
-    val textAlpha = remember { Animatable(0f) }
+    val lang = LocalAppLanguage.current
+    val reducedMotion = rememberReducedMotion()
+    var replayKey by remember { mutableIntStateOf(0) }
+    val titleAlpha = remember(replayKey) { Animatable(if (reducedMotion) 1f else 0f) }
+    val leavingScale = remember(replayKey) { Animatable(1f) }
+    val leavingAlpha = remember(replayKey) { Animatable(1f) }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(replayKey) {
         launch {
-            delay(220)
-            textAlpha.animateTo(1f, tween(durationMillis = 480))
+            delay(360)
+            titleAlpha.animateTo(1f, tween(durationMillis = 480, easing = FastOutSlowInEasing))
         }
-        progress.animateTo(
-            targetValue = 1f,
-            animationSpec = tween(durationMillis = 2200, easing = LinearEasing)
-        )
+        delay(2350)
+        launch {
+            leavingScale.animateTo(0.95f, tween(durationMillis = 280))
+        }
+        leavingAlpha.animateTo(0f, tween(durationMillis = 280))
         onFinished()
+    }
+
+    val tagline = when (lang) {
+        AppLanguage.ARABIC -> "بوابة الطالب الجامعي الذكية"
+        AppLanguage.FRENCH -> "Portail étudiant universitaire intelligent"
+        AppLanguage.ENGLISH -> "Smart University Student Portal"
+    }
+    val replayLabel = when (lang) {
+        AppLanguage.ARABIC -> "إعادة العرض"
+        AppLanguage.FRENCH -> "Revoir"
+        AppLanguage.ENGLISH -> "Replay"
+    }
+    val continueLabel = when (lang) {
+        AppLanguage.ARABIC -> "متابعة"
+        AppLanguage.FRENCH -> "Continuer"
+        AppLanguage.ENGLISH -> "Continue"
     }
 
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
             .fillMaxSize()
+            .alpha(leavingAlpha.value)
             .background(palette.bgBrush)
-            .padding(24.dp)
+            .testTag("daraja_splash_screen")
     ) {
+        // Ambient soft green blur orbs
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .offset(x = 60.dp, y = (-40).dp)
+                .size(220.dp)
+                .blur(56.dp)
+                .clip(CircleShape)
+                .background(Color(0xFF6FD49B).copy(alpha = if (palette.isDark) 0.16f else 0.24f))
+        )
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .offset(x = (-70).dp, y = 40.dp)
+                .size(250.dp)
+                .blur(64.dp)
+                .clip(CircleShape)
+                .background(Color(0xFF2E7D52).copy(alpha = if (palette.isDark) 0.20f else 0.16f))
+        )
+
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
+            verticalArrangement = Arrangement.Center,
+            modifier = Modifier
+                .scale(leavingScale.value)
+                .padding(24.dp)
         ) {
             DarajaLogoMark(
-                size = 130.dp,
+                size = 112.dp,
                 animated = true,
-                showHalo = true
+                showHalo = true,
+                showSheen = true,
+                animationKey = replayKey
             )
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(22.dp))
             DarajaWordmark(
-                fontSize = 36.sp,
-                modifier = Modifier.alpha(textAlpha.value)
+                fontSize = 30.sp,
+                modifier = Modifier.alpha(titleAlpha.value)
             )
-            Spacer(modifier = Modifier.height(4.dp))
+            Spacer(modifier = Modifier.height(6.dp))
             Text(
-                text = "منصة الجامعة الذكية",
+                text = tagline,
                 style = MaterialTheme.typography.bodyMedium,
                 color = palette.muted,
-                modifier = Modifier.alpha(textAlpha.value)
+                textAlign = TextAlign.Center,
+                modifier = Modifier.alpha(titleAlpha.value)
             )
-            Spacer(modifier = Modifier.height(28.dp))
-            // Sliding green progress bar (130.dp × 3.dp)
-            Box(
-                modifier = Modifier
-                    .width(130.dp)
-                    .height(3.dp)
-                    .clip(RoundedCornerShape(99.dp))
-                    .background(palette.greenSoft)
+        }
+
+        // Bottom quick controls (Replay / Continue)
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(horizontal = 24.dp, vertical = 38.dp)
+                .alpha(titleAlpha.value)
+        ) {
+            OutlinedButton(
+                onClick = { replayKey += 1 },
+                shape = RoundedCornerShape(999.dp),
+                border = BorderStroke(1.dp, palette.border),
+                modifier = Modifier.height(48.dp)
             ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(progress.value.coerceIn(0f, 1f))
-                        .fillMaxHeight()
-                        .clip(RoundedCornerShape(99.dp))
-                        .background(
-                            Brush.horizontalGradient(
-                                colors = listOf(palette.greenLight, palette.green)
-                            )
-                        )
+                Icon(
+                    imageVector = Icons.Rounded.Replay,
+                    contentDescription = replayLabel,
+                    tint = palette.green,
+                    modifier = Modifier.size(18.dp)
                 )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = replayLabel,
+                    color = palette.ink,
+                    style = MaterialTheme.typography.labelLarge
+                )
+            }
+            Button(
+                onClick = onFinished,
+                shape = RoundedCornerShape(999.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Color(0xFF1B6B4A),
+                    contentColor = Color.White
+                ),
+                modifier = Modifier
+                    .height(48.dp)
+                    .testTag("splash_continue_button")
+            ) {
+                Text(
+                    text = continueLabel,
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Compact 3-bar ascending stairs wave indicator (for Login submit button & Settings preview).
+ */
+@Composable
+fun MiniStairsWave(
+    color: Color = Color.White,
+    modifier: Modifier = Modifier
+) {
+    val reducedMotion = rememberReducedMotion()
+    val infinite = rememberInfiniteTransition(label = "mini_stairs_wave")
+    val p1 by infinite.animateFloat(
+        initialValue = 0.45f,
+        targetValue = 1.0f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 520, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "mini_b1"
+    )
+    val p2 by infinite.animateFloat(
+        initialValue = 0.45f,
+        targetValue = 1.0f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 520, delayMillis = 120, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "mini_b2"
+    )
+    val p3 by infinite.animateFloat(
+        initialValue = 0.45f,
+        targetValue = 1.0f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 520, delayMillis = 240, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "mini_b3"
+    )
+
+    val s1 = if (reducedMotion) 1f else p1
+    val s2 = if (reducedMotion) 1f else p2
+    val s3 = if (reducedMotion) 1f else p3
+
+    Row(
+        verticalAlignment = Alignment.Bottom,
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
+        modifier = modifier.height(16.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .width(4.dp)
+                .height((7f * s1 + 2f).dp)
+                .clip(RoundedCornerShape(2.dp))
+                .background(color.copy(alpha = 0.72f))
+        )
+        Box(
+            modifier = Modifier
+                .width(4.dp)
+                .height((11f * s2 + 2f).dp)
+                .clip(RoundedCornerShape(2.dp))
+                .background(color.copy(alpha = 0.86f))
+        )
+        Box(
+            modifier = Modifier
+                .width(4.dp)
+                .height((15f * s3 + 1f).dp)
+                .clip(RoundedCornerShape(2.dp))
+                .background(color)
+        )
+    }
+}
+
+/**
+ * Branded Slow-Network Wave Loader ("موجة الدرجات"):
+ * - Glass dialog card (maxWidth = 268.dp, 30.dp radius)
+ * - 3 rising gradient wave bars (14.dp wide, heights 20/34/48.dp, #6FD49B -> #1B6B4A)
+ * - Breathing shadow underneath + close button
+ */
+@Composable
+fun DarajaSlowNetworkLoader(
+    visible: Boolean,
+    statusText: String? = null,
+    subText: String? = null,
+    onDismiss: () -> Unit
+) {
+    if (!visible) return
+    val palette = LocalDarajaPalette.current
+    val lang = LocalAppLanguage.current
+    val reducedMotion = rememberReducedMotion()
+
+    val resolvedStatus = statusText ?: when (lang) {
+        AppLanguage.ARABIC -> "موجة الدرجات"
+        AppLanguage.FRENCH -> "Chargement en cours"
+        AppLanguage.ENGLISH -> "Loading data"
+    }
+    val resolvedSub = subText ?: when (lang) {
+        AppLanguage.ARABIC -> "جارٍ جلب البيانات من خوادم الجامعة..."
+        AppLanguage.FRENCH -> "Récupération depuis les serveurs..."
+        AppLanguage.ENGLISH -> "Fetching from university servers..."
+    }
+
+    val infinite = rememberInfiniteTransition(label = "wave_loader")
+    val b1 by infinite.animateFloat(
+        initialValue = 0.42f,
+        targetValue = 1.0f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 680, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "wave_b1"
+    )
+    val b2 by infinite.animateFloat(
+        initialValue = 0.42f,
+        targetValue = 1.0f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 680, delayMillis = 150, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "wave_b2"
+    )
+    val b3 by infinite.animateFloat(
+        initialValue = 0.42f,
+        targetValue = 1.0f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 680, delayMillis = 300, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "wave_b3"
+    )
+    val shadowScale by infinite.animateFloat(
+        initialValue = 0.78f,
+        targetValue = 1.08f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 900, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "wave_shadow"
+    )
+
+    val waveBrush = Brush.verticalGradient(
+        colors = listOf(Color(0xFF6FD49B), Color(0xFF1B6B4A))
+    )
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            color = palette.surface.copy(alpha = if (palette.isDark) 0.94f else 0.95f),
+            shape = RoundedCornerShape(30.dp),
+            border = BorderStroke(1.dp, palette.border),
+            shadowElevation = 18.dp,
+            modifier = Modifier
+                .widthIn(max = 268.dp)
+                .fillMaxWidth(0.84f)
+                .testTag("slow_network_wave_loader")
+        ) {
+            Box(modifier = Modifier.fillMaxWidth()) {
+                IconButton(
+                    onClick = onDismiss,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(6.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = "Close",
+                        tint = palette.muted,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 24.dp, vertical = 28.dp)
+                ) {
+                    // 3 rising gradient wave bars (14.dp wide, 20 / 34 / 48.dp)
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Row(
+                            verticalAlignment = Alignment.Bottom,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.height(52.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .width(14.dp)
+                                    .height((20f * (if (reducedMotion) 1f else b1)).coerceAtLeast(10f).dp)
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(waveBrush)
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .width(14.dp)
+                                    .height((34f * (if (reducedMotion) 1f else b2)).coerceAtLeast(14f).dp)
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(waveBrush)
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .width(14.dp)
+                                    .height((48f * (if (reducedMotion) 1f else b3)).coerceAtLeast(18f).dp)
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(waveBrush)
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(10.dp))
+                        // Breathing ground shadow
+                        Box(
+                            modifier = Modifier
+                                .width(66.dp * (if (reducedMotion) 1f else shadowScale))
+                                .height(6.dp)
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(Color(0xFF1B6B4A).copy(alpha = if (palette.isDark) 0.36f else 0.18f))
+                        )
+                    }
+
+                    Text(
+                        text = resolvedStatus,
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        color = palette.ink,
+                        textAlign = TextAlign.Center
+                    )
+                    Text(
+                        text = resolvedSub,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = palette.muted,
+                        textAlign = TextAlign.Center
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Centered frosted overlay displayed briefly when switching app language (AR / FR / EN).
+ */
+@Composable
+fun DarajaLanguageTransitionOverlay(
+    visible: Boolean,
+    targetLanguage: AppLanguage,
+    modifier: Modifier = Modifier
+) {
+    val palette = LocalDarajaPalette.current
+    val pillLabel = when (targetLanguage) {
+        AppLanguage.ARABIC -> "العربية"
+        AppLanguage.FRENCH -> "Français"
+        AppLanguage.ENGLISH -> "English"
+    }
+
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn(tween(180)) + scaleIn(tween(220), initialScale = 0.94f),
+        exit = fadeOut(tween(220)) + scaleOut(tween(220), targetScale = 1.04f),
+        modifier = modifier
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .fillMaxSize()
+                .background(palette.bgBase.copy(alpha = if (palette.isDark) 0.78f else 0.82f))
+                .clickable(enabled = false) {}
+                .testTag("language_transition_overlay")
+        ) {
+            Surface(
+                color = palette.surface.copy(alpha = if (palette.isDark) 0.94f else 0.96f),
+                shape = RoundedCornerShape(28.dp),
+                border = BorderStroke(1.dp, palette.border),
+                shadowElevation = 16.dp
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                    modifier = Modifier.padding(horizontal = 36.dp, vertical = 28.dp)
+                ) {
+                    DarajaLogoMark(
+                        size = 76.dp,
+                        animated = true,
+                        showHalo = true,
+                        animationKey = targetLanguage.ordinal
+                    )
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(palette.greenSoft)
+                            .border(BorderStroke(1.dp, palette.green.copy(alpha = 0.25f)), RoundedCornerShape(999.dp))
+                            .padding(horizontal = 18.dp, vertical = 7.dp)
+                    ) {
+                        Text(
+                            text = pillLabel,
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                            color = palette.green
+                        )
+                    }
+                }
             }
         }
     }

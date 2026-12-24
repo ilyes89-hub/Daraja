@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -25,6 +26,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -32,13 +34,15 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -46,17 +50,19 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -76,6 +82,7 @@ import com.example.network.NetworkFailureCategory
 import com.example.ui.components.DarajaLogoMark
 import com.example.ui.components.DarajaWordmark
 import com.example.ui.components.GlassCard
+import com.example.ui.components.MiniStairsWave
 import com.example.ui.components.MintIconBadge
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.LocalDarajaPalette
@@ -84,13 +91,13 @@ import com.example.viewmodel.BannerNotice
 import com.example.viewmodel.DarajaUiState
 
 /**
- * Daraja Login Screen:
- * - Centered 100.dp animated logo with halo pulse
- * - "دارجة" (34.sp bold) & "منصة الجامعة الذكية"
- * - 54.dp height inputs (16.dp radius, 1.5.dp border with green focus ring + password toggle)
- * - Terms checkbox (22.dp, 7.dp radius)
- * - Full-width 56.dp gradient login button (#1DBF6E → #0D8A4F → #0A6B3D)
- * - Diagnostic summary shown below error banner when login fails
+ * Daraja (درجة) Login Screen:
+ * - Soft ambient green blur orbs
+ * - Top bar: AR/FR/EN pills + replay splash logo icon + theme toggle
+ * - 80.dp rounded 24.dp stepped-stairs logo with sheen sweep + درجة | Daraja
+ * - 24.dp glass form card with رقم التسجيل الجامعي, password + eye toggle, terms checkbox
+ * - #1B6B4A submit button with MiniStairsWave loader when signing in
+ * - Preserves diagnosticDetailText on login failure
  */
 @Composable
 fun LoginScreen(
@@ -98,6 +105,7 @@ fun LoginScreen(
     onLogin: (String, String) -> Unit,
     onSelectLanguage: (AppLanguage) -> Unit = {},
     onToggleTheme: (Boolean) -> Unit = {},
+    onReplaySplash: () -> Unit = {},
     onOpenContractAudit: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -112,6 +120,7 @@ fun LoginScreen(
     var showPassword by rememberSaveable { mutableStateOf(false) }
     var acceptedTerms by rememberSaveable { mutableStateOf(true) }
     var localValidationError by remember { mutableStateOf<String?>(null) }
+    var logoReplayKey by remember { mutableIntStateOf(0) }
 
     val errorLineText: String? = when (val notice = uiState.loginErrorNotice) {
         is BannerNotice.WrongCredentials -> strings.wrongCredentialsError
@@ -151,14 +160,19 @@ fun LoginScreen(
     val canSubmit = !uiState.isSigningIn && uiState.loginBackoffRemainingSeconds == 0 && acceptedTerms
 
     val termsLabel = when (lang) {
-        AppLanguage.ARABIC -> "أوافق على استخدام بياناتي للاتصال المباشر والآمن بمنصة PROGRES دون حفظ كلمة المرور"
-        AppLanguage.FRENCH -> "J'accepte la connexion directe et sécurisée à PROGRES sans enregistrer le mot de passe"
-        AppLanguage.ENGLISH -> "I agree to direct, secure PROGRES login without saving my password"
+        AppLanguage.ARABIC -> "تذكر الجلسة بأمان دون حفظ كلمة المرور"
+        AppLanguage.FRENCH -> "Rester connecté sans enregistrer le mot de passe"
+        AppLanguage.ENGLISH -> "Remember session securely without saving password"
     }
     val subtitleLabel = when (lang) {
-        AppLanguage.ARABIC -> "منصة الجامعة الذكية"
-        AppLanguage.FRENCH -> "Plateforme universitaire intelligente"
-        AppLanguage.ENGLISH -> "Smart University Companion"
+        AppLanguage.ARABIC -> "بوابة الطالب الجامعي الذكية"
+        AppLanguage.FRENCH -> "Portail étudiant universitaire intelligent"
+        AppLanguage.ENGLISH -> "Smart University Student Portal"
+    }
+    val regLabel = when (lang) {
+        AppLanguage.ARABIC -> "رقم التسجيل الجامعي"
+        AppLanguage.FRENCH -> "Numéro d'inscription"
+        AppLanguage.ENGLISH -> "Registration Number"
     }
 
     val submitAction = {
@@ -177,220 +191,340 @@ fun LoginScreen(
     }
 
     Box(
-        contentAlignment = Alignment.Center,
         modifier = modifier
             .fillMaxSize()
             .windowInsetsPadding(WindowInsets.safeDrawing)
             .imePadding()
-            .verticalScroll(scrollState)
-            .padding(horizontal = 20.dp, vertical = 16.dp)
     ) {
+        // Ambient green blur orbs
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .offset(x = 70.dp, y = (-40).dp)
+                .size(210.dp)
+                .blur(58.dp)
+                .clip(CircleShape)
+                .background(Color(0xFF6FD49B).copy(alpha = if (palette.isDark) 0.14f else 0.22f))
+        )
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .offset(x = (-70).dp, y = 40.dp)
+                .size(240.dp)
+                .blur(64.dp)
+                .clip(CircleShape)
+                .background(Color(0xFF2E7D52).copy(alpha = if (palette.isDark) 0.18f else 0.14f))
+        )
+
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(18.dp),
             modifier = Modifier
-                .fillMaxWidth()
-                .widthIn(max = 420.dp)
-                .padding(vertical = 12.dp)
+                .fillMaxSize()
+                .verticalScroll(scrollState)
+                .padding(horizontal = 20.dp, vertical = 12.dp)
         ) {
-            // Centered 100.dp animated logo with halo pulse + brand wordmark
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+            // Top controls bar: AR/FR/EN pills + replay logo icon + theme toggle
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 420.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                DarajaLogoMark(
-                    size = 100.dp,
-                    animated = true,
-                    showHalo = true
-                )
-                DarajaWordmark(fontSize = 34.sp)
-                Text(
-                    text = subtitleLabel,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = palette.muted,
-                    textAlign = TextAlign.Center
-                )
-            }
-
-            // Login Form Card
-            GlassCard(
-                cornerRadius = 24.dp,
-                contentPadding = 20.dp,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(palette.surface)
+                        .border(BorderStroke(1.dp, palette.border), RoundedCornerShape(999.dp))
+                        .padding(3.dp)
                 ) {
-                    Text(
-                        text = strings.loginTitle,
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                        color = palette.ink
-                    )
+                    listOf(
+                        AppLanguage.ARABIC to "AR",
+                        AppLanguage.FRENCH to "FR",
+                        AppLanguage.ENGLISH to "EN"
+                    ).forEach { (appLang, code) ->
+                        val active = lang == appLang
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .height(34.dp)
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(if (active) Color(0xFF1B6B4A) else Color.Transparent)
+                                .clickable { onSelectLanguage(appLang) }
+                                .padding(horizontal = 12.dp)
+                                .testTag("login_lang_${code.lowercase()}")
+                        ) {
+                            Text(
+                                text = code,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontWeight = FontWeight.Bold
+                                ),
+                                color = if (active) Color.White else palette.muted
+                            )
+                        }
+                    }
+                }
 
-                    DarajaInputField(
-                        value = username,
-                        onValueChange = {
-                            username = it
-                            localValidationError = null
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(
+                        onClick = {
+                            logoReplayKey += 1
+                            onReplaySplash()
                         },
-                        placeholder = strings.registrationNumberLabel,
-                        leadingIcon = Icons.Rounded.Person,
-                        keyboardOptions = KeyboardOptions(
-                            keyboardType = KeyboardType.Text,
-                            imeAction = ImeAction.Next
-                        ),
-                        modifier = Modifier.testTag("login_username_input")
-                    )
-
-                    DarajaInputField(
-                        value = password,
-                        onValueChange = {
-                            password = it
-                            localValidationError = null
-                        },
-                        placeholder = strings.passwordLabel,
-                        leadingIcon = Icons.Rounded.Lock,
-                        visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
-                        keyboardOptions = KeyboardOptions(
-                            keyboardType = KeyboardType.Password,
-                            imeAction = ImeAction.Done
-                        ),
-                        keyboardActions = KeyboardActions(
-                            onDone = {
-                                if (canSubmit) submitAction()
-                            }
-                        ),
-                        trailingContent = {
-                            IconButton(onClick = { showPassword = !showPassword }) {
-                                Icon(
-                                    imageVector = if (showPassword) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
-                                    contentDescription = if (showPassword) strings.hidePasswordLabel else strings.showPasswordLabel,
-                                    tint = palette.muted,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                            }
-                        },
-                        modifier = Modifier.testTag("login_password_input")
-                    )
-
-                    // Terms checkbox (22.dp, 7.dp radius) with 48.dp touch target row
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable {
-                                acceptedTerms = !acceptedTerms
-                                localValidationError = null
-                            }
-                            .padding(vertical = 6.dp)
-                            .testTag("login_terms_checkbox")
+                        modifier = Modifier.testTag("login_replay_splash")
                     ) {
                         Box(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier
-                                .size(22.dp)
-                                .clip(RoundedCornerShape(7.dp))
-                                .background(if (acceptedTerms) palette.green else palette.surface2)
-                                .border(
-                                    width = 1.5.dp,
-                                    color = if (acceptedTerms) palette.green else palette.border,
-                                    shape = RoundedCornerShape(7.dp)
-                                )
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .background(palette.surface)
+                                .border(BorderStroke(1.dp, palette.border), CircleShape)
                         ) {
-                            if (acceptedTerms) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Check,
-                                    contentDescription = null,
-                                    tint = Color.White,
-                                    modifier = Modifier.size(15.dp)
-                                )
-                            }
+                            Icon(
+                                imageVector = Icons.Rounded.Replay,
+                                contentDescription = "Replay intro",
+                                tint = palette.green,
+                                modifier = Modifier.size(18.dp)
+                            )
                         }
-                        Text(
-                            text = termsLabel,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = palette.muted,
-                            modifier = Modifier.weight(1f)
-                        )
                     }
+                    IconButton(
+                        onClick = { onToggleTheme(!palette.isDark) },
+                        modifier = Modifier.testTag("login_theme_toggle")
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .background(palette.surface)
+                                .border(BorderStroke(1.dp, palette.border), CircleShape)
+                        ) {
+                            Icon(
+                                imageVector = if (palette.isDark) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
+                                contentDescription = "Toggle theme",
+                                tint = palette.green,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                }
+            }
 
-                    // Error banner + diagnostic summary
-                    if (displayedError != null) {
-                        Column(
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
+            Spacer(modifier = Modifier.height(28.dp))
+
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(18.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 420.dp)
+            ) {
+                // 80.dp rounded 24.dp stepped-stairs logo with sheen sweep
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    DarajaLogoMark(
+                        size = 80.dp,
+                        animated = true,
+                        showHalo = true,
+                        showSheen = true,
+                        animationKey = logoReplayKey,
+                        modifier = Modifier.clip(RoundedCornerShape(24.dp))
+                    )
+                    DarajaWordmark(fontSize = 28.sp)
+                    Text(
+                        text = subtitleLabel,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = palette.muted,
+                        textAlign = TextAlign.Center
+                    )
+                }
+
+                // 24.dp Glass Form Card
+                GlassCard(
+                    cornerRadius = 24.dp,
+                    contentPadding = 20.dp,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        Text(
+                            text = strings.loginTitle,
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            color = palette.ink
+                        )
+
+                        DarajaInputField(
+                            value = username,
+                            onValueChange = {
+                                username = it
+                                localValidationError = null
+                            },
+                            placeholder = regLabel,
+                            leadingIcon = Icons.Rounded.Person,
+                            keyboardOptions = KeyboardOptions(
+                                keyboardType = KeyboardType.Text,
+                                imeAction = ImeAction.Next
+                            ),
+                            modifier = Modifier.testTag("login_username_input")
+                        )
+
+                        DarajaInputField(
+                            value = password,
+                            onValueChange = {
+                                password = it
+                                localValidationError = null
+                            },
+                            placeholder = strings.passwordLabel,
+                            leadingIcon = Icons.Rounded.Lock,
+                            visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
+                            keyboardOptions = KeyboardOptions(
+                                keyboardType = KeyboardType.Password,
+                                imeAction = ImeAction.Done
+                            ),
+                            keyboardActions = KeyboardActions(
+                                onDone = {
+                                    if (canSubmit) submitAction()
+                                }
+                            ),
+                            trailingContent = {
+                                IconButton(onClick = { showPassword = !showPassword }) {
+                                    Icon(
+                                        imageVector = if (showPassword) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                        contentDescription = if (showPassword) strings.hidePasswordLabel else strings.showPasswordLabel,
+                                        tint = palette.muted,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            },
+                            modifier = Modifier.testTag("login_password_input")
+                        )
+
+                        // Remember-me / secure session checkbox
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(12.dp))
-                                .background(palette.dangerSoft)
-                                .padding(horizontal = 12.dp, vertical = 10.dp)
+                                .clickable {
+                                    acceptedTerms = !acceptedTerms
+                                    localValidationError = null
+                                }
+                                .padding(vertical = 6.dp)
+                                .testTag("login_terms_checkbox")
                         ) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(22.dp)
+                                    .clip(RoundedCornerShape(7.dp))
+                                    .background(if (acceptedTerms) Color(0xFF1B6B4A) else palette.surface2)
+                                    .border(
+                                        width = 1.5.dp,
+                                        color = if (acceptedTerms) Color(0xFF1B6B4A) else palette.border,
+                                        shape = RoundedCornerShape(7.dp)
+                                    )
+                            ) {
+                                if (acceptedTerms) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Check,
+                                        contentDescription = null,
+                                        tint = Color.White,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                }
+                            }
                             Text(
-                                text = displayedError,
-                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                color = palette.danger,
+                                text = termsLabel,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = palette.muted,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+
+                        // Error banner + preserved diagnosticDetailText
+                        if (displayedError != null) {
+                            Column(
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .testTag("login_error_banner")
-                            )
-                            if (diagnosticDetailText != null) {
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(palette.roseBg)
+                                    .padding(horizontal = 12.dp, vertical = 10.dp)
+                            ) {
                                 Text(
-                                    text = BidiText.ltr(diagnosticDetailText),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = palette.muted,
+                                    text = displayedError,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                    color = palette.roseFg,
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .testTag("login_error_diagnostic")
+                                        .testTag("login_error_banner")
                                 )
+                                if (diagnosticDetailText != null) {
+                                    Text(
+                                        text = BidiText.ltr(diagnosticDetailText),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = palette.muted,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("login_error_diagnostic")
+                                    )
+                                }
                             }
                         }
-                    }
 
-                    // Full-width gradient login button (56.dp, 16.dp radius)
-                    val buttonShape = RoundedCornerShape(16.dp)
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(56.dp)
-                            .shadow(
-                                elevation = if (canSubmit) 8.dp else 0.dp,
-                                shape = buttonShape,
-                                ambientColor = palette.greenGlow,
-                                spotColor = palette.greenGlow
-                            )
-                            .clip(buttonShape)
-                            .background(
-                                brush = palette.brandGradientBrush,
-                                alpha = if (canSubmit) 1f else 0.5f
-                            )
-                            .clickable(enabled = canSubmit, onClick = submitAction)
-                            .testTag("login_submit_button")
-                    ) {
-                        if (uiState.isSigningIn) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                CircularProgressIndicator(
-                                    color = Color.White,
-                                    strokeWidth = 2.dp,
-                                    modifier = Modifier.size(18.dp)
+                        // #1B6B4A Submit button with MiniStairsWave loader
+                        val buttonShape = RoundedCornerShape(18.dp)
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(54.dp)
+                                .shadow(
+                                    elevation = if (canSubmit) 8.dp else 0.dp,
+                                    shape = buttonShape,
+                                    ambientColor = palette.greenGlow,
+                                    spotColor = Color(0xFF1B6B4A).copy(alpha = 0.25f)
                                 )
+                                .clip(buttonShape)
+                                .background(
+                                    brush = Brush.linearGradient(
+                                        colors = listOf(Color(0xFF1B6B4A), Color(0xFF114831))
+                                    ),
+                                    alpha = if (canSubmit) 1f else 0.55f
+                                )
+                                .clickable(enabled = canSubmit, onClick = submitAction)
+                                .testTag("login_submit_button")
+                        ) {
+                            if (uiState.isSigningIn) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    MiniStairsWave(color = Color.White)
+                                    Text(
+                                        text = strings.signingIn,
+                                        style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
+                                        color = Color.White
+                                    )
+                                }
+                            } else {
                                 Text(
-                                    text = strings.signingIn,
+                                    text = strings.signInButton,
                                     style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
                                     color = Color.White
                                 )
                             }
-                        } else {
-                            Text(
-                                text = strings.signInButton,
-                                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
-                                color = Color.White
-                            )
                         }
                     }
                 }

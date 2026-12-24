@@ -58,11 +58,16 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.i18n.AppLanguage
 import com.example.ui.components.AuroraBackground
+import com.example.ui.components.DarajaLanguageTransitionOverlay
+import com.example.ui.components.DarajaSlowNetworkLoader
 import com.example.ui.components.DarajaSplashScreen
 import com.example.ui.components.DarajaTab
+import com.example.ui.components.DarajaTopHeaderBar
 import com.example.ui.components.FloatingGlassBottomNav
 import com.example.ui.components.GlobalErrorBoundaryScreen
+import kotlinx.coroutines.delay
 import com.example.ui.screens.AcademicDebtsSubScreen
 import com.example.ui.screens.AcademicDischargeSubScreen
 import com.example.ui.screens.AppLockOverlayScreen
@@ -182,6 +187,9 @@ fun DarajaRootApp(
 ) {
     var selectedTab by rememberSaveable { mutableStateOf(DarajaTab.HOME) }
     var showSplash by rememberSaveable { mutableStateOf(true) }
+    var showSlowLoaderPreview by remember { mutableStateOf(false) }
+    var langOverlayVisible by remember { mutableStateOf(false) }
+    var langOverlayTarget by remember { mutableStateOf(uiState.language) }
     val scrollState = rememberScrollState()
     var previousScrollOffset by remember { mutableIntStateOf(0) }
 
@@ -191,6 +199,21 @@ fun DarajaRootApp(
             val down = current > previousScrollOffset + 12 && current > 40
             previousScrollOffset = current
             down
+        }
+    }
+
+    LaunchedEffect(langOverlayVisible, langOverlayTarget) {
+        if (langOverlayVisible) {
+            delay(650)
+            langOverlayVisible = false
+        }
+    }
+
+    val handleSelectLanguage: (AppLanguage) -> Unit = { newLang ->
+        if (newLang != uiState.language) {
+            langOverlayTarget = newLang
+            langOverlayVisible = true
+            viewModel.setLanguage(newLang)
         }
     }
 
@@ -241,8 +264,9 @@ fun DarajaRootApp(
                 LoginScreen(
                     uiState = uiState,
                     onLogin = viewModel::login,
-                    onSelectLanguage = viewModel::setLanguage,
+                    onSelectLanguage = handleSelectLanguage,
                     onToggleTheme = viewModel::setDarkTheme,
+                    onReplaySplash = { showSplash = true },
                     onOpenContractAudit = {
                         viewModel.openSubScreen(DarajaSubScreen.SERVER_CONTRACT_AUDIT)
                     }
@@ -257,13 +281,18 @@ fun DarajaRootApp(
                             .fillMaxSize()
                             .windowInsetsPadding(WindowInsets.safeDrawing)
                             .verticalScroll(scrollState)
-                            .padding(horizontal = 16.dp, vertical = 16.dp)
+                            .padding(horizontal = 16.dp, vertical = 14.dp)
                     ) {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .widthIn(max = 600.dp)
                         ) {
+                            DarajaTopHeaderBar(
+                                isOnline = !uiState.isStaleOffline,
+                                isSyncing = uiState.isLoading
+                            )
+
                             if (uiState.isLoading) {
                                 LinearProgressIndicator(
                                     color = MaterialTheme.colorScheme.primary,
@@ -381,7 +410,7 @@ fun DarajaRootApp(
 
                                         DarajaTab.SETTINGS -> SettingsScreen(
                                             uiState = uiState,
-                                            onSelectLanguage = viewModel::setLanguage,
+                                            onSelectLanguage = handleSelectLanguage,
                                             onToggleTheme = viewModel::setDarkTheme,
                                             onSelectThemeMode = viewModel::setThemeMode,
                                             onConfigurePin = viewModel::configurePinLock,
@@ -390,18 +419,20 @@ fun DarajaRootApp(
                                             onToggleNotifications = viewModel::setNotificationsEnabled,
                                             onCheckGradesNow = viewModel::triggerManualGradeCheck,
                                             onOpenSubScreen = viewModel::openSubScreen,
+                                            onReplaySplash = { showSplash = true },
+                                            onPreviewLoader = { showSlowLoaderPreview = true },
                                             onWipeAndLogout = viewModel::wipeAllDataAndLogout
                                         )
                                     }
                                 }
                             }
 
-                            // Generous bottom padding so nothing is hidden behind the Floating Pill Nav
+                            // Generous bottom padding so nothing is hidden behind the Floating Liquid-Glass Nav
                             Spacer(modifier = Modifier.height(128.dp))
                         }
                     }
 
-                    // Detached Floating Glass Bottom Nav (kept as is)
+                    // Detached Frosted Liquid-Glass Bottom Nav (fixed physical LTR order)
                     FloatingGlassBottomNav(
                         selectedTab = selectedTab,
                         onSelectTab = { newTab ->
@@ -414,6 +445,18 @@ fun DarajaRootApp(
                 }
             }
         }
+
+        // Global Language-Switch Transition Overlay (AR / FR / EN)
+        DarajaLanguageTransitionOverlay(
+            visible = langOverlayVisible,
+            targetLanguage = langOverlayTarget
+        )
+
+        // Branded Slow-Network Wave Loader ("موجة الدرجات") preview / dialog
+        DarajaSlowNetworkLoader(
+            visible = showSlowLoaderPreview,
+            onDismiss = { showSlowLoaderPreview = false }
+        )
     }
 }
 

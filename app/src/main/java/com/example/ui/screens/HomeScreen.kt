@@ -32,6 +32,7 @@ import androidx.compose.material.icons.rounded.EventNote
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Restaurant
 import androidx.compose.material.icons.rounded.School
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.TrendingUp
 import androidx.compose.material.icons.rounded.WorkspacePremium
 import androidx.compose.material3.HorizontalDivider
@@ -101,9 +102,9 @@ fun HomeScreen(
     val currentTranscript = uiState.transcripts.lastOrNull()
 
     val greetingTitle = when (lang) {
-        AppLanguage.ARABIC -> "مرحباً بك"
-        AppLanguage.FRENCH -> "Bienvenue"
-        AppLanguage.ENGLISH -> "Welcome back"
+        AppLanguage.ARABIC -> "مرحباً بك في درجة"
+        AppLanguage.FRENCH -> "Bienvenue sur Daraja"
+        AppLanguage.ENGLISH -> "Welcome to Daraja"
     }
 
     val fullName = remember(basic, detailed, isArabic) {
@@ -128,68 +129,27 @@ fun HomeScreen(
 
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(18.dp)
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // 1. Brand mark row + compact year pill + refresh button
+        // 1. Greeting + year pill + refresh button (brand header lives in MainActivity top bar)
         Row(
             modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
+            verticalAlignment = Alignment.Top,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            DarajaBrandMarkRow()
-
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(palette.surface)
-                        .border(BorderStroke(1.dp, palette.border), RoundedCornerShape(14.dp))
-                        .padding(horizontal = 12.dp, vertical = 7.dp)
-                ) {
-                    Text(
-                        text = BidiText.ltr(yearLabel),
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                        color = palette.green
-                    )
-                }
-
-                IconButton(
-                    onClick = onRefresh,
-                    modifier = Modifier.testTag("refresh_progres_button")
-                ) {
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(RoundedCornerShape(13.dp))
-                            .background(palette.surface)
-                            .border(BorderStroke(1.dp, palette.border), RoundedCornerShape(13.dp))
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Refresh,
-                            contentDescription = strings.refreshData,
-                            tint = palette.green,
-                            modifier = Modifier.size(21.dp)
-                        )
-                    }
-                }
-            }
-        }
-
-        // 2. Bold greeting + real student name
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(
-                text = greetingTitle,
-                style = MaterialTheme.typography.headlineLarge.copy(
-                    fontSize = 30.sp,
-                    lineHeight = 36.sp,
-                    fontWeight = FontWeight.Bold
-                ),
-                color = palette.ink
-            )
+                Text(
+                    text = greetingTitle,
+                    style = MaterialTheme.typography.headlineSmall.copy(
+                        fontSize = 24.sp,
+                        lineHeight = 30.sp,
+                        fontWeight = FontWeight.Bold
+                    ),
+                    color = palette.ink
+                )
             if (fullName.isNotBlank()) {
                 Text(
                     text = BidiText.auto(fullName),
@@ -215,6 +175,47 @@ fun HomeScreen(
                     isStaleOffline = uiState.isStaleOffline,
                     onRefresh = null
                 )
+            }
+            }
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(palette.greenSoft)
+                        .border(BorderStroke(1.dp, palette.border), RoundedCornerShape(12.dp))
+                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                ) {
+                    Text(
+                        text = BidiText.ltr(yearLabel),
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                        color = palette.green
+                    )
+                }
+
+                IconButton(
+                    onClick = onRefresh,
+                    modifier = Modifier.testTag("refresh_progres_button")
+                ) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(palette.surface)
+                            .border(BorderStroke(1.dp, palette.border), RoundedCornerShape(14.dp))
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Refresh,
+                            contentDescription = strings.refreshData,
+                            tint = palette.green,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
             }
         }
 
@@ -381,6 +382,65 @@ fun HomeScreen(
                     onClick = { onOpenSubScreen(DarajaSubScreen.MEALS) },
                     modifier = Modifier.weight(1f)
                 )
+            }
+
+            // 7th full-width card spanning 2 columns: الخدمات الجامعية
+            GlassCard(
+                cornerRadius = 24.dp,
+                contentPadding = 16.dp,
+                onClick = { onNavigateTab(DarajaTab.SETTINGS) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("home_service_university_hub")
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(palette.emeraldBg)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Settings,
+                            contentDescription = null,
+                            tint = palette.emeraldFg,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(
+                            text = when (lang) {
+                                AppLanguage.ARABIC -> "الخدمات الجامعية"
+                                AppLanguage.FRENCH -> "Services universitaires"
+                                AppLanguage.ENGLISH -> "University Services"
+                            },
+                            style = MaterialTheme.typography.titleSmall.copy(
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 15.sp
+                            ),
+                            color = palette.ink
+                        )
+                        Text(
+                            text = when (lang) {
+                                AppLanguage.ARABIC -> "الحساب، المظهر، اللغة، الأمان والإشعارات"
+                                AppLanguage.FRENCH -> "Compte, thème, langue, sécurité & alertes"
+                                AppLanguage.ENGLISH -> "Account, theme, language, security & alerts"
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = palette.muted,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
             }
         }
 
@@ -607,7 +667,7 @@ private fun DarajaServiceCard(
         label = "service_card_bar_alpha"
     )
 
-    val shape = RoundedCornerShape(20.dp)
+    val shape = RoundedCornerShape(24.dp)
     Box(
         modifier = modifier
             .scale(scale)
@@ -644,21 +704,14 @@ private fun DarajaServiceCard(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .size(44.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(
-                        Brush.linearGradient(
-                            colors = listOf(
-                                palette.greenSoft,
-                                palette.green.copy(alpha = if (palette.isDark) 0.22f else 0.14f)
-                            )
-                        )
-                    )
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(palette.greenSoft)
             ) {
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
                     tint = palette.green,
-                    modifier = Modifier.size(23.dp)
+                    modifier = Modifier.size(22.dp)
                 )
             }
 
