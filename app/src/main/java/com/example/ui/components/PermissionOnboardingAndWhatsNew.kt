@@ -8,9 +8,23 @@ import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,6 +43,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Download
@@ -48,6 +63,8 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
@@ -56,6 +73,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -77,9 +95,13 @@ import androidx.core.content.ContextCompat
 import com.example.BuildConfig
 import com.example.i18n.BidiText
 import com.example.ui.theme.LocalDarajaPalette
+import com.example.updates.ApkDownloadState
+import com.example.updates.AppUpdatePreferences
 import com.example.updates.AppVersionInfo
+import com.example.updates.DarajaApkDownloader
 import com.example.updates.GitHubUpdateChecker
 import com.example.updates.UpdateCheckResult
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 object DarajaPermissionHelper {
@@ -444,12 +466,14 @@ private val DARAJA_HIGHLIGHTS = listOf(
 fun WhatsNewBottomSheet(
     versionName: String,
     versionCode: Long = BuildConfig.VERSION_CODE.toLong(),
+    initialUpdateState: UpdateCheckResult = UpdateCheckResult.Idle,
+    autoCheckOnOpen: Boolean = false,
     onDismiss: () -> Unit
 ) {
     val palette = LocalDarajaPalette.current
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
-    var updateState by remember { mutableStateOf<UpdateCheckResult>(UpdateCheckResult.Idle) }
+    var updateState by remember(initialUpdateState) { mutableStateOf(initialUpdateState) }
 
     val triggerUpdateCheck: () -> Unit = {
         if (updateState !is UpdateCheckResult.Checking) {
@@ -457,6 +481,12 @@ fun WhatsNewBottomSheet(
             coroutineScope.launch {
                 updateState = GitHubUpdateChecker.checkForUpdates(versionName)
             }
+        }
+    }
+
+    LaunchedEffect(autoCheckOnOpen) {
+        if (autoCheckOnOpen && updateState is UpdateCheckResult.Idle) {
+            triggerUpdateCheck()
         }
     }
 
@@ -710,9 +740,45 @@ private fun GitHubUpdateStatusCard(
         }
 
         is UpdateCheckResult.UpdateAvailable -> {
+            val context = LocalContext.current
             val rel = state.release
             val sizeLabel = GitHubUpdateChecker.formatFileSize(rel.apkSizeBytes)
-            val targetUrl = rel.apkDownloadUrl ?: rel.htmlUrl
+            val hasDirectApk = !rel.apkDownloadUrl.isNullOrBlank()
+            var downloadState by remember(rel.cleanVersion) {
+                val prevId = AppUpdatePreferences.getActiveDownloadId(context)
+                val prevVer = AppUpdatePreferences.getActiveDownloadVersion(context)
+                val initial = if (prevId > 0L && prevVer == rel.cleanVersion) {
+                    val queried = DarajaApkDownloader.queryState(context, prevId, rel.cleanVersion)
+                    if (queried is ApkDownloadState.Failed) ApkDownloadState.Idle else queried
+                } else {
+                    ApkDownloadState.Idle
+                }
+                mutableStateOf(initial)
+            }
+            var autoOpenedInstallerForId by remember(rel.cleanVersion) { mutableStateOf(-1L) }
+
+            LaunchedEffect(downloadState) {
+                val active = downloadState as? ApkDownloadState.Downloading ?: return@LaunchedEffect
+                while (true) {
+                    delay(350L)
+                    val next = DarajaApkDownloader.queryState(context, active.downloadId, rel.cleanVersion)
+                    downloadState = next
+                    if (next is ApkDownloadState.Completed) {
+                        if (autoOpenedInstallerForId != next.downloadId) {
+                            autoOpenedInstallerForId = next.downloadId
+                            DarajaApkDownloader.launchApkInstaller(
+                                context = context,
+                                downloadId = next.downloadId,
+                                fileName = next.fileName,
+                                fallbackReleaseUrl = rel.htmlUrl
+                            )
+                        }
+                        break
+                    }
+                    if (next !is ApkDownloadState.Downloading) break
+                }
+            }
+
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -782,31 +848,190 @@ private fun GitHubUpdateStatusCard(
                         }
                     }
 
-                    Button(
-                        onClick = { onOpenUrl(targetUrl) },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 48.dp)
-                            .testTag("download_update_button"),
-                        shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = palette.green,
-                            contentColor = Color.White
-                        )
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Download,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = if (sizeLabel != null) "تحميل التحديث الآن ($sizeLabel)" else "تحميل التحديث الآن",
-                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold)
-                        )
+                    when (val dl = downloadState) {
+                        is ApkDownloadState.Downloading -> {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(palette.surface.copy(alpha = 0.9f))
+                                    .padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = "جارٍ تحميل التحديث...",
+                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                        color = palette.ink
+                                    )
+                                    Text(
+                                        text = BidiText.ltr("${dl.progressPercent}%"),
+                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
+                                        color = palette.green
+                                    )
+                                }
+                                if (dl.totalBytes > 0L) {
+                                    LinearProgressIndicator(
+                                        progress = { dl.progressPercent / 100f },
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(7.dp)
+                                            .clip(RoundedCornerShape(999.dp)),
+                                        color = palette.green,
+                                        trackColor = palette.greenSoft
+                                    )
+                                    val dlLabel = GitHubUpdateChecker.formatFileSize(dl.downloadedBytes).orEmpty()
+                                    val totLabel = GitHubUpdateChecker.formatFileSize(dl.totalBytes).orEmpty()
+                                    Text(
+                                        text = BidiText.ltr("$dlLabel / $totLabel"),
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+                                        color = palette.muted
+                                    )
+                                } else {
+                                    LinearProgressIndicator(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(7.dp)
+                                            .clip(RoundedCornerShape(999.dp)),
+                                        color = palette.green,
+                                        trackColor = palette.greenSoft
+                                    )
+                                }
+                            }
+                        }
+
+                        is ApkDownloadState.Completed -> {
+                            Button(
+                                onClick = {
+                                    DarajaApkDownloader.launchApkInstaller(
+                                        context = context,
+                                        downloadId = dl.downloadId,
+                                        fileName = dl.fileName,
+                                        fallbackReleaseUrl = rel.htmlUrl
+                                    )
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
+                                    .testTag("install_update_button"),
+                                shape = RoundedCornerShape(14.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = palette.green,
+                                    contentColor = Color.White
+                                )
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.VerifiedUser,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = "تثبيت التحديث الآن",
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold)
+                                )
+                            }
+                        }
+
+                        is ApkDownloadState.Failed -> {
+                            Text(
+                                text = dl.messageAr,
+                                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                                color = palette.pendingFg
+                            )
+                            Button(
+                                onClick = {
+                                    if (hasDirectApk) {
+                                        val enqueuedId = DarajaApkDownloader.enqueueDownload(
+                                            context = context,
+                                            apkUrl = rel.apkDownloadUrl!!,
+                                            remoteVersion = rel.cleanVersion
+                                        )
+                                        downloadState = if (enqueuedId != null) {
+                                            ApkDownloadState.Downloading(enqueuedId, 0, 0L, rel.apkSizeBytes ?: -1L)
+                                        } else {
+                                            onOpenUrl(rel.htmlUrl)
+                                            ApkDownloadState.Failed("تم فتح صفحة التحميل في المتصفح.")
+                                        }
+                                    } else {
+                                        onOpenUrl(rel.htmlUrl)
+                                    }
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
+                                    .testTag("download_update_button"),
+                                shape = RoundedCornerShape(14.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = palette.green,
+                                    contentColor = Color.White
+                                )
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Refresh,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = "إعادة التحميل",
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold)
+                                )
+                            }
+                        }
+
+                        ApkDownloadState.Idle -> {
+                            Button(
+                                onClick = {
+                                    if (hasDirectApk) {
+                                        val enqueuedId = DarajaApkDownloader.enqueueDownload(
+                                            context = context,
+                                            apkUrl = rel.apkDownloadUrl!!,
+                                            remoteVersion = rel.cleanVersion
+                                        )
+                                        if (enqueuedId != null) {
+                                            downloadState = ApkDownloadState.Downloading(
+                                                downloadId = enqueuedId,
+                                                progressPercent = 0,
+                                                downloadedBytes = 0L,
+                                                totalBytes = rel.apkSizeBytes ?: -1L
+                                            )
+                                        } else {
+                                            onOpenUrl(rel.htmlUrl)
+                                        }
+                                    } else {
+                                        onOpenUrl(rel.htmlUrl)
+                                    }
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 48.dp)
+                                    .testTag("download_update_button"),
+                                shape = RoundedCornerShape(14.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = palette.green,
+                                    contentColor = Color.White
+                                )
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Download,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = if (sizeLabel != null) "تحميل التحديث الآن ($sizeLabel)" else "تحميل التحديث الآن",
+                                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold)
+                                )
+                            }
+                        }
                     }
 
-                    if (rel.apkDownloadUrl != null) {
+                    if (hasDirectApk) {
                         TextButton(
                             onClick = { onOpenUrl(rel.htmlUrl) },
                             modifier = Modifier
@@ -996,4 +1221,203 @@ private fun GitHubUpdateStatusCard(
         }
     }
 }
+
+/**
+ * Animated mini Daraja stepped-stairs logo (3 gently pulsing/rising bars inside a 40.dp gradient badge).
+ */
+@Composable
+fun DarajaMiniAnimatedLogoBadge(modifier: Modifier = Modifier) {
+    val palette = LocalDarajaPalette.current
+    val infinite = rememberInfiniteTransition(label = "mini_daraja_update_logo")
+    val bar1 by infinite.animateFloat(
+        initialValue = 0.55f,
+        targetValue = 1.0f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 720, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "mini_b1"
+    )
+    val bar2 by infinite.animateFloat(
+        initialValue = 0.55f,
+        targetValue = 1.0f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 720, delayMillis = 150, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "mini_b2"
+    )
+    val bar3 by infinite.animateFloat(
+        initialValue = 0.55f,
+        targetValue = 1.0f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 720, delayMillis = 300, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "mini_b3"
+    )
+
+    val shape = RoundedCornerShape(13.dp)
+    Box(
+        modifier = modifier
+            .size(40.dp)
+            .shadow(
+                elevation = 6.dp,
+                shape = shape,
+                ambientColor = palette.greenDark.copy(alpha = 0.36f),
+                spotColor = palette.greenDark.copy(alpha = 0.44f)
+            )
+            .clip(shape)
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(palette.greenLight, palette.greenDark)
+                )
+            )
+            .border(
+                width = 1.dp,
+                brush = Brush.verticalGradient(
+                    colors = listOf(Color.White.copy(alpha = 0.62f), Color.Transparent)
+                ),
+                shape = shape
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        Row(
+            verticalAlignment = Alignment.Bottom,
+            horizontalArrangement = Arrangement.spacedBy(3.dp),
+            modifier = Modifier.height(22.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(5.dp)
+                    .height((9f * bar1).coerceAtLeast(5f).dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(Color.White.copy(alpha = 0.85f))
+            )
+            Box(
+                modifier = Modifier
+                    .width(5.dp)
+                    .height((14f * bar2).coerceAtLeast(7f).dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(Color.White.copy(alpha = 0.92f))
+            )
+            Box(
+                modifier = Modifier
+                    .width(5.dp)
+                    .height((20f * bar3).coerceAtLeast(10f).dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(Color.White)
+            )
+        }
+    }
+}
+
+/**
+ * Sleek floating in-app update banner sliding smoothly down from the top
+ * when a newer GitHub release is detected during the current session.
+ */
+@Composable
+fun AnimatedInAppUpdateBanner(
+    visible: Boolean,
+    remoteVersion: String,
+    onUpdateClick: () -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val palette = LocalDarajaPalette.current
+    val shape = RoundedCornerShape(22.dp)
+
+    AnimatedVisibility(
+        visible = visible,
+        enter = slideInVertically(
+            initialOffsetY = { -it - 40 },
+            animationSpec = spring(
+                dampingRatio = Spring.DampingRatioMediumBouncy,
+                stiffness = Spring.StiffnessMediumLow
+            )
+        ) + fadeIn(animationSpec = spring(stiffness = Spring.StiffnessMediumLow)),
+        exit = slideOutVertically(
+            targetOffsetY = { -it - 40 },
+            animationSpec = tween(durationMillis = 220)
+        ) + fadeOut(animationSpec = tween(durationMillis = 180)),
+        modifier = modifier
+    ) {
+        Surface(
+            shape = shape,
+            color = palette.surface.copy(alpha = if (palette.isDark) 0.96f else 0.98f),
+            shadowElevation = 12.dp,
+            modifier = Modifier
+                .fillMaxWidth()
+                .border(
+                    width = 1.4.dp,
+                    brush = Brush.horizontalGradient(
+                        colors = listOf(palette.greenLight, palette.green, palette.greenDark)
+                    ),
+                    shape = shape
+                )
+                .clickable(onClick = onUpdateClick)
+                .testTag("in_app_update_banner")
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 12.dp, end = 6.dp, top = 11.dp, bottom = 11.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                DarajaMiniAnimatedLogoBadge()
+
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Text(
+                        text = "تحديث جديد متوفر • ${BidiText.ltr("v$remoteVersion")}",
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
+                        color = palette.ink,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = "اضغط للتعرف على التحسينات والتحديث الآن",
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+                        color = palette.muted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                Button(
+                    onClick = onUpdateClick,
+                    shape = RoundedCornerShape(999.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = palette.green,
+                        contentColor = Color.White
+                    ),
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("banner_update_action_button")
+                ) {
+                    Text(
+                        text = "تحديث",
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold)
+                    )
+                }
+
+                IconButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.testTag("banner_update_dismiss_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = "Dismiss",
+                        tint = palette.muted,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
 

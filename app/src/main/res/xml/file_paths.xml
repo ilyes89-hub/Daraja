@@ -15,4 +15,7 @@
     <external-files-path
         name="daraja_ext_docs"
         path="Documents/Daraja/Dossier_Bourse/" />
+    <external-path
+        name="daraja_public_downloads"
+        path="Download/" />
 </paths>

@@ -1,6 +1,7 @@
 package com.example
 
 import android.Manifest
+import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
@@ -24,6 +25,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -69,6 +71,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.i18n.AppLanguage
+import com.example.ui.components.AnimatedInAppUpdateBanner
 import com.example.ui.components.AuroraBackground
 import com.example.ui.components.DarajaLanguageTransitionOverlay
 import com.example.ui.components.DarajaPermissionHelper
@@ -79,6 +82,11 @@ import com.example.ui.components.DarajaTopHeaderBar
 import com.example.ui.components.FloatingGlassBottomNav
 import com.example.ui.components.GlobalErrorBoundaryScreen
 import com.example.ui.components.PermissionOnboardingBottomSheet
+import com.example.ui.components.WhatsNewBottomSheet
+import com.example.updates.AppUpdateCheckScheduler
+import com.example.updates.AppVersionInfo
+import com.example.updates.GitHubUpdateChecker
+import com.example.updates.UpdateCheckResult
 import kotlinx.coroutines.delay
 import com.example.ui.screens.AcademicDebtsSubScreen
 import com.example.ui.screens.AcademicDischargeSubScreen
@@ -116,9 +124,13 @@ import com.example.viewmodel.DarajaViewModel
 class MainActivity : ComponentActivity() {
 
     private val viewModel: DarajaViewModel by viewModels()
+    private var openUpdatesFromIntent by mutableStateOf(false)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        openUpdatesFromIntent = intent?.getBooleanExtra(AppUpdateCheckScheduler.EXTRA_OPEN_UPDATES, false) == true
+        runCatching { AppUpdateCheckScheduler.scheduleNext(this) }
 
         // Catch any uncaught main-thread exceptions and route them into the visible Global ErrorBoundary
         val previousHandler = Thread.getDefaultUncaughtExceptionHandler()
@@ -186,9 +198,19 @@ class MainActivity : ComponentActivity() {
             ) {
                 DarajaRootApp(
                     uiState = uiState,
-                    viewModel = viewModel
+                    viewModel = viewModel,
+                    openUpdatesDeepLink = openUpdatesFromIntent,
+                    onConsumeUpdatesDeepLink = { openUpdatesFromIntent = false }
                 )
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.getBooleanExtra(AppUpdateCheckScheduler.EXTRA_OPEN_UPDATES, false)) {
+            openUpdatesFromIntent = true
         }
     }
 }
@@ -196,7 +218,9 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun DarajaRootApp(
     uiState: DarajaUiState,
-    viewModel: DarajaViewModel
+    viewModel: DarajaViewModel,
+    openUpdatesDeepLink: Boolean = false,
+    onConsumeUpdatesDeepLink: () -> Unit = {}
 ) {
     var selectedTab by rememberSaveable { mutableStateOf(DarajaTab.HOME) }
     var showSplash by rememberSaveable { mutableStateOf(true) }
@@ -210,9 +234,31 @@ fun DarajaRootApp(
 
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val appVersionInfo = remember(context) { AppVersionInfo.get(context) }
+    var silentUpdateResult by remember { mutableStateOf<UpdateCheckResult>(UpdateCheckResult.Idle) }
+    var updateBannerDismissedForSession by remember { mutableStateOf(false) }
+    var showTopLevelUpdatesSheet by remember { mutableStateOf(false) }
     var showEminhaPortal by remember { mutableStateOf(false) }
     var notifGranted by remember {
         mutableStateOf(DarajaPermissionHelper.isNotificationGranted(context))
+    }
+
+    // Silently check GitHub Releases once on launch after splash finishes
+    LaunchedEffect(showSplash) {
+        if (!showSplash && silentUpdateResult is UpdateCheckResult.Idle) {
+            val res = GitHubUpdateChecker.checkForUpdates(appVersionInfo.versionName)
+            if (res is UpdateCheckResult.UpdateAvailable) {
+                silentUpdateResult = res
+            }
+        }
+    }
+
+    // Handle deep-link tap from the 12h background update notification
+    LaunchedEffect(openUpdatesDeepLink, showSplash) {
+        if (openUpdatesDeepLink && !showSplash) {
+            showTopLevelUpdatesSheet = true
+            onConsumeUpdatesDeepLink()
+        }
     }
     var batteryUnrestricted by remember {
         mutableStateOf(DarajaPermissionHelper.isBatteryUnrestricted(context))
@@ -760,6 +806,41 @@ fun DarajaRootApp(
                     DarajaPermissionHelper.setOnboardingDismissed(context, true)
                     showPermissionOnboarding = false
                 }
+            )
+        }
+
+        // Animated In-App Update Banner (slides smoothly from top when newer GitHub release exists)
+        val availableUpdate = silentUpdateResult as? UpdateCheckResult.UpdateAvailable
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .statusBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 10.dp)
+                .zIndex(60f),
+            contentAlignment = Alignment.TopCenter
+        ) {
+            AnimatedInAppUpdateBanner(
+                visible = availableUpdate != null &&
+                    !updateBannerDismissedForSession &&
+                    !showSplash &&
+                    !uiState.isAppLocked &&
+                    !showEminhaPortal &&
+                    !showTopLevelUpdatesSheet,
+                remoteVersion = availableUpdate?.release?.cleanVersion.orEmpty(),
+                onUpdateClick = { showTopLevelUpdatesSheet = true },
+                onDismiss = { updateBannerDismissedForSession = true },
+                modifier = Modifier.widthIn(max = 560.dp)
+            )
+        }
+
+        // Top-level Updates / What's New Sheet (opened from notification deep-link or top banner)
+        if (showTopLevelUpdatesSheet) {
+            WhatsNewBottomSheet(
+                versionName = appVersionInfo.versionName,
+                versionCode = appVersionInfo.versionCode,
+                initialUpdateState = silentUpdateResult,
+                autoCheckOnOpen = silentUpdateResult is UpdateCheckResult.Idle,
+                onDismiss = { showTopLevelUpdatesSheet = false }
             )
         }
     }

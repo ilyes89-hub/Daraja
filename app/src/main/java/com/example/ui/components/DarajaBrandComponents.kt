@@ -760,7 +760,7 @@ fun DarajaSlowNetworkLoader(
         }
     } else {
         when (lang) {
-            AppLanguage.ARABIC -> "موجة الدرجات"
+            AppLanguage.ARABIC -> ""
             AppLanguage.FRENCH -> "Chargement en cours"
             AppLanguage.ENGLISH -> "Loading data"
         }
@@ -897,12 +897,14 @@ fun DarajaSlowNetworkLoader(
                         )
                     }
 
-                    Text(
-                        text = resolvedStatus,
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                        color = palette.ink,
-                        textAlign = TextAlign.Center
-                    )
+                    if (resolvedStatus.isNotBlank()) {
+                        Text(
+                            text = resolvedStatus,
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            color = palette.ink,
+                            textAlign = TextAlign.Center
+                        )
+                    }
                     Text(
                         text = resolvedSub,
                         style = MaterialTheme.typography.bodySmall,
