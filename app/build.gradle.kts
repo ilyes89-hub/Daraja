@@ -16,13 +16,13 @@ android {
     val resolvedVersionName = (
       (project.findProperty("appVersionName") as? String)?.trim()
         ?: System.getenv("APP_VERSION_NAME")?.trim()
-        ?: "1.2.4"
-    ).removePrefix("v").removePrefix("V").ifBlank { "1.2.4" }
+        ?: "1.2.6"
+    ).removePrefix("v").removePrefix("V").ifBlank { "1.2.6" }
 
     val resolvedVersionCode = (
       (project.findProperty("appVersionCode") as? String)?.trim()?.toIntOrNull()
         ?: System.getenv("APP_VERSION_CODE")?.trim()?.toIntOrNull()
-        ?: 10204
+        ?: 10206
     ).coerceAtLeast(1)
 
     applicationId = "com.aistudio.daraja.pgrwbt"

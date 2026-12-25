@@ -255,6 +255,7 @@ data class MealAutoBookBatch(
  */
 data class MealAutoBookPlan(
     val todayIso: String,
+    val checkedDates: List<String> = emptyList(),
     val existingKeys: Set<String>,
     val batches: List<MealAutoBookBatch>,
     val totalPlannedMeals: Int,
@@ -265,11 +266,12 @@ data class MealAutoBookPlan(
 )
 
 /**
- * Pure, deterministic planner for the Rolling 3-Day Window & 24-Hour Lead Time logic.
- * All date/time computations use Algeria time (`GMT+1`).
+ * Pure, deterministic planner for the Rolling 3-Day Window (`today + 1` to `today + 3`).
+ * `Calendar.DAY_OF_WEEK` mapping: Sunday = 1, Monday = 2, ..., Saturday = 7.
+ * All date/time computations use Algeria time (`Africa/Algiers`, UTC+1 year-round).
  */
 object MealAutoBookPlanner {
-    val ALGERIA_TIME_ZONE: TimeZone = TimeZone.getTimeZone("GMT+1")
+    val ALGERIA_TIME_ZONE: TimeZone = TimeZone.getTimeZone("Africa/Algiers")
     const val LEAD_TIME_MS: Long = 24L * 60L * 60L * 1000L
 
     fun formatIsoDateAlgeria(timeMillis: Long): String {
@@ -284,8 +286,14 @@ object MealAutoBookPlanner {
         return sdf.format(Date(timeMillis))
     }
 
+    fun formatTimestampWithSecondsAlgeria(timeMillis: Long): String {
+        val sdf = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US)
+        sdf.timeZone = ALGERIA_TIME_ZONE
+        return sdf.format(Date(timeMillis))
+    }
+
     /**
-     * Approximate meal start hour in Algeria time (`GMT+1`) for enforcing >= 24h lead time:
+     * Approximate meal start hour in Algeria time (`Africa/Algiers`) for optional 24h lead time checks:
      * - Breakfast (1): 07:00
      * - Lunch (2): 12:00
      * - Dinner (3): 19:00
@@ -307,7 +315,8 @@ object MealAutoBookPlanner {
         config: MealAutoBookConfig,
         existingReservations: List<MealReservation>,
         nowMillis: Long,
-        fallbackDepotId: Int? = null
+        fallbackDepotId: Int? = null,
+        enforce24hLeadTime: Boolean = true
     ): MealAutoBookPlan {
         val todayIso = formatIsoDateAlgeria(nowMillis)
         val existingKeys = buildExistingKeys(existingReservations)
@@ -321,6 +330,7 @@ object MealAutoBookPlanner {
         }
 
         val grouped = linkedMapOf<Pair<Int, Int>, MutableList<String>>()
+        val checkedDates = mutableListOf<String>()
         var skippedDisabledDays = 0
         var skippedLeadTime = 0
         var skippedExisting = 0
@@ -330,12 +340,14 @@ object MealAutoBookPlanner {
             timeZone = ALGERIA_TIME_ZONE
         }
 
+        // ONOU forbids booking `today`; inspect strictly `today + 1`, `today + 2`, `today + 3`.
         for (offset in 1..3) {
             val targetCal = (baseCal.clone() as Calendar).apply {
                 add(Calendar.DAY_OF_YEAR, offset)
             }
-            val dayOfWeek = targetCal.get(Calendar.DAY_OF_WEEK)
+            val dayOfWeek = targetCal.get(Calendar.DAY_OF_WEEK) // Sun=1 .. Sat=7
             val dateIso = isoFmt.format(targetCal.time)
+            checkedDates.add(dateIso)
 
             if (dayOfWeek !in config.enabledDaysOfWeek) {
                 skippedDisabledDays += 1
@@ -345,17 +357,17 @@ object MealAutoBookPlanner {
             val dayPlan = config.planForDay(dayOfWeek)
             val selectedMeals = dayPlan.menuTypes.filter { it in 1..3 }.sorted()
             for (menuType in selectedMeals) {
-                val mealCal = (targetCal.clone() as Calendar).apply {
-                    set(Calendar.HOUR_OF_DAY, mealHourForType(menuType))
-                    set(Calendar.MINUTE, 0)
-                    set(Calendar.SECOND, 0)
-                    set(Calendar.MILLISECOND, 0)
-                }
-
-                // Enforce >= 24 hours lead time before target meal time
-                if (mealCal.timeInMillis - nowMillis < LEAD_TIME_MS) {
-                    skippedLeadTime += 1
-                    continue
+                if (enforce24hLeadTime) {
+                    val mealCal = (targetCal.clone() as Calendar).apply {
+                        set(Calendar.HOUR_OF_DAY, mealHourForType(menuType))
+                        set(Calendar.MINUTE, 0)
+                        set(Calendar.SECOND, 0)
+                        set(Calendar.MILLISECOND, 0)
+                    }
+                    if (mealCal.timeInMillis - nowMillis < LEAD_TIME_MS) {
+                        skippedLeadTime += 1
+                        continue
+                    }
                 }
 
                 val key = "${dateIso}_$menuType"
@@ -392,6 +404,7 @@ object MealAutoBookPlanner {
 
         return MealAutoBookPlan(
             todayIso = todayIso,
+            checkedDates = checkedDates,
             existingKeys = existingKeys,
             batches = batches,
             totalPlannedMeals = totalMeals,
@@ -403,7 +416,8 @@ object MealAutoBookPlanner {
     }
 
     /**
-     * Computes the next alarm trigger timestamp in Algeria time (`GMT+1`).
+     * Computes the next daily alarm trigger timestamp strictly in the future
+     * using Algeria time (`Africa/Algiers`, UTC+1 year-round).
      */
     fun nextTriggerTimeMillis(hour: Int, minute: Int, nowMillis: Long = System.currentTimeMillis()): Long {
         val cal = Calendar.getInstance(ALGERIA_TIME_ZONE).apply {

@@ -66,6 +66,16 @@ object MealAutoBookExecutor {
         val todayIso = MealAutoBookPlanner.formatIsoDateAlgeria(nowMillis)
 
         if (!forceManual && !config.enabled) {
+            MealAutoBookDiagnostics.saveRun(
+                context = context,
+                fireTimeMs = nowMillis,
+                trigger = trigger,
+                tokenStatus = "skipped (disabled)",
+                checkedDates = emptyList(),
+                bookedDates = emptyList(),
+                resultText = "الحجز التلقائي معطّل",
+                isError = false
+            )
             return@withContext MealAutoBookOutcome.NothingToBook("Auto-booking disabled")
         }
 
@@ -81,6 +91,16 @@ object MealAutoBookExecutor {
                 "يرجى تسجيل الدخول إلى PROGRES لتفعيل الحجز التلقائي",
                 "Connectez-vous à PROGRES pour la réservation automatique",
                 "Please sign in to PROGRES for auto-booking"
+            )
+            MealAutoBookDiagnostics.saveRun(
+                context = context,
+                fireTimeMs = nowMillis,
+                trigger = trigger,
+                tokenStatus = "missing_session",
+                checkedDates = emptyList(),
+                bookedDates = emptyList(),
+                resultText = msg,
+                isError = true
             )
             saveRunResult(
                 cache = encryptedCache,
@@ -138,6 +158,16 @@ object MealAutoBookExecutor {
                 "Wilaya ou résidence introuvable pour la réservation automatique",
                 "Wilaya or residence info missing for auto-booking"
             )
+            MealAutoBookDiagnostics.saveRun(
+                context = context,
+                fireTimeMs = nowMillis,
+                trigger = trigger,
+                tokenStatus = "missing_wilaya_residence",
+                checkedDates = emptyList(),
+                bookedDates = emptyList(),
+                resultText = msg,
+                isError = true
+            )
             saveRunResult(
                 cache = encryptedCache,
                 current = config,
@@ -160,6 +190,16 @@ object MealAutoBookExecutor {
                 "Aucune connexion Internet lors de la réservation automatique",
                 "No internet connection during scheduled auto-booking"
             )
+            MealAutoBookDiagnostics.saveRun(
+                context = context,
+                fireTimeMs = nowMillis,
+                trigger = trigger,
+                tokenStatus = "offline",
+                checkedDates = emptyList(),
+                bookedDates = emptyList(),
+                resultText = baseMsg,
+                isError = true
+            )
             return@withContext recordFailureWithRetry(
                 context = context,
                 cache = encryptedCache,
@@ -177,10 +217,12 @@ object MealAutoBookExecutor {
         // Refresh config/ONOU base URL safely (uses 24h cache when available)
         apiClient.fetchConfiguration()
 
-        // Proactively refresh the ONOU session token before syncing reservations or booking
+        // Proactively refresh the ONOU session token via POST /loginpwebetu (HMAC-SHA256 signed)
+        var tokenStatus = "refreshed"
         val onouToken = when (val loginRes = apiClient.loginOnou(uuid, wilaya, residence, progresToken)) {
             is ProgresResult.Success -> loginRes.data
             is ProgresResult.Failure -> {
+                tokenStatus = "failed: ${loginRes.technicalDetails.diagnosticSummary}"
                 val baseMsg = if (isAuthError(loginRes)) {
                     localizedText(
                         lang,
@@ -191,6 +233,16 @@ object MealAutoBookExecutor {
                 } else {
                     formatFailure("ONOU login", loginRes, null)
                 }
+                MealAutoBookDiagnostics.saveRun(
+                    context = context,
+                    fireTimeMs = nowMillis,
+                    trigger = trigger,
+                    tokenStatus = tokenStatus,
+                    checkedDates = emptyList(),
+                    bookedDates = emptyList(),
+                    resultText = baseMsg,
+                    isError = true
+                )
                 return@withContext recordFailureWithRetry(
                     context = context,
                     cache = encryptedCache,
@@ -206,20 +258,30 @@ object MealAutoBookExecutor {
             }
         }
 
-        // 1. Sync existing reservations to avoid double-booking
+        // 1. Sync existing reservations via GET /meal-reservations/student
         val (existingResResult, resLoginErr) = apiClient.getOnouReservations(
             uuid = uuid,
             wilaya = wilaya,
             residence = residence,
             progresToken = progresToken,
             onouToken = onouToken,
-            allowForceRefresh = false
+            allowForceRefresh = true
         )
 
         val existingReservations = when (existingResResult) {
             is ProgresResult.Success -> existingResResult.data
             is ProgresResult.Failure -> {
                 val baseMsg = formatFailure("Sync reservations", existingResResult, resLoginErr)
+                MealAutoBookDiagnostics.saveRun(
+                    context = context,
+                    fireTimeMs = nowMillis,
+                    trigger = trigger,
+                    tokenStatus = tokenStatus,
+                    checkedDates = emptyList(),
+                    bookedDates = emptyList(),
+                    resultText = baseMsg,
+                    isError = true
+                )
                 return@withContext recordFailureWithRetry(
                     context = context,
                     cache = encryptedCache,
@@ -244,19 +306,20 @@ object MealAutoBookExecutor {
                 residence = residence,
                 progresToken = progresToken,
                 onouToken = encryptedCache.getOnouToken() ?: onouToken,
-                allowForceRefresh = false
+                allowForceRefresh = true
             )
             if (depotsRes is ProgresResult.Success) {
                 fallbackDepotId = depotsRes.data.firstOrNull()?.idDepot
             }
         }
 
-        // 3. Plan rolling 3-day window (today + 1..3) with day-of-week & >= 24h lead time
+        // 3. Plan strictly `today + 1`, `today + 2`, `today + 3` for enabled weekdays not yet booked
         val plan = MealAutoBookPlanner.planUpcomingMeals(
             config = config,
             existingReservations = existingReservations,
             nowMillis = nowMillis,
-            fallbackDepotId = fallbackDepotId
+            fallbackDepotId = fallbackDepotId,
+            enforce24hLeadTime = false
         )
 
         if (plan.batches.isEmpty()) {
@@ -268,30 +331,33 @@ object MealAutoBookExecutor {
                     "Aucun restaurant sélectionné pour la réservation automatique",
                     "No restaurant selected for auto-booking"
                 )
-                plan.skippedExistingCount > 0 && plan.skippedLeadTimeCount == 0 -> localizedText(
+                plan.skippedExistingCount > 0 -> localizedText(
                     lang,
                     "جميع وجبات الأيام القادمة محجوزة مسبقاً (${plan.skippedExistingCount})",
                     "Tous les repas prévus sont déjà réservés (${plan.skippedExistingCount})",
                     "All planned meals are already booked (${plan.skippedExistingCount})"
                 )
-                plan.skippedLeadTimeCount > 0 -> localizedText(
-                    lang,
-                    "تم تجاوز ${plan.skippedLeadTimeCount} وجبة (أقل من 24 ساعة)",
-                    "${plan.skippedLeadTimeCount} repas ignoré(s) (délai < 24h)",
-                    "Skipped ${plan.skippedLeadTimeCount} meal(s) (< 24h lead time)"
-                )
                 else -> localizedText(
                     lang,
-                    "لا توجد وجبات مبرمجة في الأيام الثلاثة القادمة",
+                    "لا توجد وجبات مبرمجة في الأيام الثلاثة القادمة (${plan.checkedDates.joinToString(", ")})",
                     "Aucun repas prévu pour les 3 prochains jours",
                     "No meals scheduled in the next 3 days"
                 )
             }
-            // Only mark today completed if nothing was blocked by a missing depot choice
             val newLastDate = if (!forceManual && !missingDepot) todayIso else config.lastAutoBookDate
             if (!missingDepot) {
                 MealAutoBookScheduler.cancelRetry(context)
             }
+            MealAutoBookDiagnostics.saveRun(
+                context = context,
+                fireTimeMs = nowMillis,
+                trigger = trigger,
+                tokenStatus = tokenStatus,
+                checkedDates = plan.checkedDates,
+                bookedDates = emptyList(),
+                resultText = summary,
+                isError = missingDepot
+            )
             saveRunResult(
                 cache = encryptedCache,
                 current = config,
@@ -306,7 +372,7 @@ object MealAutoBookExecutor {
             return@withContext MealAutoBookOutcome.NothingToBook(summary)
         }
 
-        // 4. Execute grouped batches (max 3 dates per batch)
+        // 4. Execute grouped batches (max 3 dates per batch) via POST /reservemeal
         var activeToken = encryptedCache.getOnouToken()?.takeIf { it.isNotBlank() } ?: onouToken
         var bookedCount = 0
         val bookedDates = linkedSetOf<String>()
@@ -323,6 +389,7 @@ object MealAutoBookExecutor {
                 meals = batch.toApiMeals()
             )
             if (result is ProgresResult.Failure && isAuthError(result)) {
+                tokenStatus = "refreshed_after_401"
                 encryptedCache.clearOnouToken()
                 when (val refreshed = apiClient.loginOnou(uuid, wilaya, residence, progresToken)) {
                     is ProgresResult.Success -> {
@@ -337,6 +404,7 @@ object MealAutoBookExecutor {
                         )
                     }
                     is ProgresResult.Failure -> {
+                        tokenStatus = "refresh_failed: ${refreshed.technicalDetails.diagnosticSummary}"
                         if (isRetryableFailure(refreshed)) anyRetryableBatchError = true
                         batchErrors.add(formatFailure("ONOU login", refreshed, null))
                         continue
@@ -365,6 +433,16 @@ object MealAutoBookExecutor {
                 errorCount = batchErrors.size
             )
             MealAutoBookScheduler.cancelRetry(context)
+            MealAutoBookDiagnostics.saveRun(
+                context = context,
+                fireTimeMs = nowMillis,
+                trigger = trigger,
+                tokenStatus = tokenStatus,
+                checkedDates = plan.checkedDates,
+                bookedDates = sortedDates,
+                resultText = if (batchErrors.isEmpty()) summary else "$summary | ${batchErrors.joinToString("; ")}",
+                isError = false
+            )
             saveRunResult(
                 cache = encryptedCache,
                 current = config,
@@ -387,6 +465,16 @@ object MealAutoBookExecutor {
             )
         } else {
             val errSummary = batchErrors.distinct().joinToString(" | ").ifBlank { "Auto-booking failed" }
+            MealAutoBookDiagnostics.saveRun(
+                context = context,
+                fireTimeMs = nowMillis,
+                trigger = trigger,
+                tokenStatus = tokenStatus,
+                checkedDates = plan.checkedDates,
+                bookedDates = emptyList(),
+                resultText = errSummary,
+                isError = true
+            )
             recordFailureWithRetry(
                 context = context,
                 cache = encryptedCache,
@@ -409,17 +497,37 @@ object MealAutoBookExecutor {
     fun recordReceiverTimeout(
         context: Context,
         trigger: String,
-        nowMillis: Long = System.currentTimeMillis()
+        nowMillis: Long = System.currentTimeMillis(),
+        errorDetail: String? = null
     ): Boolean {
         val cache = EncryptedAcademicCache(context)
         val config = MealAutoBookConfig.fromJson(cache.getMealAutoBookConfigJson())
         val lang = cache.getLanguage()
         val todayIso = MealAutoBookPlanner.formatIsoDateAlgeria(nowMillis)
-        val baseMsg = localizedText(
-            lang,
-            "انتهت مهلة تنفيذ الحجز التلقائي في الخلفية",
-            "Délai dépassé lors de la réservation automatique",
-            "Background auto-booking timed out"
+        val baseMsg = if (!errorDetail.isNullOrBlank()) {
+            localizedText(
+                lang,
+                "خطأ أثناء تنفيذ الحجز التلقائي: $errorDetail",
+                "Erreur lors de la réservation automatique : $errorDetail",
+                "Error during background auto-booking: $errorDetail"
+            )
+        } else {
+            localizedText(
+                lang,
+                "انتهت مهلة تنفيذ الحجز التلقائي في الخلفية",
+                "Délai dépassé lors de la réservation automatique",
+                "Background auto-booking timed out"
+            )
+        }
+        MealAutoBookDiagnostics.saveRun(
+            context = context,
+            fireTimeMs = nowMillis,
+            trigger = trigger,
+            tokenStatus = "timeout_or_error",
+            checkedDates = emptyList(),
+            bookedDates = emptyList(),
+            resultText = baseMsg,
+            isError = true
         )
         val outcome = recordFailureWithRetry(
             context = context,

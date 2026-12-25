@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.TimePickerDialog
 import android.content.pm.PackageManager
 import android.os.Build
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -28,7 +29,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.FreeBreakfast
@@ -52,11 +56,16 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -72,9 +81,11 @@ import com.example.i18n.AppLanguage
 import com.example.i18n.BidiText
 import com.example.meals.DayMealPlan
 import com.example.meals.MealAutoBookConfig
+import com.example.meals.MealAutoBookDiagnostics
 import com.example.meals.MealAutoBookExecutor
 import com.example.meals.MealAutoBookLogEntry
 import com.example.meals.MealAutoBookPlanner
+import com.example.meals.MealAutoBookScheduler
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.LocalDarajaPalette
 import com.example.ui.theme.LocalDarajaStrings
@@ -122,6 +133,39 @@ fun MealAutoBookSection(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
         notificationsGranted = granted
+    }
+
+    var exactAlarmAllowed by remember {
+        mutableStateOf(DarajaPermissionHelper.isExactAlarmAllowed(context))
+    }
+    var batteryUnrestricted by remember {
+        mutableStateOf(DarajaPermissionHelper.isBatteryUnrestricted(context))
+    }
+    var diagSnapshot by remember(config.enabled, config.hour, config.minute, config.lastRunTimestampMs, isRunning) {
+        mutableStateOf(MealAutoBookDiagnostics.read(context))
+    }
+    var awaitTestToast by remember { mutableStateOf(false) }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, context) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                notificationsGranted = DarajaPermissionHelper.isNotificationGranted(context)
+                exactAlarmAllowed = DarajaPermissionHelper.isExactAlarmAllowed(context)
+                batteryUnrestricted = DarajaPermissionHelper.isBatteryUnrestricted(context)
+                diagSnapshot = MealAutoBookDiagnostics.read(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    LaunchedEffect(isRunning, feedbackMessage) {
+        if (awaitTestToast && !isRunning && !feedbackMessage.isNullOrBlank()) {
+            awaitTestToast = false
+            Toast.makeText(context, feedbackMessage, Toast.LENGTH_LONG).show()
+            diagSnapshot = MealAutoBookDiagnostics.read(context)
+        }
     }
 
     val dayLabels = remember(lang) {
@@ -172,9 +216,9 @@ fun MealAutoBookSection(
     }
     val timeLabel = String.format(Locale.US, "%02d:%02d GMT+1", config.hour, config.minute)
     val runNowLabel = when (lang) {
-        AppLanguage.ARABIC -> "تنفيذ الآن"
-        AppLanguage.FRENCH -> "Exécuter"
-        AppLanguage.ENGLISH -> "Run Now"
+        AppLanguage.ARABIC -> "اختبار الحجز التلقائي الآن"
+        AppLanguage.FRENCH -> "Tester maintenant"
+        AppLanguage.ENGLISH -> "Test Auto-Book Now"
     }
     val applyAllLabel = when (lang) {
         AppLanguage.ARABIC -> "تطبيق على كل الأيام المفعّلة"
@@ -383,78 +427,289 @@ fun MealAutoBookSection(
                         }
                     }
 
-                    // Daily time picker + Run Now
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                    // Daily time picker + full-width test button
+                    OutlinedButton(
+                        onClick = {
+                            TimePickerDialog(
+                                context,
+                                { _, selectedHour, selectedMinute ->
+                                    onUpdateConfig(config.copy(hour = selectedHour, minute = selectedMinute))
+                                },
+                                config.hour,
+                                config.minute,
+                                true
+                            ).show()
+                        },
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(1.dp, palette.border),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = palette.surface2,
+                            contentColor = palette.ink
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("autobook_time_picker")
                     ) {
-                        OutlinedButton(
-                            onClick = {
-                                TimePickerDialog(
-                                    context,
-                                    { _, selectedHour, selectedMinute ->
-                                        onUpdateConfig(config.copy(hour = selectedHour, minute = selectedMinute))
-                                    },
-                                    config.hour,
-                                    config.minute,
-                                    true
-                                ).show()
-                            },
-                            shape = RoundedCornerShape(14.dp),
-                            border = BorderStroke(1.dp, palette.border),
-                            colors = ButtonDefaults.outlinedButtonColors(
-                                containerColor = palette.surface2,
-                                contentColor = palette.ink
-                            ),
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(48.dp)
-                                .testTag("autobook_time_picker")
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Schedule,
-                                contentDescription = null,
-                                tint = palette.green,
+                        Icon(
+                            imageVector = Icons.Rounded.Schedule,
+                            contentDescription = null,
+                            tint = palette.green,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = if (isArabic) "وقت الفحص اليومي: ${BidiText.ltr(timeLabel)}" else BidiText.ltr(timeLabel),
+                            color = palette.ink,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    Button(
+                        onClick = {
+                            awaitTestToast = true
+                            onRunNow()
+                        },
+                        enabled = !isRunning,
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = palette.green,
+                            contentColor = Color.White
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("autobook_run_now_button")
+                    ) {
+                        if (isRunning) {
+                            CircularProgressIndicator(
+                                color = Color.White,
+                                strokeWidth = 2.dp,
                                 modifier = Modifier.size(18.dp)
                             )
-                            Spacer(modifier = Modifier.width(6.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = BidiText.ltr(timeLabel),
-                                color = palette.ink,
+                                if (isArabic) "جارٍ الاختبار..." else "Testing...",
                                 fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                maxLines = 1
                             )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Rounded.PlayArrow,
+                                contentDescription = null,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(runNowLabel, fontWeight = FontWeight.Bold, maxLines = 1)
                         }
+                    }
 
-                        Button(
-                            onClick = onRunNow,
-                            enabled = !isRunning,
-                            shape = RoundedCornerShape(14.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = palette.green,
-                                contentColor = Color.White
-                            ),
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(48.dp)
-                                .testTag("autobook_run_now_button")
+                    // Compact Diagnostics & Permissions Status Card
+                    Surface(
+                        color = palette.surface2,
+                        shape = RoundedCornerShape(16.dp),
+                        border = BorderStroke(1.dp, palette.border),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("autobook_diagnostics_card")
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            if (isRunning) {
-                                CircularProgressIndicator(
-                                    color = Color.White,
-                                    strokeWidth = 2.dp,
-                                    modifier = Modifier.size(16.dp)
-                                )
+                            val nextCheckDisplay = if (config.enabled) {
+                                val ts = if (diagSnapshot.nextAlarmMs > System.currentTimeMillis()) {
+                                    diagSnapshot.nextAlarmMs
+                                } else {
+                                    MealAutoBookPlanner.nextTriggerTimeMillis(config.hour, config.minute)
+                                }
+                                "${MealAutoBookPlanner.formatTimestampAlgeria(ts)} GMT+1"
                             } else {
-                                Icon(
-                                    imageVector = Icons.Rounded.PlayArrow,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(20.dp)
+                                if (isArabic) "غير مفعّل" else "Off"
+                            }
+                            val alarmModeBadge = when (diagSnapshot.lastAlarmMode) {
+                                MealAutoBookScheduler.ALARM_MODE_CLOCK -> if (isArabic) "منبّه دقيق" else "AlarmClock"
+                                MealAutoBookScheduler.ALARM_MODE_EXACT -> if (isArabic) "دقيق" else "Exact"
+                                MealAutoBookScheduler.ALARM_MODE_INEXACT -> if (isArabic) "مرن" else "Flexible"
+                                else -> ""
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = if (isArabic) "موعد الفحص القادم:" else "Next check:",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = palette.muted
                                 )
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text(runNowLabel, fontWeight = FontWeight.Bold, maxLines = 1)
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text(
+                                        text = BidiText.ltr(nextCheckDisplay),
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = palette.ink
+                                    )
+                                    if (config.enabled && alarmModeBadge.isNotBlank()) {
+                                        Surface(
+                                            color = palette.greenSoft,
+                                            shape = RoundedCornerShape(6.dp)
+                                        ) {
+                                            Text(
+                                                text = alarmModeBadge,
+                                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                                color = palette.green,
+                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            HorizontalDivider(color = palette.border, thickness = 0.8.dp)
+
+                            // Exact Alarm Permission Status
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Icon(
+                                        imageVector = if (exactAlarmAllowed) Icons.Rounded.CheckCircle else Icons.Rounded.ErrorOutline,
+                                        contentDescription = null,
+                                        tint = if (exactAlarmAllowed) palette.validatedFg else palette.pendingFg,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Text(
+                                        text = if (isArabic) "صلاحية المنبّه الدقيق" else "Exact alarm permission",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                        color = palette.ink
+                                    )
+                                }
+                                if (exactAlarmAllowed) {
+                                    Text(
+                                        text = if (isArabic) "مفعّلة" else "Allowed",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = palette.validatedFg
+                                    )
+                                } else {
+                                    OutlinedButton(
+                                        onClick = { DarajaPermissionHelper.openExactAlarmSettings(context) },
+                                        shape = RoundedCornerShape(10.dp),
+                                        border = BorderStroke(1.dp, palette.pendingFg.copy(alpha = 0.5f)),
+                                        colors = ButtonDefaults.outlinedButtonColors(
+                                            containerColor = palette.pendingBg,
+                                            contentColor = palette.pendingFg
+                                        ),
+                                        modifier = Modifier
+                                            .height(48.dp)
+                                            .testTag("autobook_fix_exact_alarm")
+                                    ) {
+                                        Text(
+                                            text = if (isArabic) "تفعيل" else "Fix",
+                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold)
+                                        )
+                                    }
+                                }
+                            }
+
+                            // Battery Optimization Status
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Icon(
+                                        imageVector = if (batteryUnrestricted) Icons.Rounded.CheckCircle else Icons.Rounded.BatteryChargingFull,
+                                        contentDescription = null,
+                                        tint = if (batteryUnrestricted) palette.validatedFg else palette.pendingFg,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Text(
+                                        text = if (isArabic) "استثناء البطارية" else "Battery optimization",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                        color = palette.ink
+                                    )
+                                }
+                                if (batteryUnrestricted) {
+                                    Text(
+                                        text = if (isArabic) "بدون قيود" else "Unrestricted",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = palette.validatedFg
+                                    )
+                                } else {
+                                    OutlinedButton(
+                                        onClick = { DarajaPermissionHelper.openBatteryOptimizationSettings(context) },
+                                        shape = RoundedCornerShape(10.dp),
+                                        border = BorderStroke(1.dp, palette.pendingFg.copy(alpha = 0.5f)),
+                                        colors = ButtonDefaults.outlinedButtonColors(
+                                            containerColor = palette.pendingBg,
+                                            contentColor = palette.pendingFg
+                                        ),
+                                        modifier = Modifier
+                                            .height(48.dp)
+                                            .testTag("autobook_fix_battery")
+                                    ) {
+                                        Text(
+                                            text = if (isArabic) "استثناء" else "Allow",
+                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold)
+                                        )
+                                    }
+                                }
+                            }
+
+                            // Last execution diagnostic log
+                            if (diagSnapshot.lastFireTimeMs > 0L || diagSnapshot.lastResultText.isNotBlank()) {
+                                HorizontalDivider(color = palette.border, thickness = 0.8.dp)
+                                val lastTime = if (diagSnapshot.lastFireTimeMs > 0L) {
+                                    "${MealAutoBookPlanner.formatTimestampWithSecondsAlgeria(diagSnapshot.lastFireTimeMs)} GMT+1"
+                                } else "—"
+                                val lastFg = if (diagSnapshot.lastIsError) palette.danger else palette.validatedFg
+                                Text(
+                                    text = "${if (isArabic) "آخر تشغيل" else "Last run"}: ${BidiText.ltr(lastTime)}",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = palette.ink
+                                )
+                                if (diagSnapshot.lastResultText.isNotBlank()) {
+                                    Text(
+                                        text = diagSnapshot.lastResultText,
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                        color = lastFg
+                                    )
+                                }
+                                val metaParts = buildList {
+                                    if (diagSnapshot.lastTokenStatus.isNotBlank()) {
+                                        add("token: ${diagSnapshot.lastTokenStatus}")
+                                    }
+                                    if (diagSnapshot.lastCheckedDates.isNotBlank()) {
+                                        add("${if (isArabic) "تواريخ" else "checked"}: ${diagSnapshot.lastCheckedDates}")
+                                    }
+                                    if (diagSnapshot.lastBookedDates.isNotBlank()) {
+                                        add("${if (isArabic) "محجوز" else "booked"}: ${diagSnapshot.lastBookedDates}")
+                                    }
+                                }
+                                if (metaParts.isNotEmpty()) {
+                                    Text(
+                                        text = BidiText.ltr(metaParts.joinToString(" • ")),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = palette.muted
+                                    )
+                                }
                             }
                         }
                     }

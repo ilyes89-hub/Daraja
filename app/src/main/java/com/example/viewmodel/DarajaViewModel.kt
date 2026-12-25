@@ -1471,15 +1471,12 @@ class DarajaViewModel(application: Application) : AndroidViewModel(application) 
                     autoBookFeedbackIsError = false
                 )
             }
-            val outcome = MealAutoBookExecutor.execute(
+            val outcome = com.example.meals.MealAutoBookReceiver.runBookingTask(
                 context = getApplication(),
-                encryptedCache = encryptedCache,
-                apiClient = apiClient,
-                wilayaOverride = ctx?.second,
-                residenceOverride = ctx?.third,
+                trigger = MealAutoBookExecutor.TRIGGER_AUTO,
                 forceManual = false,
-                ignoreDailyGuard = true,
-                trigger = MealAutoBookExecutor.TRIGGER_AUTO
+                wilayaOverride = ctx?.second,
+                residenceOverride = ctx?.third
             )
             val refreshedCfg = MealAutoBookConfig.fromJson(encryptedCache.getMealAutoBookConfigJson())
             when (outcome) {
@@ -1539,13 +1536,12 @@ class DarajaViewModel(application: Application) : AndroidViewModel(application) 
                     autoBookFeedbackIsError = false
                 )
             }
-            val outcome = MealAutoBookExecutor.execute(
+            val outcome = com.example.meals.MealAutoBookReceiver.runBookingTask(
                 context = getApplication(),
-                encryptedCache = encryptedCache,
-                apiClient = apiClient,
+                trigger = MealAutoBookExecutor.TRIGGER_MANUAL,
+                forceManual = true,
                 wilayaOverride = ctx?.second,
-                residenceOverride = ctx?.third,
-                forceManual = true
+                residenceOverride = ctx?.third
             )
             val refreshedCfg = MealAutoBookConfig.fromJson(encryptedCache.getMealAutoBookConfigJson())
             when (outcome) {

@@ -6,6 +6,8 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.os.PowerManager
+import com.example.MainActivity
 import com.example.security.EncryptedAcademicCache
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -13,17 +15,106 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
+ * Timestamped non-secret diagnostic snapshot for the ONOU Weekly Auto-Booking pipeline,
+ * stored in private SharedPreferences so the UI can read it instantaneously.
+ */
+data class MealAutoBookDiagnosticSnapshot(
+    val lastFireTimeMs: Long = 0L,
+    val lastTrigger: String = "",
+    val lastTokenStatus: String = "",
+    val lastCheckedDates: String = "",
+    val lastBookedDates: String = "",
+    val lastResultText: String = "",
+    val lastIsError: Boolean = false,
+    val nextAlarmMs: Long = 0L,
+    val lastAlarmMode: String = ""
+)
+
+object MealAutoBookDiagnostics {
+    private const val PREFS_NAME = "daraja_autobook_diag"
+    private const val KEY_LAST_FIRE_MS = "last_fire_time_ms"
+    private const val KEY_LAST_TRIGGER = "last_trigger"
+    private const val KEY_LAST_TOKEN_STATUS = "last_token_status"
+    private const val KEY_LAST_CHECKED_DATES = "last_checked_dates"
+    private const val KEY_LAST_BOOKED_DATES = "last_booked_dates"
+    private const val KEY_LAST_RESULT_TEXT = "last_result_text"
+    private const val KEY_LAST_IS_ERROR = "last_is_error"
+    private const val KEY_NEXT_ALARM_MS = "next_alarm_ms"
+    private const val KEY_LAST_ALARM_MODE = "last_alarm_mode"
+
+    fun saveNextAlarm(context: Context, triggerAtMs: Long, alarmMode: String) {
+        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putLong(KEY_NEXT_ALARM_MS, triggerAtMs)
+            .putString(KEY_LAST_ALARM_MODE, alarmMode)
+            .apply()
+    }
+
+    fun clearNextAlarm(context: Context) {
+        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putLong(KEY_NEXT_ALARM_MS, 0L)
+            .putString(KEY_LAST_ALARM_MODE, "off")
+            .apply()
+    }
+
+    fun saveRun(
+        context: Context,
+        fireTimeMs: Long,
+        trigger: String,
+        tokenStatus: String,
+        checkedDates: List<String>,
+        bookedDates: List<String>,
+        resultText: String,
+        isError: Boolean
+    ) {
+        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putLong(KEY_LAST_FIRE_MS, fireTimeMs)
+            .putString(KEY_LAST_TRIGGER, trigger)
+            .putString(KEY_LAST_TOKEN_STATUS, tokenStatus)
+            .putString(KEY_LAST_CHECKED_DATES, checkedDates.joinToString(", "))
+            .putString(KEY_LAST_BOOKED_DATES, bookedDates.joinToString(", "))
+            .putString(KEY_LAST_RESULT_TEXT, resultText)
+            .putBoolean(KEY_LAST_IS_ERROR, isError)
+            .apply()
+    }
+
+    fun read(context: Context): MealAutoBookDiagnosticSnapshot {
+        val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        return MealAutoBookDiagnosticSnapshot(
+            lastFireTimeMs = prefs.getLong(KEY_LAST_FIRE_MS, 0L),
+            lastTrigger = prefs.getString(KEY_LAST_TRIGGER, "").orEmpty(),
+            lastTokenStatus = prefs.getString(KEY_LAST_TOKEN_STATUS, "").orEmpty(),
+            lastCheckedDates = prefs.getString(KEY_LAST_CHECKED_DATES, "").orEmpty(),
+            lastBookedDates = prefs.getString(KEY_LAST_BOOKED_DATES, "").orEmpty(),
+            lastResultText = prefs.getString(KEY_LAST_RESULT_TEXT, "").orEmpty(),
+            lastIsError = prefs.getBoolean(KEY_LAST_IS_ERROR, false),
+            nextAlarmMs = prefs.getLong(KEY_NEXT_ALARM_MS, 0L),
+            lastAlarmMode = prefs.getString(KEY_LAST_ALARM_MODE, "").orEmpty()
+        )
+    }
+}
+
+/**
  * Schedules daily ONOU meal auto-booking and automatic transient-error retries
- * via Android AlarmManager (surviving reboot, clock/timezone changes, and app updates
- * via `MealAutoBookBootReceiver`). Avoids restricted exact-alarm permissions on Android 12+.
+ * via Android AlarmManager using `setAlarmClock` (with `setExactAndAllowWhileIdle` and
+ * `setAndAllowWhileIdle` fallbacks) so the alarm fires ON THE EXACT MINUTE and is
+ * never deferred by Doze mode.
  */
 object MealAutoBookScheduler {
     private const val DAILY_REQUEST_CODE = 5300
     private const val RETRY_REQUEST_CODE = 5302
-    private const val RECEIVER_TIMEOUT_MS = 22_000L
+    private const val SHOW_INTENT_REQUEST_CODE = 5303
+    private const val RECEIVER_TIMEOUT_MS = 75_000L
+    internal const val WAKE_LOCK_TIMEOUT_MS = 90_000L
 
     const val ACTION_AUTO_BOOK_TICK = "com.example.daraja.ACTION_MEAL_AUTO_BOOK"
     const val ACTION_AUTO_BOOK_RETRY = "com.example.daraja.ACTION_MEAL_AUTO_BOOK_RETRY"
+
+    const val ALARM_MODE_CLOCK = "alarm_clock"
+    const val ALARM_MODE_EXACT = "exact"
+    const val ALARM_MODE_INEXACT = "inexact"
 
     internal const val TIMEOUT_MS = RECEIVER_TIMEOUT_MS
 
@@ -43,29 +134,52 @@ object MealAutoBookScheduler {
         )
     }
 
+    private fun buildShowAppPendingIntent(context: Context): PendingIntent {
+        val intent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        return PendingIntent.getActivity(
+            context,
+            SHOW_INTENT_REQUEST_CODE,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+    }
+
     private fun setDozeSafeAlarm(
+        context: Context,
         alarmManager: AlarmManager,
         triggerAtMs: Long,
-        pendingIntent: PendingIntent
-    ) {
-        try {
-            val canExact = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                alarmManager.canScheduleExactAlarms()
-            } else {
-                true
+        pendingIntent: PendingIntent,
+        preferAlarmClock: Boolean
+    ): String {
+        val canExact = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            alarmManager.canScheduleExactAlarms()
+        } else {
+            true
+        }
+        if (canExact && preferAlarmClock) {
+            val clockResult = runCatching {
+                val info = AlarmManager.AlarmClockInfo(triggerAtMs, buildShowAppPendingIntent(context))
+                alarmManager.setAlarmClock(info, pendingIntent)
             }
+            if (clockResult.isSuccess) return ALARM_MODE_CLOCK
+        }
+        return try {
             if (canExact) {
                 alarmManager.setExactAndAllowWhileIdle(
                     AlarmManager.RTC_WAKEUP,
                     triggerAtMs,
                     pendingIntent
                 )
+                ALARM_MODE_EXACT
             } else {
                 alarmManager.setAndAllowWhileIdle(
                     AlarmManager.RTC_WAKEUP,
                     triggerAtMs,
                     pendingIntent
                 )
+                ALARM_MODE_INEXACT
             }
         } catch (_: SecurityException) {
             alarmManager.setAndAllowWhileIdle(
@@ -73,9 +187,14 @@ object MealAutoBookScheduler {
                 triggerAtMs,
                 pendingIntent
             )
+            ALARM_MODE_INEXACT
         }
     }
 
+    /**
+     * Schedules the daily auto-book alarm strictly in the future at the user's chosen `HH:mm`.
+     * Always fires every day to inspect `today + 1`, `today + 2`, and `today + 3`.
+     */
     fun scheduleNext(context: Context, config: MealAutoBookConfig) {
         if (!config.enabled) {
             cancel(context)
@@ -84,7 +203,14 @@ object MealAutoBookScheduler {
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
         val triggerAtMs = MealAutoBookPlanner.nextTriggerTimeMillis(config.hour, config.minute)
         val pendingIntent = buildPendingIntent(context, DAILY_REQUEST_CODE, ACTION_AUTO_BOOK_TICK)
-        setDozeSafeAlarm(alarmManager, triggerAtMs, pendingIntent)
+        val mode = setDozeSafeAlarm(
+            context = context,
+            alarmManager = alarmManager,
+            triggerAtMs = triggerAtMs,
+            pendingIntent = pendingIntent,
+            preferAlarmClock = true
+        )
+        MealAutoBookDiagnostics.saveNextAlarm(context, triggerAtMs, mode)
     }
 
     fun scheduleRetry(
@@ -95,7 +221,13 @@ object MealAutoBookScheduler {
         val safeDelayMs = delayMinutes.coerceAtLeast(1L) * 60_000L
         val triggerAtMs = System.currentTimeMillis() + safeDelayMs
         val pendingIntent = buildPendingIntent(context, RETRY_REQUEST_CODE, ACTION_AUTO_BOOK_RETRY)
-        setDozeSafeAlarm(alarmManager, triggerAtMs, pendingIntent)
+        setDozeSafeAlarm(
+            context = context,
+            alarmManager = alarmManager,
+            triggerAtMs = triggerAtMs,
+            pendingIntent = pendingIntent,
+            preferAlarmClock = false
+        )
     }
 
     fun cancelRetry(context: Context) {
@@ -107,6 +239,7 @@ object MealAutoBookScheduler {
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
         alarmManager.cancel(buildPendingIntent(context, DAILY_REQUEST_CODE, ACTION_AUTO_BOOK_TICK))
         alarmManager.cancel(buildPendingIntent(context, RETRY_REQUEST_CODE, ACTION_AUTO_BOOK_RETRY))
+        MealAutoBookDiagnostics.clearNextAlarm(context)
     }
 }
 
@@ -128,14 +261,34 @@ class MealAutoBookReceiver : BroadcastReceiver() {
 
         val pendingResult = goAsync()
         val appContext = context.applicationContext
+        val wakeLock = runCatching {
+            val pm = appContext.getSystemService(Context.POWER_SERVICE) as? PowerManager
+            pm?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Daraja:MealAutoBook")?.apply {
+                setReferenceCounted(false)
+                acquire(MealAutoBookScheduler.WAKE_LOCK_TIMEOUT_MS)
+            }
+        }.getOrNull()
+
         CoroutineScope(Dispatchers.IO).launch {
             var shouldScheduleRetry = false
             try {
+                // 1. Immediately reschedule next day's alarm so a failure never breaks future days.
+                runCatching {
+                    val cache = EncryptedAcademicCache(appContext)
+                    val cfg = MealAutoBookConfig.fromJson(cache.getMealAutoBookConfigJson())
+                    if (cfg.enabled) {
+                        MealAutoBookScheduler.scheduleNext(appContext, cfg)
+                    } else {
+                        MealAutoBookScheduler.cancel(appContext)
+                    }
+                }
+
+                // 2. Run the full auto-booking pipeline under a generous timeout inside WakeLock.
                 val outcome = withTimeoutOrNull(MealAutoBookScheduler.TIMEOUT_MS) {
-                    MealAutoBookExecutor.execute(
+                    runBookingTask(
                         context = appContext,
-                        forceManual = false,
-                        trigger = trigger
+                        trigger = trigger,
+                        forceManual = false
                     )
                 }
                 if (outcome == null) {
@@ -145,25 +298,54 @@ class MealAutoBookReceiver : BroadcastReceiver() {
                 } else if (outcome is MealAutoBookOutcome.Failed && outcome.shouldRetry) {
                     shouldScheduleRetry = true
                 }
-            } catch (_: Throwable) {
+            } catch (t: Throwable) {
                 shouldScheduleRetry = runCatching {
-                    MealAutoBookExecutor.recordReceiverTimeout(appContext, trigger)
+                    MealAutoBookExecutor.recordReceiverTimeout(
+                        context = appContext,
+                        trigger = trigger,
+                        errorDetail = t.message ?: t::class.java.simpleName
+                    )
                 }.getOrDefault(false)
             } finally {
-                runCatching {
-                    val cache = EncryptedAcademicCache(appContext)
-                    val cfg = MealAutoBookConfig.fromJson(cache.getMealAutoBookConfigJson())
-                    if (cfg.enabled) {
-                        MealAutoBookScheduler.scheduleNext(appContext, cfg)
-                        if (shouldScheduleRetry) {
+                if (shouldScheduleRetry) {
+                    runCatching {
+                        val cache = EncryptedAcademicCache(appContext)
+                        val cfg = MealAutoBookConfig.fromJson(cache.getMealAutoBookConfigJson())
+                        if (cfg.enabled) {
                             MealAutoBookScheduler.scheduleRetry(appContext)
                         }
-                    } else {
-                        MealAutoBookScheduler.cancel(appContext)
+                    }
+                }
+                runCatching {
+                    if (wakeLock?.isHeld == true) {
+                        wakeLock.release()
                     }
                 }
                 runCatching { pendingResult.finish() }
             }
+        }
+    }
+
+    companion object {
+        /**
+         * Single shared entry point invoked by both `MealAutoBookReceiver.onReceive()`
+         * and the UI's "اختبار الحجز التلقائي الآن" button.
+         */
+        suspend fun runBookingTask(
+            context: Context,
+            trigger: String = MealAutoBookExecutor.TRIGGER_AUTO,
+            forceManual: Boolean = false,
+            wilayaOverride: String? = null,
+            residenceOverride: String? = null
+        ): MealAutoBookOutcome {
+            return MealAutoBookExecutor.execute(
+                context = context.applicationContext,
+                wilayaOverride = wilayaOverride,
+                residenceOverride = residenceOverride,
+                forceManual = forceManual,
+                ignoreDailyGuard = true,
+                trigger = trigger
+            )
         }
     }
 }
