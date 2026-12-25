@@ -16,13 +16,13 @@ android {
     val resolvedVersionName = (
       (project.findProperty("appVersionName") as? String)?.trim()
         ?: System.getenv("APP_VERSION_NAME")?.trim()
-        ?: "1.2.2"
-    ).removePrefix("v").removePrefix("V").ifBlank { "1.2.2" }
+        ?: "1.2.3"
+    ).removePrefix("v").removePrefix("V").ifBlank { "1.2.3" }
 
     val resolvedVersionCode = (
       (project.findProperty("appVersionCode") as? String)?.trim()?.toIntOrNull()
         ?: System.getenv("APP_VERSION_CODE")?.trim()?.toIntOrNull()
-        ?: 10202
+        ?: 10203
     ).coerceAtLeast(1)
 
     applicationId = "com.aistudio.daraja.pgrwbt"
@@ -50,6 +50,15 @@ android {
       keyAlias = "androiddebugkey"
       keyPassword = "android"
     }
+    create("ciRelease") {
+      val ciKeystorePath = System.getenv("KEYSTORE_PATH")?.trim()
+      if (!ciKeystorePath.isNullOrBlank()) {
+        storeFile = file(ciKeystorePath)
+      }
+      storePassword = System.getenv("KEYSTORE_PASSWORD")
+      keyAlias = System.getenv("KEY_ALIAS")?.trim()?.ifBlank { "daraja" } ?: "daraja"
+      keyPassword = System.getenv("KEY_PASSWORD")
+    }
   }
 
   buildTypes {
@@ -60,6 +69,16 @@ android {
       // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
       // AI Studio.
       signingConfig = signingConfigs.getByName("release")
+      val ciKeystorePath = System.getenv("KEYSTORE_PATH")?.trim()
+      val ciStorePassword = System.getenv("KEYSTORE_PASSWORD")
+      val ciKeyPassword = System.getenv("KEY_PASSWORD")
+      if (!ciKeystorePath.isNullOrBlank() &&
+        file(ciKeystorePath).exists() &&
+        !ciStorePassword.isNullOrBlank() &&
+        !ciKeyPassword.isNullOrBlank()
+      ) {
+        signingConfig = signingConfigs.getByName("ciRelease")
+      }
     }
     debug {
       // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in

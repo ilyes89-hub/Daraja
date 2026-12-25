@@ -1,4 +1,4 @@
-name: Build APK
+name: Build Release APK
 
 on:
   workflow_dispatch:
@@ -33,13 +33,13 @@ jobs:
           elif [ "$REF_TYPE" = "tag" ] && [ -n "$REF_NAME" ]; then
             RAW_TAG="$REF_NAME"
           else
-            RAW_TAG=$(git describe --tags --abbrev=0 --match "v*" 2>/dev/null || echo "v1.2.2")
+            RAW_TAG=$(git describe --tags --abbrev=0 --match "v*" 2>/dev/null || echo "v1.2.3")
           fi
 
           CLEAN_VER=$(printf '%s' "$RAW_TAG" | sed -E 's/^[vV]//' | tr -d '[:space:]')
           if [ -z "$CLEAN_VER" ]; then
-            RAW_TAG="v1.2.2"
-            CLEAN_VER="1.2.2"
+            RAW_TAG="v1.2.3"
+            CLEAN_VER="1.2.3"
           fi
 
           IFS='.' read -r MAJOR MINOR PATCH <<< "$CLEAN_VER"
@@ -48,7 +48,7 @@ jobs:
           PATCH=$(printf '%s' "${PATCH:-0}" | grep -oE '^[0-9]+' || echo 0)
           VER_CODE=$(( 10#$MAJOR * 10000 + 10#$MINOR * 100 + 10#$PATCH ))
 
-          echo "Building Daraja APK -> raw_tag=$RAW_TAG | versionName=$CLEAN_VER | versionCode=$VER_CODE"
+          echo "Building Daraja Release APK -> raw_tag=$RAW_TAG | versionName=$CLEAN_VER | versionCode=$VER_CODE"
           echo "raw_tag=$RAW_TAG" >> "$GITHUB_OUTPUT"
           echo "version_name=$CLEAN_VER" >> "$GITHUB_OUTPUT"
           echo "version_code=$VER_CODE" >> "$GITHUB_OUTPUT"
@@ -59,53 +59,64 @@ jobs:
           java-version: '21'
           distribution: 'temurin'
 
-      - name: Ensure debug keystore exists
+      - name: Decode release keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          if [ ! -f debug.keystore ]; then
-            keytool -genkeypair -v \
-              -keystore debug.keystore \
-              -storepass android \
-              -alias androiddebugkey \
-              -keypass android \
-              -keyalg RSA -keysize 2048 -validity 10000 \
-              -dname "CN=Android Debug,O=Android,C=US"
+          if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASSWORD" ] || [ -z "$KEY_PASSWORD" ]; then
+            echo "Missing required signing secrets (KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_PASSWORD)." >&2
+            exit 1
           fi
+          KEYSTORE_FILE="$RUNNER_TEMP/daraja-release.jks"
+          printf '%s' "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 --decode > "$KEYSTORE_FILE"
+          if [ ! -s "$KEYSTORE_FILE" ]; then
+            echo "Decoded keystore file is empty." >&2
+            exit 1
+          fi
+          echo "KEYSTORE_PATH=$KEYSTORE_FILE" >> "$GITHUB_ENV"
 
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      - name: Build Debug APK (Version-Stamped)
+      - name: Build Signed Release APK
         env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          KEY_ALIAS: daraja
           VERSION_NAME: ${{ steps.version.outputs.version_name }}
           VERSION_CODE: ${{ steps.version.outputs.version_code }}
         run: |
-          echo "Stamping APK with versionName=$VERSION_NAME and versionCode=$VERSION_CODE"
-          ./gradlew assembleDebug --no-daemon \
+          echo "Stamping signed release APK with versionName=$VERSION_NAME and versionCode=$VERSION_CODE"
+          ./gradlew assembleRelease --no-daemon \
             -PappVersionName="$VERSION_NAME" \
             -PappVersionCode="$VERSION_CODE"
 
-      - name: Name stamped APK
-        env:
-          VERSION_NAME: ${{ steps.version.outputs.version_name }}
+      - name: Prepare daraja-release.apk
         run: |
           mkdir -p dist
-          APK_PATH=$(find app/build/outputs/apk/debug -maxdepth 1 -name '*.apk' | head -n 1)
+          APK_PATH=$(find app/build/outputs/apk/release -maxdepth 1 -name '*.apk' | head -n 1)
           if [ -z "$APK_PATH" ]; then
-            echo "No APK found in app/build/outputs/apk/debug" >&2
+            echo "No release APK found in app/build/outputs/apk/release" >&2
             exit 1
           fi
-          cp "$APK_PATH" "dist/Daraja-$VERSION_NAME.apk"
-          ls -lh dist/
+          cp "$APK_PATH" "dist/daraja-release.apk"
+          ls -lh dist/daraja-release.apk
 
-      - name: Upload APK Artifact
+      - name: Upload Signed Release APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Daraja-APK-${{ steps.version.outputs.version_name }}
-          path: dist/Daraja-${{ steps.version.outputs.version_name }}.apk
+          name: daraja-release
+          path: dist/daraja-release.apk
 
-      - name: Attach APK to GitHub Release
+      - name: Attach Signed Release APK to GitHub Release
         if: github.event_name == 'release' || startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.version.outputs.raw_tag }}
-          files: dist/Daraja-${{ steps.version.outputs.version_name }}.apk
+          files: dist/daraja-release.apk
+
+      - name: Remove temporary keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/daraja-release.jks"
