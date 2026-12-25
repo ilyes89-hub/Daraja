@@ -24,6 +24,7 @@ import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.Badge
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.DirectionsBus
+import androidx.compose.material.icons.rounded.EventBusy
 import androidx.compose.material.icons.rounded.EventNote
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Restaurant
@@ -41,6 +42,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -50,6 +52,7 @@ import androidx.compose.ui.unit.sp
 import com.example.api.Enrollment
 import com.example.i18n.AppLanguage
 import com.example.i18n.BidiText
+import com.example.ui.components.Daraja3DIconBadge
 import com.example.ui.components.DarajaTab
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.LocalDarajaPalette
@@ -283,6 +286,57 @@ fun HomeScreen(
                     onClick = { onOpenSubScreen(DarajaSubScreen.MEALS) },
                     modifier = Modifier.weight(1f)
                 )
+            }
+
+            // Sleek Absences & Exclusions Entry Card with Coral/Amber Soft-3D Badge
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(palette.surface)
+                    .border(BorderStroke(1.25.dp, Color(0xFFF97316).copy(alpha = 0.28f)), RoundedCornerShape(22.dp))
+                    .clickable { onOpenSubScreen(DarajaSubScreen.ABSENCES) }
+                    .padding(horizontal = 16.dp, vertical = 14.dp)
+                    .testTag("home_quick_absences"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Daraja3DIconBadge(
+                    icon = Icons.Rounded.EventBusy,
+                    topColor = Color(0xFFF97316),
+                    bottomColor = Color(0xFFDC2626),
+                    size = 46.dp,
+                    cornerRadius = 15.dp,
+                    iconSize = 23.dp,
+                    elevation = 7.dp
+                )
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = when (lang) {
+                            AppLanguage.ARABIC -> "الغيابات والإقصاءات"
+                            AppLanguage.FRENCH -> "Absences & Exclusions"
+                            AppLanguage.ENGLISH -> "Absences & Exclusions"
+                        },
+                        style = MaterialTheme.typography.titleSmall.copy(
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 15.5.sp
+                        ),
+                        color = palette.ink,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = when (lang) {
+                            AppLanguage.ARABIC -> "متابعة الغيابات المبرّرة وغير المبرّرة وحالة الإقصاء"
+                            AppLanguage.FRENCH -> "Suivi officiel des absences & exclusions"
+                            AppLanguage.ENGLISH -> "Track justified, unjustified & exclusions live"
+                        },
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+                        color = palette.muted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
 
             // Prominent Scholarship / Eminha Assistant Entry Card

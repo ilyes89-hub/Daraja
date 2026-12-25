@@ -1043,4 +1043,141 @@ object ProgresSchemaValidator {
         }
         return results.sortedBy { it.time }
     }
+
+    // 26. Student Absences (/infos/bac/{uuid}/dias/{diaId}/absences)
+    fun parseAbsenceRecords(rawJson: String): List<AbsenceRecord> {
+        return parseAbsencesOrExclusions(rawJson = rawJson, isExclusionFeed = false)
+    }
+
+    // 27. Student Exclusions (/infos/dias/{diaId}/exclusions)
+    fun parseExclusionRecords(rawJson: String): List<AbsenceRecord> {
+        return parseAbsencesOrExclusions(rawJson = rawJson, isExclusionFeed = true)
+    }
+
+    private fun parseAbsencesOrExclusions(
+        rawJson: String,
+        isExclusionFeed: Boolean
+    ): List<AbsenceRecord> = runCatching {
+        val trimmed = rawJson.trim()
+        if (trimmed.isEmpty() || trimmed == "null" || trimmed == "[]") return emptyList()
+        val arr = extractNestedArray(
+            trimmed,
+            "data", "absences", "exclusions", "items", "result", "results", "list", "content", "records"
+        )
+        val out = mutableListOf<AbsenceRecord>()
+        for (i in 0 until arr.length()) {
+            val obj = arr.optJSONObject(i) ?: continue
+
+            val moduleFr = flexibleString(
+                obj,
+                "mcLibelleFr", "matiereLibelleFr", "llMatiere", "llMc", "matiere",
+                "mc", "libelleFr", "moduleFr", "module", "designation", "refLibelleMc",
+                "intitule", "nomMatiere", "element"
+            )
+            val moduleAr = flexibleString(
+                obj,
+                "mcLibelleAr", "matiereLibelleAr", "llMatiereAr", "llMcAr", "matiereAr",
+                "libelleAr", "moduleAr", "designationAr", "refLibelleMcAr", "nomMatiereAr"
+            )
+            val resolvedFr = moduleFr ?: moduleAr ?: "—"
+            val resolvedAr = moduleAr ?: moduleFr ?: "—"
+
+            val rawSessionType = flexibleString(
+                obj,
+                "typeSeance", "ap", "typeAp", "codeAp", "seanceType",
+                "libelleAp", "apLibelleFr", "typeCours", "nature", "type", "codeTypeAp"
+            )
+
+            val rawDate = flexibleString(
+                obj,
+                "dateAbsence", "dateSeance", "date", "jour", "dateJour", "dateDebut", "createdAt"
+            )?.take(10)
+
+            val startTime = flexibleString(
+                obj,
+                "heureDebut", "plageHoraireHeureDebut", "heure", "plageHoraire", "horaire", "creneau", "time"
+            )
+            val endTime = flexibleString(obj, "heureFin", "plageHoraireHeureFin", "endTime")
+            val combinedTime = when {
+                !startTime.isNullOrBlank() && !endTime.isNullOrBlank() && !startTime.contains("-") -> {
+                    "${startTime.take(5)} - ${endTime.take(5)}"
+                }
+                !startTime.isNullOrBlank() -> startTime
+                else -> null
+            }
+
+            val statusText = listOfNotNull(
+                flexibleString(obj, "statut", "etat", "situation", "decision", "statutExclusion", "typeAbsence"),
+                flexibleString(obj, "decisionLibelleFr", "decisionLibelleAr", "situationLibelleFr", "situationLibelleAr")
+            ).joinToString(" ").lowercase()
+
+            val explicitJustified = flexibleBool(
+                obj,
+                "justifie", "justifiee", "estJustifie", "estJustifiee",
+                "isJustified", "justified", "absenceJustifiee", "motifValide", "justif"
+            )
+            val justified = explicitJustified ?: when {
+                statusText.contains("non justif") || statusText.contains("injustif") ||
+                    statusText.contains("غير مبر") || statusText.contains("غير مبرّ") -> false
+                statusText.contains("justif") || statusText.contains("مبرر") || statusText.contains("مبرّر") -> true
+                else -> false
+            }
+
+            val reason = flexibleString(
+                obj,
+                "motif", "raison", "justification", "observation", "remarque",
+                "commentaire", "motifAbsence", "motifJustification", "libelleMotif", "note"
+            )
+
+            val explicitExcluded = flexibleBool(
+                obj,
+                "exclu", "estExclu", "isExcluded", "isEliminated", "elimine", "exclusion", "exclue"
+            )
+            val explicitWarning = flexibleBool(
+                obj,
+                "avertissement", "alerte", "isWarning", "warning", "miseEnDemeure"
+            )
+
+            val standing = when {
+                isExclusionFeed || explicitExcluded == true -> AbsenceStanding.EXCLUDED
+                statusText.contains("exclu") || statusText.contains("elimin") || statusText.contains("élimin") ||
+                    statusText.contains("اقص") || statusText.contains("إقص") || statusText.contains("مقص") -> AbsenceStanding.EXCLUDED
+                explicitWarning == true || statusText.contains("avert") || statusText.contains("alert") ||
+                    statusText.contains("إنذار") || statusText.contains("انذار") || statusText.contains("تحذير") -> AbsenceStanding.WARNING
+                else -> AbsenceStanding.NORMAL
+            }
+
+            val exclusionNote = flexibleString(
+                obj,
+                "motifExclusion", "remarqueExclusion", "decisionLibelleAr", "decisionLibelleFr", "decision"
+            )
+
+            val countHint = flexibleInt(
+                obj,
+                "nombreAbsence", "nbAbsence", "nbAbsences", "totalAbsences", "nombre", "nbAbs", "count"
+            )?.takeIf { it > 0 && rawDate.isNullOrBlank() && !isExclusionFeed } ?: 1
+
+            val id = flexibleString(obj, "id", "idAbsence", "absenceId", "id_absence", "idExclusion")
+                ?: "${if (isExclusionFeed) "exc" else "abs"}_${resolvedFr.hashCode()}_${rawDate ?: i}_$i"
+
+            out.add(
+                AbsenceRecord(
+                    id = id,
+                    moduleNameFr = resolvedFr,
+                    moduleNameAr = resolvedAr,
+                    sessionType = rawSessionType,
+                    date = rawDate,
+                    time = combinedTime,
+                    justified = justified,
+                    reason = reason,
+                    standing = standing,
+                    exclusionNote = exclusionNote,
+                    countWeight = countHint,
+                    isExclusionOnly = isExclusionFeed && rawDate.isNullOrBlank()
+                )
+            )
+        }
+        out
+    }.getOrDefault(emptyList())
 }
+

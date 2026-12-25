@@ -18,6 +18,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AssignmentLate
 import androidx.compose.material.icons.rounded.Calculate
+import androidx.compose.material.icons.rounded.EventBusy
 import androidx.compose.material.icons.rounded.Feedback
 import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.Verified
@@ -189,6 +190,17 @@ fun GradesScreen(
             },
             testTag = "quick_tool_registrations",
             onClick = { onOpenSubScreen(DarajaSubScreen.REGISTRATIONS) },
+            modifier = Modifier.fillMaxWidth()
+        )
+        CompactToolPill(
+            icon = Icons.Rounded.EventBusy,
+            label = when (lang) {
+                AppLanguage.ARABIC -> "الغيابات والإقصاءات"
+                AppLanguage.FRENCH -> "Absences & Exclusions"
+                AppLanguage.ENGLISH -> "Absences & Exclusions"
+            },
+            testTag = "quick_tool_absences",
+            onClick = { onOpenSubScreen(DarajaSubScreen.ABSENCES) },
             modifier = Modifier.fillMaxWidth()
         )
 

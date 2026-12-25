@@ -295,6 +295,7 @@ fun DarajaRootApp(
     // Triggered ONLY when offline during a live request, or when a request exceeds 1500ms.
     val isAnyRequestActive = uiState.isSigningIn ||
         uiState.isLoading ||
+        uiState.isAbsencesLoading ||
         uiState.isMealsLoading ||
         uiState.isMealSubmitting ||
         uiState.isBusLoading ||
@@ -527,6 +528,15 @@ fun DarajaRootApp(
                                 DarajaSubScreen.ACADEMIC_DISCHARGE -> {
                                     AcademicDischargeSubScreen(
                                         uiState = uiState,
+                                        onBack = viewModel::closeSubScreen
+                                    )
+                                }
+
+                                DarajaSubScreen.ABSENCES -> {
+                                    com.example.ui.screens.AbsencesScreen(
+                                        uiState = uiState,
+                                        onSelectEnrollment = viewModel::selectEnrollment,
+                                        onRefresh = viewModel::refreshAbsences,
                                         onBack = viewModel::closeSubScreen
                                     )
                                 }

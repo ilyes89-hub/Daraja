@@ -163,6 +163,14 @@ object ProgresEndpoints {
     fun weeklyTimetable(enrollmentId: Int): String =
         "/infos/seanceEmploi/inscription/$enrollmentId"
 
+    // GET /infos/bac/$uuid/dias/$diaId/absences
+    fun studentAbsences(uuid: String, diaId: Int): String =
+        "/infos/bac/${encodeSegment(uuid)}/dias/$diaId/absences"
+
+    // GET /infos/dias/$diaId/exclusions
+    fun studentExclusions(diaId: Int): String =
+        "/infos/dias/$diaId/exclusions"
+
     // GET /infos/dettes/$uuid
     fun studentDebts(uuid: String): String = "/infos/dettes/${encodeSegment(uuid)}"
 

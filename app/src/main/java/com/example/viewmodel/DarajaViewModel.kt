@@ -3,6 +3,7 @@ package com.example.viewmodel
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.api.AbsenceRecord
 import com.example.api.AcademicTranscript
 import com.example.api.AcademicYear
 import com.example.api.AcademicYearDebt
@@ -76,6 +77,7 @@ enum class DarajaSubScreen {
     ESTIMATED_AVERAGE,
     ACADEMIC_DEBTS,
     ACADEMIC_DISCHARGE,
+    ABSENCES,
     SERVER_CONTRACT_AUDIT
 }
 
@@ -169,6 +171,15 @@ data class DarajaUiState(
 
     // Official Exam Schedule
     val examSchedule: List<ExamScheduleItem> = emptyList(),
+
+    // Official Absences & Exclusions
+    val absenceRecords: List<AbsenceRecord> = emptyList(),
+    val isAbsencesLoading: Boolean = false,
+    val absencesLastSyncedIso: String? = null,
+    val isAbsencesStaleOffline: Boolean = false,
+    val absencesServerEndpointMissing: Boolean = false,
+    val absencesErrorMessage: String? = null,
+    val hasLoadedAbsences: Boolean = false,
 
     // ONOU Meals & Reservations
     val onouDepots: List<OnouDepot> = emptyList(),
@@ -369,6 +380,9 @@ class DarajaViewModel(application: Application) : AndroidViewModel(application) 
 
     fun openSubScreen(subScreen: DarajaSubScreen) {
         _uiState.update { it.copy(activeSubScreen = subScreen) }
+        if (subScreen == DarajaSubScreen.ABSENCES && !_uiState.value.hasLoadedAbsences && !_uiState.value.isAbsencesLoading) {
+            refreshAbsences()
+        }
     }
 
     fun closeSubScreen() {
@@ -967,6 +981,88 @@ class DarajaViewModel(application: Application) : AndroidViewModel(application) 
                         recordStepOutcome(step, StepStatus.FAILED, schedRes.toDiagnosticReason(), schedRes.technicalDetails, isPrimaryDataStep = false)
                     }
                 }
+            }
+        }
+
+        launch {
+            fetchAbsencesForEnrollment(uuid = uuid, diaId = cardId)
+        }
+    }
+
+    fun refreshAbsences() {
+        val uuid = encryptedCache.getUuid() ?: _uiState.value.studentUuid
+        val diaId = _uiState.value.selectedEnrollment?.id
+        if (uuid.isNullOrBlank() || diaId == null) {
+            _uiState.update {
+                it.copy(
+                    isAbsencesLoading = false,
+                    hasLoadedAbsences = true,
+                    absencesErrorMessage = if (_uiState.value.language == AppLanguage.ARABIC) {
+                        "لا يوجد تسجيل جامعي نشط حالياً."
+                    } else if (_uiState.value.language == AppLanguage.FRENCH) {
+                        "Aucune inscription universitaire active."
+                    } else {
+                        "No active university registration found."
+                    }
+                )
+            }
+            return
+        }
+        viewModelScope.launch(safeExceptionHandler) {
+            fetchAbsencesForEnrollment(uuid = uuid, diaId = diaId)
+        }
+    }
+
+    private suspend fun fetchAbsencesForEnrollment(uuid: String, diaId: Int) {
+        val step = "absences & exclusions (/infos/bac/{uuid}/dias/{diaId}/absences)"
+        _uiState.update {
+            it.copy(
+                isAbsencesLoading = true,
+                absencesErrorMessage = null
+            )
+        }
+        when (val absRes = apiClient.getStudentAbsences(uuid, diaId)) {
+            is ProgresResult.Success -> {
+                _uiState.update {
+                    it.copy(
+                        absenceRecords = absRes.data.records,
+                        isAbsencesLoading = false,
+                        absencesLastSyncedIso = absRes.lastSyncedIso,
+                        isAbsencesStaleOffline = absRes.isStaleOffline,
+                        absencesServerEndpointMissing = absRes.data.serverEndpointMissing,
+                        absencesErrorMessage = null,
+                        hasLoadedAbsences = true
+                    )
+                }
+                recordStepOutcome(
+                    stepLabel = step,
+                    status = if (absRes.isStaleOffline) StepStatus.CACHED_OFFLINE else StepStatus.SUCCESS,
+                    detail = "${absRes.data.records.size} record(s)",
+                    isPrimaryDataStep = false
+                )
+            }
+            is ProgresResult.Failure -> {
+                if (absRes is ProgresResult.Failure.SessionExpired) {
+                    handleSessionExpired(absRes)
+                }
+                val fallbackMsg = when (_uiState.value.language) {
+                    AppLanguage.ARABIC -> "تعذّر تحديث الغيابات الآن. يمكنك المحاولة مجدداً."
+                    AppLanguage.FRENCH -> "Impossible d'actualiser les absences pour le moment."
+                    AppLanguage.ENGLISH -> "Could not refresh absences right now. Please try again."
+                }
+                _uiState.update {
+                    it.copy(
+                        isAbsencesLoading = false,
+                        absencesErrorMessage = fallbackMsg,
+                        hasLoadedAbsences = true
+                    )
+                }
+                recordStepOutcome(
+                    stepLabel = step,
+                    status = StepStatus.FAILED,
+                    detail = absRes.toDiagnosticReason(),
+                    isPrimaryDataStep = false
+                )
             }
         }
     }

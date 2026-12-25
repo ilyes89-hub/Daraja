@@ -3,6 +3,9 @@ package com.example.network
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import com.example.api.AbsenceRecord
+import com.example.api.AbsenceStanding
+import com.example.api.AbsencesPayload
 import com.example.api.AcademicPeriod
 import com.example.api.AcademicTranscript
 import com.example.api.AcademicYear
@@ -1214,6 +1217,112 @@ class ProgresApiClient(
             signRequest = true,
             parser = ProgresSchemaValidator::parseTransportStatusList
         )
+
+    // --- Absences & Exclusions (defensive, cached in EncryptedAcademicCache) ---
+
+    suspend fun getStudentAbsences(uuid: String, diaId: Int): ProgresResult<AbsencesPayload> {
+        val primary = getWithEncryptedCache(
+            baseUrl = ProgresEndpoints.WEBETU_API_BASE_URL,
+            path = ProgresEndpoints.studentAbsences(uuid, diaId),
+            signRequest = true,
+            fallbackBaseUrl = ProgresEndpoints.PROGRES_BASE_URL,
+            parser = ProgresSchemaValidator::parseAbsenceRecords
+        )
+        val exclusions = runCatching {
+            val excRes = getWithEncryptedCache(
+                baseUrl = ProgresEndpoints.WEBETU_API_BASE_URL,
+                path = ProgresEndpoints.studentExclusions(diaId),
+                signRequest = true,
+                fallbackBaseUrl = ProgresEndpoints.PROGRES_BASE_URL,
+                parser = ProgresSchemaValidator::parseExclusionRecords
+            )
+            if (excRes is ProgresResult.Success) excRes.data else emptyList()
+        }.getOrDefault(emptyList())
+
+        return when (primary) {
+            is ProgresResult.Success -> {
+                val merged = mergeAbsencesAndExclusions(primary.data, exclusions)
+                ProgresResult.Success(
+                    data = AbsencesPayload(records = merged, serverEndpointMissing = false),
+                    lastSyncedIso = primary.lastSyncedIso,
+                    isStaleOffline = primary.isStaleOffline
+                )
+            }
+            is ProgresResult.Failure.HttpStatusError -> {
+                if (primary.statusCode == 404 || primary.statusCode == 405) {
+                    ProgresResult.Success(
+                        data = AbsencesPayload(
+                            records = exclusions,
+                            serverEndpointMissing = exclusions.isEmpty()
+                        ),
+                        lastSyncedIso = currentIsoTimestamp(),
+                        isStaleOffline = false
+                    )
+                } else if (exclusions.isNotEmpty()) {
+                    ProgresResult.Success(
+                        data = AbsencesPayload(records = exclusions, serverEndpointMissing = false),
+                        lastSyncedIso = currentIsoTimestamp(),
+                        isStaleOffline = false
+                    )
+                } else {
+                    primary
+                }
+            }
+            is ProgresResult.Failure -> {
+                if (exclusions.isNotEmpty()) {
+                    ProgresResult.Success(
+                        data = AbsencesPayload(records = exclusions, serverEndpointMissing = false),
+                        lastSyncedIso = currentIsoTimestamp(),
+                        isStaleOffline = false
+                    )
+                } else {
+                    primary
+                }
+            }
+        }
+    }
+
+    private fun mergeAbsencesAndExclusions(
+        absences: List<AbsenceRecord>,
+        exclusions: List<AbsenceRecord>
+    ): List<AbsenceRecord> {
+        if (exclusions.isEmpty()) return absences
+        val existingIds = absences.map { it.id }.toSet()
+        val combined = absences.toMutableList()
+        val excludedKeys = exclusions
+            .map { normalizeModuleKey(it.moduleNameFr.ifBlank { it.moduleNameAr }) }
+            .toSet()
+
+        for (i in combined.indices) {
+            val rec = combined[i]
+            val key = normalizeModuleKey(rec.moduleNameFr.ifBlank { rec.moduleNameAr })
+            if (key in excludedKeys && rec.standing != AbsenceStanding.EXCLUDED) {
+                val match = exclusions.firstOrNull {
+                    normalizeModuleKey(it.moduleNameFr.ifBlank { it.moduleNameAr }) == key
+                }
+                combined[i] = rec.copy(
+                    standing = AbsenceStanding.EXCLUDED,
+                    exclusionNote = rec.exclusionNote ?: match?.exclusionNote ?: match?.reason
+                )
+            }
+        }
+
+        val coveredKeys = combined
+            .filter { it.standing == AbsenceStanding.EXCLUDED }
+            .map { normalizeModuleKey(it.moduleNameFr.ifBlank { it.moduleNameAr }) }
+            .toSet()
+
+        for (exc in exclusions) {
+            val key = normalizeModuleKey(exc.moduleNameFr.ifBlank { exc.moduleNameAr })
+            if (exc.id !in existingIds && key !in coveredKeys) {
+                combined.add(exc)
+            }
+        }
+        return combined
+    }
+
+    private fun normalizeModuleKey(name: String): String =
+        name.trim().lowercase(Locale.ROOT).replace(WHITESPACE_PATTERN, " ")
 
     // --- Exam Schedule & Grade Appeals ---
 

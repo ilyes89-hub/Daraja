@@ -380,3 +380,42 @@ data class FavoriteBusLine(
     val endStation: String?
 )
 
+// 24. Student Absences & Exclusions (/infos/bac/{uuid}/dias/{diaId}/absences & /infos/dias/{diaId}/exclusions)
+enum class AbsenceStanding {
+    NORMAL,
+    WARNING,
+    EXCLUDED
+}
+
+data class AbsenceRecord(
+    val id: String,
+    val moduleNameFr: String,
+    val moduleNameAr: String,
+    val sessionType: String?,
+    val date: String?,
+    val time: String?,
+    val justified: Boolean,
+    val reason: String?,
+    val standing: AbsenceStanding = AbsenceStanding.NORMAL,
+    val exclusionNote: String? = null,
+    val countWeight: Int = 1,
+    val isExclusionOnly: Boolean = false
+)
+
+data class ModuleAbsenceGroup(
+    val key: String,
+    val moduleNameFr: String,
+    val moduleNameAr: String,
+    val sessionTypes: List<String>,
+    val records: List<AbsenceRecord>,
+    val totalCount: Int,
+    val justifiedCount: Int,
+    val unjustifiedCount: Int,
+    val standing: AbsenceStanding,
+    val exclusionNote: String? = null
+)
+
+data class AbsencesPayload(
+    val records: List<AbsenceRecord>,
+    val serverEndpointMissing: Boolean = false
+)

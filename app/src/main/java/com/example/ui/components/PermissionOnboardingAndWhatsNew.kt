@@ -150,25 +150,30 @@ object DarajaPermissionHelper {
 }
 
 /**
- * Tactile, soft-3D layered colorful icon badge built purely in Compose
- * (vertical gradient fill + tinted drop shadow + 1dp bright top-edge inner highlight + crisp white vector icon).
+ * Reusable tactile, soft-3D layered colorful icon badge built purely in Compose
+ * (rich vertical gradient fill + soft tinted drop shadow + 1dp bright top-edge inner highlight
+ * + crisp white rounded vector icon inside).
  */
 @Composable
-fun Soft3DIconBadge(
+fun Daraja3DIconBadge(
     icon: ImageVector,
     topColor: Color,
     bottomColor: Color,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    size: androidx.compose.ui.unit.Dp = 48.dp,
+    cornerRadius: androidx.compose.ui.unit.Dp = 16.dp,
+    iconSize: androidx.compose.ui.unit.Dp = 25.dp,
+    elevation: androidx.compose.ui.unit.Dp = 8.dp
 ) {
-    val shape = RoundedCornerShape(16.dp)
+    val shape = RoundedCornerShape(cornerRadius)
     Box(
         modifier = modifier
-            .size(48.dp)
+            .size(size)
             .shadow(
-                elevation = 8.dp,
+                elevation = elevation,
                 shape = shape,
-                ambientColor = bottomColor.copy(alpha = 0.42f),
-                spotColor = bottomColor.copy(alpha = 0.50f)
+                ambientColor = bottomColor.copy(alpha = 0.44f),
+                spotColor = bottomColor.copy(alpha = 0.52f)
             )
             .clip(shape)
             .background(
@@ -181,8 +186,9 @@ fun Soft3DIconBadge(
                     width = 1.dp,
                     brush = Brush.verticalGradient(
                         colors = listOf(
-                            Color.White.copy(alpha = 0.62f),
-                            Color.White.copy(alpha = 0.08f)
+                            Color.White.copy(alpha = 0.68f),
+                            Color.White.copy(alpha = 0.14f),
+                            Color.Transparent
                         )
                     )
                 ),
@@ -190,13 +196,46 @@ fun Soft3DIconBadge(
             ),
         contentAlignment = Alignment.Center
     ) {
+        // Subtle inner top-edge sheen for tactile 3D glass depth
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .height(size * 0.44f)
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            Color.White.copy(alpha = 0.24f),
+                            Color.Transparent
+                        )
+                    )
+                )
+        )
         Icon(
             imageVector = icon,
             contentDescription = null,
             tint = Color.White,
-            modifier = Modifier.size(25.dp)
+            modifier = Modifier.size(iconSize)
         )
     }
+}
+
+/**
+ * Compatibility alias delegating to [Daraja3DIconBadge].
+ */
+@Composable
+fun Soft3DIconBadge(
+    icon: ImageVector,
+    topColor: Color,
+    bottomColor: Color,
+    modifier: Modifier = Modifier
+) {
+    Daraja3DIconBadge(
+        icon = icon,
+        topColor = topColor,
+        bottomColor = bottomColor,
+        modifier = modifier
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
