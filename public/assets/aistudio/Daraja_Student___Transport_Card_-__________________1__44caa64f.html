@@ -1,0 +1,869 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl" class="light">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>درجة | بطاقاتي الرسمية - PROGRES</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: IBM Plex Sans Arabic, Plus Jakarta Sans & JetBrains Mono -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
+
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        arabic: ['IBM Plex Sans Arabic', 'sans-serif'],
+                        latin: ['Plus Jakarta Sans', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        /* ==================== BASE & TYPOGRAPHY ==================== */
+        :root {
+            --flip-ease: cubic-bezier(0.22, 1, 0.36, 1);
+            --card-radius: clamp(16px, 3.2vw, 24px);
+        }
+
+        body {
+            font-family: 'IBM Plex Sans Arabic', 'Plus Jakarta Sans', sans-serif;
+            transition: background-color 0.4s ease, color 0.4s ease;
+            overflow-x: hidden;
+            -webkit-tap-highlight-color: transparent;
+        }
+        html[dir="ltr"] body {
+            font-family: 'Plus Jakarta Sans', 'IBM Plex Sans Arabic', sans-serif;
+        }
+
+        /* Ambient Aurora Background Orbs */
+        .aurora-bg {
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            z-index: 0;
+            overflow: hidden;
+        }
+        .aurora-orb {
+            position: absolute;
+            border-radius: 9999px;
+            filter: blur(85px);
+            opacity: 0.42;
+            transition: opacity 0.5s ease;
+        }
+        .dark .aurora-orb {
+            opacity: 0.25;
+        }
+
+        /* ==================== GLASSMORPHIC SURFACES ==================== */
+        .glass-bar {
+            background: rgba(255, 255, 255, 0.78);
+            backdrop-filter: blur(22px);
+            -webkit-backdrop-filter: blur(22px);
+            border: 1px solid rgba(255, 255, 255, 0.92);
+            box-shadow: 0 12px 32px -12px rgba(15, 23, 42, 0.12);
+        }
+        .dark .glass-bar {
+            background: rgba(15, 23, 42, 0.76);
+            backdrop-filter: blur(22px);
+            -webkit-backdrop-filter: blur(22px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            box-shadow: 0 16px 38px -12px rgba(0, 0, 0, 0.58);
+        }
+
+        /* ==================== PRECISION 3D DIAGONAL BOOK-PAGE FLIP ==================== */
+        .card-stage {
+            perspective: 2200px;
+            -webkit-perspective: 2200px;
+            width: 100%;
+            max-width: 600px;
+            aspect-ratio: 1.586 / 1;
+            margin: 0 auto;
+            position: relative;
+            z-index: 10;
+            touch-action: pan-y;
+        }
+
+        /* Soft Elliptical Ground Shadow that expands mid-flip */
+        .ground-shadow {
+            position: absolute;
+            left: 8%;
+            right: 8%;
+            bottom: -22px;
+            height: 28px;
+            border-radius: 50%;
+            background: radial-gradient(ellipse at center, rgba(15, 23, 42, 0.24) 0%, rgba(15, 23, 42, 0) 72%);
+            filter: blur(10px);
+            transform: scaleX(var(--shadow-scale, 1)) scaleY(var(--shadow-scale-y, 1));
+            opacity: var(--shadow-opacity, 0.72);
+            transition: transform 0.82s var(--flip-ease), opacity 0.82s var(--flip-ease);
+            pointer-events: none;
+            z-index: 1;
+        }
+        .dark .ground-shadow {
+            background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.58) 0%, rgba(0, 0, 0, 0) 74%);
+        }
+
+        .book-card {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            transform-style: preserve-3d;
+            -webkit-transform-style: preserve-3d;
+            transform-origin: center center;
+            transition: transform 0.82s var(--flip-ease);
+            cursor: grab;
+            will-change: transform;
+            z-index: 2;
+        }
+        .book-card.is-dragging {
+            cursor: grabbing;
+            transition: none;
+        }
+        .book-card.is-flipped {
+            transform: rotateY(180deg);
+        }
+
+        /* Refined Diagonal Arc Keyframes (midpoint: rotateX(7deg), rotateZ(-2.2deg), translateZ(26px), scale(1.025)) */
+        @keyframes tiltedFlipForward {
+            0%   { transform: rotateY(0deg)   rotateX(0deg)  rotateZ(0deg)    translateZ(0px)  scale(1); }
+            48%  { transform: rotateY(88deg)  rotateX(7deg)  rotateZ(-2.2deg) translateZ(26px) scale(1.025); }
+            100% { transform: rotateY(180deg) rotateX(0deg)  rotateZ(0deg)    translateZ(0px)  scale(1); }
+        }
+        @keyframes tiltedFlipBackward {
+            0%   { transform: rotateY(180deg) rotateX(0deg)  rotateZ(0deg)    translateZ(0px)  scale(1); }
+            48%  { transform: rotateY(92deg)  rotateX(7deg)  rotateZ(2.2deg)  translateZ(26px) scale(1.025); }
+            100% { transform: rotateY(0deg)   rotateX(0deg)  rotateZ(0deg)    translateZ(0px)  scale(1); }
+        }
+        .book-card.anim-to-back {
+            animation: tiltedFlipForward 0.82s var(--flip-ease) forwards;
+        }
+        .book-card.anim-to-front {
+            animation: tiltedFlipBackward 0.82s var(--flip-ease) forwards;
+        }
+
+        .card-face {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            backface-visibility: hidden;
+            -webkit-backface-visibility: hidden;
+            border-radius: var(--card-radius);
+            overflow: hidden;
+            box-shadow:
+                0 22px 46px -16px rgba(15, 23, 42, 0.24),
+                0 6px 18px -6px rgba(5, 150, 105, 0.12),
+                inset 0 1px 0 rgba(255, 255, 255, 0.96);
+        }
+        .dark .card-face {
+            box-shadow:
+                0 26px 56px -14px rgba(0, 0, 0, 0.65),
+                0 0 0 1px rgba(255, 255, 255, 0.18),
+                inset 0 1px 0 rgba(255, 255, 255, 0.92);
+        }
+
+        .card-face.front {
+            transform: rotateY(0deg) translateZ(1px);
+            z-index: 2;
+        }
+        .card-face.back {
+            transform: rotateY(180deg) translateZ(1px);
+            z-index: 1;
+        }
+
+        /* Mid-Flip Book-Page Fold Shadow */
+        .page-fold-shadow {
+            position: absolute;
+            inset: 0;
+            pointer-events: none;
+            border-radius: var(--card-radius);
+            background: linear-gradient(
+                100deg,
+                rgba(15, 23, 42, 0.2) 0%,
+                rgba(15, 23, 42, 0.04) 26%,
+                rgba(255, 255, 255, 0.26) 52%,
+                rgba(15, 23, 42, 0.04) 76%,
+                rgba(15, 23, 42, 0.18) 100%
+            );
+            opacity: var(--fold-opacity, 0);
+            transition: opacity 0.25s ease;
+            z-index: 20;
+        }
+
+        /* Synchronized Holographic Foil Glare Sweep */
+        .holo-sheen {
+            position: absolute;
+            inset: 0;
+            pointer-events: none;
+            background: linear-gradient(
+                118deg,
+                transparent 20%,
+                rgba(16, 185, 129, 0.085) 38%,
+                rgba(6, 182, 212, 0.11) 48%,
+                rgba(255, 255, 255, 0.34) 53%,
+                rgba(139, 92, 246, 0.065) 60%,
+                transparent 78%
+            );
+            background-size: 240% 240%;
+            background-position: var(--holo-pos, 12% 50%);
+            z-index: 5;
+        }
+
+        /* Official PROGRES Micro-Guilloché Paper Texture */
+        .progres-guilloche {
+            background-color: #fbfcfd;
+            background-image:
+                radial-gradient(circle at 12% 18%, rgba(16, 185, 129, 0.09) 0%, transparent 44%),
+                radial-gradient(circle at 88% 82%, rgba(14, 165, 233, 0.08) 0%, transparent 46%),
+                radial-gradient(circle at 50% 50%, rgba(217, 119, 6, 0.03) 0%, transparent 65%),
+                repeating-radial-gradient(circle at 30% 50%, transparent 0, transparent 9px, rgba(5, 150, 105, 0.028) 10px, transparent 11px),
+                repeating-linear-gradient(135deg, rgba(16, 185, 129, 0.022) 0px, rgba(16, 185, 129, 0.022) 1px, transparent 1px, transparent 8px);
+        }
+
+        /* Official Green Vertical Wavy Guilloché Strip */
+        .wave-ribbon {
+            width: clamp(11px, 2vw, 15px);
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='24' viewBox='0 0 14 24'%3E%3Cpath d='M3.5 0 C 0.5 6, 6.5 6, 3.5 12 C 0.5 18, 6.5 18, 3.5 24' fill='none' stroke='%23059669' stroke-width='1.4'/%3E%3Cpath d='M9.5 0 C 6.5 6, 12.5 6, 9.5 12 C 6.5 18, 12.5 18, 9.5 24' fill='none' stroke='%23047857' stroke-width='1.1' stroke-dasharray='2.5 1.5'/%3E%3C/svg%3E");
+            background-repeat: repeat-y;
+        }
+
+        /* Precision Fluid Card Typography */
+        .card-micro { font-size: clamp(6.5px, 1.4vw, 9px); line-height: 1.3; }
+        .card-uni   { font-size: clamp(8.5px, 1.9vw, 12.5px); line-height: 1.25; }
+        .card-title { font-size: clamp(13px, 3.3vw, 22px); line-height: 1.1; }
+        .card-meta  { font-size: clamp(8px, 1.8vw, 11.5px); line-height: 1.45; }
+        .card-name  { font-size: clamp(9.5px, 2.2vw, 14px); line-height: 1.25; }
+        .card-id    { font-size: clamp(6px, 1.3vw, 8.2px); letter-spacing: 0.06em; }
+
+        /* Crisp Grid Label-Value Alignment (No Collisions or Awkward Wrapping) */
+        .meta-grid {
+            display: grid;
+            grid-template-columns: auto 1fr;
+            column-gap: clamp(6px, 1.4vw, 12px);
+            row-gap: clamp(2px, 0.7vw, 5px);
+            align-items: baseline;
+        }
+
+        /* Bottom Sliding Liquid Pill Indicator */
+        .nav-indicator {
+            position: absolute;
+            top: 4px;
+            bottom: 4px;
+            border-radius: 9999px;
+            background: linear-gradient(135deg, #06b6d4 0%, #059669 100%);
+            box-shadow: 0 6px 18px -4px rgba(5, 150, 105, 0.42);
+            transition: transform 0.38s var(--flip-ease), width 0.38s var(--flip-ease);
+            z-index: 0;
+        }
+
+        /* Fullscreen & Print Polish */
+        #fullscreenArea:fullscreen {
+            background: linear-gradient(135deg, #ecfeff, #f0fdf4);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 1.5rem;
+            width: 100%;
+            height: 100%;
+        }
+        .dark #fullscreenArea:fullscreen {
+            background: linear-gradient(135deg, #020617, #062823);
+        }
+
+        @media print {
+            body { background: #fff !important; padding: 0 !important; }
+            header, nav, .no-print, .aurora-bg, .ground-shadow { display: none !important; }
+            .card-stage { perspective: none; max-width: 100%; aspect-ratio: auto; }
+            .book-card { transform: none !important; animation: none !important; display: flex; flex-direction: column; gap: 18px; }
+            .card-face { position: relative !important; transform: none !important; backface-visibility: visible !important; aspect-ratio: 1.586 / 1; max-width: 540px; margin: 0 auto; box-shadow: none !important; border: 1px solid #cbd5e1 !important; page-break-inside: avoid; }
+        }
+    </style>
+</head>
+<body class="min-h-screen bg-gradient-to-br from-slate-50 via-cyan-50/55 to-emerald-50/75 dark:from-slate-950 dark:via-slate-900 dark:to-emerald-950/65 text-slate-900 dark:text-slate-100 flex flex-col items-center justify-between p-4 sm:p-6">
+
+    <!-- Ambient Aurora Background -->
+    <div class="aurora-bg" aria-hidden="true">
+        <div class="aurora-orb w-72 h-72 sm:w-96 sm:h-96 bg-cyan-300/55 dark:bg-cyan-500/35 -top-20 -right-20"></div>
+        <div class="aurora-orb w-80 h-80 sm:w-[28rem] sm:h-[28rem] bg-emerald-300/55 dark:bg-emerald-500/30 -bottom-28 -left-24"></div>
+    </div>
+
+    <!-- Top Floating Glass Toolbar -->
+    <header class="relative z-20 w-full max-w-2xl glass-bar rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-2 mb-3">
+        <div class="flex items-center gap-2.5 min-w-0">
+            <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-cyan-500 to-emerald-600 text-white flex items-center justify-center shadow-md shadow-emerald-500/25 shrink-0">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M4 18h4v-4h4v-4h4V6h4"/>
+                </svg>
+            </div>
+            <div class="min-w-0">
+                <h1 class="text-sm sm:text-base font-extrabold leading-tight truncate" data-i18n="appTitle">درجة • بطاقاتي الرسمية</h1>
+                <p id="activeSideLabel" class="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 truncate" data-i18n="sideStudent">بطاقة الطالب الجامعي</p>
+            </div>
+        </div>
+
+        <div class="flex items-center gap-1.5 shrink-0">
+            <!-- Language Switcher (AR / FR / EN) -->
+            <button type="button" onclick="cycleLanguage()" class="px-2.5 py-1.5 rounded-xl bg-white/75 dark:bg-slate-800/80 border border-slate-200/70 dark:border-slate-700/70 text-xs font-extrabold flex items-center gap-1 hover:scale-105 active:scale-95 transition cursor-pointer" title="تغيير اللغة">
+                <svg class="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                    <circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15.3 15.3 0 014 10 15.3 15.3 0 01-4 10 15.3 15.3 0 01-4-10 15.3 15.3 0 014-10z"/>
+                </svg>
+                <span id="langBadge">AR</span>
+            </button>
+
+            <!-- Light / Dark Toggle -->
+            <button type="button" onclick="toggleTheme()" class="p-2 rounded-xl bg-white/75 dark:bg-slate-800/80 border border-slate-200/70 dark:border-slate-700/70 hover:scale-105 active:scale-95 transition cursor-pointer" aria-label="تغيير المظهر">
+                <svg id="moonIcon" class="w-4 h-4 text-slate-700 dark:text-slate-200" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/>
+                </svg>
+                <svg id="sunIcon" class="w-4 h-4 text-amber-400 hidden" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <circle cx="12" cy="12" r="5"/><path stroke-linecap="round" d="M12 1v2m0 18v2M4.22 4.22l1.42 1.42m12.72 12.72l1.42 1.42M1 12h2m18 0h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/>
+                </svg>
+            </button>
+
+            <!-- Fullscreen Button -->
+            <button type="button" onclick="toggleFullscreen()" class="p-2 rounded-xl bg-white/75 dark:bg-slate-800/80 border border-slate-200/70 dark:border-slate-700/70 hover:scale-105 active:scale-95 transition cursor-pointer" aria-label="ملء الشاشة" title="ملء الشاشة">
+                <svg class="w-4 h-4 text-emerald-700 dark:text-emerald-400" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M4 8V4h4M20 8V4h-4M4 16v4h4M20 16v4h-4"/>
+                </svg>
+            </button>
+
+            <!-- Print / PDF Button -->
+            <button type="button" onclick="window.print()" class="p-2 rounded-xl bg-white/75 dark:bg-slate-800/80 border border-slate-200/70 dark:border-slate-700/70 hover:scale-105 active:scale-95 transition cursor-pointer" aria-label="طباعة أو حفظ كـ PDF" title="طباعة / PDF">
+                <svg class="w-4 h-4 text-slate-700 dark:text-slate-200" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M6 9V2h12v7M6 18H4a2 2 0 01-2-2v-5a2 2 0 012-2h16a2 2 0 012 2v5a2 2 0 01-2 2h-2M6 14h12v8H6v-8z"/>
+                </svg>
+            </button>
+        </div>
+    </header>
+
+    <!-- Main 3D Book-Page Flip Stage -->
+    <main id="fullscreenArea" class="relative z-10 w-full max-w-2xl flex-1 flex flex-col items-center justify-center my-2">
+        <div class="card-stage" id="cardStage">
+            <!-- Soft Elliptical Ground Shadow -->
+            <div class="ground-shadow" id="groundShadow" aria-hidden="true"></div>
+
+            <div class="book-card" id="bookCard">
+
+                <!-- ==================== FRONT FACE: بطاقة الطالب ==================== -->
+                <section class="card-face front progres-guilloche text-slate-900 border border-emerald-700/20 flex">
+                    <div class="holo-sheen"></div>
+                    <div class="page-fold-shadow" id="foldFront"></div>
+
+                    <!-- Official Green Wavy Security Ribbon -->
+                    <div class="relative z-10 w-9 sm:w-12 bg-gradient-to-b from-emerald-50/95 via-teal-50/90 to-emerald-50/95 border-l border-emerald-700/20 flex items-center justify-between px-1 shrink-0">
+                        <div class="h-full flex flex-col items-center justify-between py-3">
+                            <span class="card-micro font-bold text-emerald-950 whitespace-nowrap" style="writing-mode: vertical-rl; transform: rotate(180deg);" data-i18n="academicYearVert">السنة الجامعية 2026/2027</span>
+                            <span class="card-id font-mono font-semibold text-slate-700 whitespace-nowrap" style="writing-mode: vertical-rl; transform: rotate(180deg);">UN2501202622234285107</span>
+                        </div>
+                        <div class="wave-ribbon h-full"></div>
+                    </div>
+
+                    <!-- Card Inner Canvas (Calibrated Padding & Spacing) -->
+                    <div class="relative z-10 flex-1 flex flex-col justify-between px-3 py-2.5 sm:px-5 sm:py-3.5">
+                        <!-- Header -->
+                        <div class="flex items-start justify-between gap-2 border-b border-emerald-700/15 pb-1.5 sm:pb-2">
+                            <div class="flex-1 min-w-0 space-y-0.5">
+                                <p class="card-micro font-semibold text-slate-500 truncate" data-i18n="republic">الجمهورية الجزائرية الديمقراطية الشعبية</p>
+                                <p class="card-micro font-semibold text-slate-500 truncate" data-i18n="ministry">وزارة التعليم العالي والبحث العلمي</p>
+                                <div class="flex items-center gap-1.5 pt-0.5 flex-wrap">
+                                    <p class="card-uni font-bold text-blue-900" data-i18n="uniName">جامعة قسنطينة 1</p>
+                                    <span class="card-micro font-extrabold px-1.5 py-0.5 rounded-full bg-gradient-to-r from-cyan-500/15 to-emerald-500/15 text-emerald-800 border border-emerald-600/20 leading-none">Daraja</span>
+                                </div>
+                                <h2 class="card-title font-extrabold text-slate-900 tracking-tight pt-0.5" data-i18n="studentCardTitle">بطاقة الطالب</h2>
+                            </div>
+
+                            <!-- University Blue Circular Emblem -->
+                            <div class="w-10 h-10 sm:w-14 sm:h-14 shrink-0 rounded-full bg-white border border-blue-900/20 shadow-sm flex items-center justify-center p-0.5">
+                                <svg viewBox="0 0 100 100" class="w-full h-full">
+                                    <circle cx="50" cy="50" r="46" fill="none" stroke="#1d4ed8" stroke-width="5"/>
+                                    <circle cx="50" cy="50" r="36" fill="none" stroke="#059669" stroke-width="2.5" stroke-dasharray="5 3"/>
+                                    <rect x="30" y="34" width="40" height="30" rx="4" fill="#1d4ed8" opacity="0.14"/>
+                                    <path d="M35 42h30M35 49h30M35 56h18" stroke="#1e3a8a" stroke-width="3.5" stroke-linecap="round"/>
+                                    <path d="M58 64c8-2 14-9 12-18-7 2-12 9-12 18z" fill="#059669"/>
+                                    <circle cx="50" cy="22" r="4" fill="#1d4ed8"/>
+                                </svg>
+                            </div>
+                        </div>
+
+                        <!-- Identity Photo + Crisp Aligned Metadata Grid -->
+                        <div class="flex items-center gap-3 sm:gap-4 my-auto py-1.5">
+                            <!-- Uploadable Photo Frame -->
+                            <button type="button" onclick="triggerPhotoUpload(event)" class="w-[62px] h-[78px] sm:w-[92px] sm:h-[114px] rounded-xl bg-slate-200/90 border-2 border-white shadow-md overflow-hidden shrink-0 flex items-center justify-center hover:ring-2 hover:ring-cyan-500 transition cursor-pointer" title="انقر لرفع صورتك الشخصية">
+                                <img id="photoFront" class="w-full h-full object-cover hidden" alt="صورة الطالب">
+                                <svg id="placeholderFront" class="w-10 h-10 sm:w-14 sm:h-14 text-slate-400" viewBox="0 0 24 24" fill="currentColor">
+                                    <path d="M12 12c2.7 0 4.8-2.1 4.8-4.8S14.7 2.4 12 2.4 7.2 4.5 7.2 7.2 9.3 12 12 12zm0 2.4c-3.2 0-9.6 1.6-9.6 4.8v2.4h19.2v-2.4c0-3.2-6.4-4.8-9.6-4.8z"/>
+                                </svg>
+                            </button>
+
+                            <!-- Aligned RTL/LTR Grid -->
+                            <div class="flex-1 min-w-0 meta-grid card-meta">
+                                <span class="text-slate-500 font-semibold whitespace-nowrap" data-i18n="lblLast">اللقب:</span>
+                                <span class="card-name font-extrabold text-slate-900 truncate">غيطي <span class="text-slate-400 font-medium mx-1">|</span> <span class="text-slate-500 font-semibold card-meta" data-i18n="lblFirst">الاسم:</span> إلياس</span>
+
+                                <span class="text-slate-500 font-semibold whitespace-nowrap" data-i18n="lblDob">تاريخ ومكان الميلاد:</span>
+                                <span class="font-bold text-slate-800 truncate">2004-07-11 قسنطينة</span>
+
+                                <span class="text-slate-500 font-semibold whitespace-nowrap" data-i18n="lblField">الميدان:</span>
+                                <span class="font-bold text-slate-800 truncate" data-i18n="valField">علوم وتكنولوجيا</span>
+
+                                <span class="text-slate-500 font-semibold whitespace-nowrap" data-i18n="lblBranch">الفرع:</span>
+                                <span class="font-bold text-emerald-800 truncate" data-i18n="valBranch">نظافة وأمن صناعي</span>
+
+                                <span class="text-slate-500 font-semibold whitespace-nowrap" data-i18n="lblLevel">المستوى:</span>
+                                <span class="font-extrabold text-slate-900 truncate" data-i18n="valLevel">ماستر سنة ثانية</span>
+                            </div>
+                        </div>
+
+                        <!-- Footer: Latin Name + ID + QR -->
+                        <div class="flex items-end justify-between gap-2 border-t border-emerald-700/15 pt-1.5">
+                            <div class="space-y-0.5 min-w-0">
+                                <p class="card-name font-extrabold tracking-wide text-slate-900 font-latin leading-tight">GHITI Ilyes</p>
+                                <p class="card-id font-mono text-emerald-700 font-semibold truncate">UN2501202622234285107</p>
+                            </div>
+                            <button type="button" onclick="openQrModal(event, 'student')" class="w-10 h-10 sm:w-14 sm:h-14 bg-white rounded-xl p-1 border border-slate-200 shadow-sm hover:scale-110 active:scale-95 transition cursor-zoom-in shrink-0" title="تكبير رمز QR">
+                                <svg class="w-full h-full text-slate-900" viewBox="0 0 29 29" fill="currentColor">
+                                    <path d="M1 1h7v7H1V1zm2 2v3h3V3H3zm18-2h7v7h-7V1zm2 2v3h3V3h-3zM1 21h7v7H1v-7zm2 2v3h3v-3H3z"/>
+                                    <path d="M10 1h2v2h-2zm4 0h3v2h-3zm-4 4h4v2h-4zm6 0h2v4h-2zm-4 4h2v2h-2zm4 2h3v2h-3zm-12-2h2v2h-2zm4 0h2v4H8zm-7 4h3v2H1zm5 2h4v2H6zm6-2h3v3h-3zm5-2h2v5h-2zm4 2h3v2h-3zm2 3h2v4h-2zm-5 1h3v2h-3zm-3 2h2v4h-2zm-5 0h3v2h-3zm11 2h4v2h-4zm-6 2h3v2h-3zm-4 0h2v2h-2z"/>
+                                </svg>
+                            </button>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- ==================== BACK FACE: بطاقة النقل ==================== -->
+                <section class="card-face back progres-guilloche text-slate-900 border border-emerald-700/20 flex">
+                    <div class="holo-sheen"></div>
+                    <div class="page-fold-shadow" id="foldBack"></div>
+
+                    <!-- Official Green Wavy Security Ribbon -->
+                    <div class="relative z-10 w-9 sm:w-12 bg-gradient-to-b from-emerald-50/95 via-teal-50/90 to-emerald-50/95 border-l border-emerald-700/20 flex items-center justify-between px-1 shrink-0">
+                        <div class="h-full flex flex-col items-center justify-between py-3">
+                            <span class="card-micro font-bold text-emerald-950 whitespace-nowrap" style="writing-mode: vertical-rl; transform: rotate(180deg);" data-i18n="academicYearVert">السنة الجامعية 2026/2027</span>
+                            <span class="card-id font-mono font-semibold text-slate-700 whitespace-nowrap" style="writing-mode: vertical-rl; transform: rotate(180deg);">UN2501202622234285107</span>
+                        </div>
+                        <div class="wave-ribbon h-full"></div>
+                    </div>
+
+                    <!-- Card Inner Canvas -->
+                    <div class="relative z-10 flex-1 flex flex-col justify-between px-3 py-2.5 sm:px-5 sm:py-3.5">
+                        <!-- Header -->
+                        <div class="flex items-start justify-between gap-2 border-b border-emerald-700/15 pb-1.5 sm:pb-2">
+                            <div class="flex-1 min-w-0 space-y-0.5">
+                                <p class="card-micro font-semibold text-slate-500 truncate" data-i18n="republic">الجمهورية الجزائرية الديمقراطية الشعبية</p>
+                                <p class="card-micro font-semibold text-slate-500 truncate" data-i18n="ministry">وزارة التعليم العالي والبحث العلمي</p>
+                                <div class="flex items-center gap-1.5 pt-0.5 flex-wrap">
+                                    <p class="card-uni font-bold text-emerald-900" data-i18n="douName">مديرية الخدمات الجامعية</p>
+                                    <span class="card-micro font-extrabold px-1.5 py-0.5 rounded-full bg-gradient-to-r from-cyan-500/15 to-emerald-500/15 text-emerald-800 border border-emerald-600/20 leading-none">Daraja</span>
+                                </div>
+                                <h2 class="card-title font-extrabold text-slate-900 tracking-tight pt-0.5" data-i18n="transportCardTitle">بطاقة النقل</h2>
+                            </div>
+
+                            <!-- ONOU Red/Green Emblem -->
+                            <div class="w-10 h-10 sm:w-14 sm:h-14 shrink-0 rounded-full bg-white border border-red-600/20 shadow-sm flex items-center justify-center p-0.5">
+                                <svg viewBox="0 0 100 100" class="w-full h-full">
+                                    <circle cx="50" cy="50" r="46" fill="none" stroke="#dc2626" stroke-width="3.5" stroke-dasharray="14 6"/>
+                                    <circle cx="50" cy="50" r="37" fill="#059669" opacity="0.12" stroke="#059669" stroke-width="3"/>
+                                    <path d="M26 58c10-16 38-16 48 0" fill="none" stroke="#047857" stroke-width="5" stroke-linecap="round"/>
+                                    <circle cx="50" cy="39" r="9" fill="#dc2626"/>
+                                    <path d="M36 66h28" stroke="#047857" stroke-width="4" stroke-linecap="round"/>
+                                </svg>
+                            </div>
+                        </div>
+
+                        <!-- Synced Photo + Aligned Transport Details -->
+                        <div class="flex items-center gap-3 sm:gap-4 my-auto py-1.5">
+                            <button type="button" onclick="triggerPhotoUpload(event)" class="w-[62px] h-[78px] sm:w-[92px] sm:h-[114px] rounded-xl bg-slate-200/90 border-2 border-white shadow-md overflow-hidden shrink-0 flex items-center justify-center hover:ring-2 hover:ring-emerald-500 transition cursor-pointer" title="انقر لرفع صورتك الشخصية">
+                                <img id="photoBack" class="w-full h-full object-cover hidden" alt="صورة الطالب">
+                                <svg id="placeholderBack" class="w-10 h-10 sm:w-14 sm:h-14 text-slate-400" viewBox="0 0 24 24" fill="currentColor">
+                                    <path d="M12 12c2.7 0 4.8-2.1 4.8-4.8S14.7 2.4 12 2.4 7.2 4.5 7.2 7.2 9.3 12 12 12zm0 2.4c-3.2 0-9.6 1.6-9.6 4.8v2.4h19.2v-2.4c0-3.2-6.4-4.8-9.6-4.8z"/>
+                                </svg>
+                            </button>
+
+                            <div class="flex-1 min-w-0 space-y-1.5 sm:space-y-2">
+                                <div class="meta-grid card-meta">
+                                    <span class="text-slate-500 font-semibold whitespace-nowrap" data-i18n="lblLast">اللقب:</span>
+                                    <span class="card-name font-extrabold text-slate-900 truncate">غيطي <span class="text-slate-400 font-medium mx-1">|</span> <span class="text-slate-500 font-semibold card-meta" data-i18n="lblFirst">الاسم:</span> إلياس</span>
+
+                                    <span class="text-slate-500 font-semibold whitespace-nowrap" data-i18n="lblDob">تاريخ ومكان الميلاد:</span>
+                                    <span class="font-bold text-slate-800 truncate">2004-07-11 قسنطينة</span>
+                                </div>
+
+                                <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-600/12 border border-emerald-600/25 w-fit">
+                                    <span class="w-1.5 h-1.5 rounded-full bg-emerald-600 animate-pulse"></span>
+                                    <span class="card-micro font-extrabold text-emerald-800" data-i18n="transportActive">اشتراك نشط 2026/2027</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Footer -->
+                        <div class="flex items-end justify-between gap-2 border-t border-emerald-700/15 pt-1.5">
+                            <div class="space-y-0.5 min-w-0">
+                                <p class="card-name font-extrabold tracking-wide text-slate-900 font-latin leading-tight">GHITI Ilyes</p>
+                                <p class="card-id font-mono text-emerald-700 font-semibold truncate">UN2501202622234285107</p>
+                            </div>
+                            <button type="button" onclick="openQrModal(event, 'transport')" class="w-10 h-10 sm:w-14 sm:h-14 bg-white rounded-xl p-1 border border-slate-200 shadow-sm hover:scale-110 active:scale-95 transition cursor-zoom-in shrink-0" title="تكبير رمز QR">
+                                <svg class="w-full h-full text-slate-900" viewBox="0 0 29 29" fill="currentColor">
+                                    <path d="M1 1h7v7H1V1zm2 2v3h3V3H3zm18-2h7v7h-7V1zm2 2v3h3V3h-3zM1 21h7v7H1v-7zm2 2v3h3v-3H3z"/>
+                                    <path d="M10 1h3v3h-3zm5 1h2v3h-2zm-5 5h2v3h-2zm4-1h4v2h-4zm-4 5h5v2h-5zm7-2h2v4h-2zm4 2h3v2h-3zm-20 1h3v2H1zm5-2h2v4H6zm4 5h2v3h-2zm4-2h3v4h-3zm5 2h2v3h-2zm3-2h3v4h-3zm-11 5h4v2h-4zm6 0h3v2h-3zm-10 2h2v3h-2zm6 1h4v2h-4zm6 0h3v2h-3zm-16 0h3v2H6z"/>
+                                </svg>
+                            </button>
+                        </div>
+                    </div>
+                </section>
+
+            </div>
+        </div>
+
+        <p class="mt-8 text-xs text-slate-500 dark:text-slate-400 font-medium text-center no-print" data-i18n="flipHint">
+            اسحب أو انقر لقلب البطاقة
+        </p>
+
+        <!-- Hidden Photo Input -->
+        <input id="photoInput" type="file" accept="image/*" class="hidden" onchange="handlePhotoUpload(event)">
+    </main>
+
+    <!-- Bottom Floating Glass Pill Switcher with Sliding Liquid Indicator -->
+    <nav class="relative z-20 mt-4 glass-bar rounded-full p-1 flex items-center w-full max-w-sm no-print" aria-label="التبديل بين البطاقات">
+        <div class="nav-indicator" id="navIndicator"></div>
+
+        <button type="button" id="tabStudent" onclick="selectTab(0)" class="relative z-10 flex-1 py-2.5 px-4 rounded-full text-xs sm:text-sm font-extrabold text-white transition-colors cursor-pointer" data-i18n="tabStudent">
+            بطاقة الطالب
+        </button>
+        <button type="button" id="tabTransport" onclick="selectTab(1)" class="relative z-10 flex-1 py-2.5 px-4 rounded-full text-xs sm:text-sm font-bold text-slate-600 dark:text-slate-300 transition-colors cursor-pointer" data-i18n="tabTransport">
+            بطاقة النقل
+        </button>
+    </nav>
+
+    <!-- Enlarged High-Contrast QR Code Modal -->
+    <div id="qrModal" class="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-md hidden items-center justify-center p-4" onclick="closeQrModal()">
+        <div class="bg-white rounded-3xl p-6 max-w-xs w-full text-center shadow-2xl" onclick="event.stopPropagation()">
+            <h3 id="qrModalTitle" class="text-base font-extrabold text-slate-900 mb-1">QR - بطاقة الطالب</h3>
+            <p class="text-[11px] font-mono font-semibold text-emerald-700 mb-3">UN2501202622234285107</p>
+            <div class="w-56 h-56 mx-auto bg-white p-3 rounded-2xl border-2 border-emerald-500/30 shadow-inner">
+                <svg class="w-full h-full text-slate-950" viewBox="0 0 29 29" fill="currentColor">
+                    <path d="M1 1h7v7H1V1zm2 2v3h3V3H3zm18-2h7v7h-7V1zm2 2v3h3V3h-3zM1 21h7v7H1v-7zm2 2v3h3v-3H3z"/>
+                    <path d="M10 1h2v2h-2zm4 0h3v2h-3zm-4 4h4v2h-4zm6 0h2v4h-2zm-4 4h2v2h-2zm4 2h3v2h-3zm-12-2h2v2h-2zm4 0h2v4H8zm-7 4h3v2H1zm5 2h4v2H6zm6-2h3v3h-3zm5-2h2v5h-2zm4 2h3v2h-3zm2 3h2v4h-2zm-5 1h3v2h-3zm-3 2h2v4h-2zm-5 0h3v2h-3zm11 2h4v2h-4zm-6 2h3v2h-3zm-4 0h2v2h-2z"/>
+                </svg>
+            </div>
+            <p class="mt-3 text-[11px] text-slate-500 font-medium" data-i18n="qrHint">💡 ارفع سطوع الشاشة لتسريع عملية المسح الضوئي</p>
+            <button type="button" onclick="closeQrModal()" class="mt-4 w-full py-2.5 rounded-xl bg-gradient-to-r from-cyan-500 to-emerald-600 text-white text-sm font-bold hover:brightness-110 active:scale-95 transition cursor-pointer" data-i18n="btnClose">إغلاق</button>
+        </div>
+    </div>
+
+    <script>
+        /* ==================== SILKY 3D DIAGONAL FLIP & rAF SCRUBBING ==================== */
+        const bookCard = document.getElementById('bookCard');
+        const groundShadow = document.getElementById('groundShadow');
+        const foldFront = document.getElementById('foldFront');
+        const foldBack = document.getElementById('foldBack');
+        const activeSideLabel = document.getElementById('activeSideLabel');
+        const navIndicator = document.getElementById('navIndicator');
+        const tabStudent = document.getElementById('tabStudent');
+        const tabTransport = document.getElementById('tabTransport');
+
+        let isFlipped = false;
+        let isDragging = false;
+        let hasDragged = false;
+        let startX = 0;
+        let startY = 0;
+        let currentAngle = 0;
+        let rafPending = false;
+
+        function updateEffects(angleDeg) {
+            const absSin = Math.abs(Math.sin((angleDeg * Math.PI) / 180));
+            const foldOpacity = (absSin * 0.68).toFixed(2);
+            foldFront.style.setProperty('--fold-opacity', foldOpacity);
+            foldBack.style.setProperty('--fold-opacity', foldOpacity);
+
+            // Synchronized holographic foil glare sweep
+            const holoPos = `${Math.round(12 + absSin * 76)}% 50%`;
+            document.querySelectorAll('.holo-sheen').forEach(el => {
+                el.style.setProperty('--holo-pos', holoPos);
+            });
+
+            // Expanding soft elliptical ground shadow mid-flip
+            groundShadow.style.setProperty('--shadow-scale', (1 + absSin * 0.14).toFixed(3));
+            groundShadow.style.setProperty('--shadow-scale-y', (1 + absSin * 0.22).toFixed(3));
+            groundShadow.style.setProperty('--shadow-opacity', (0.72 - absSin * 0.18).toFixed(2));
+        }
+
+        function updateNavIndicator() {
+            const activeTab = isFlipped ? tabTransport : tabStudent;
+            const inactiveTab = isFlipped ? tabStudent : tabTransport;
+
+            activeTab.classList.add('text-white', 'font-extrabold');
+            activeTab.classList.remove('text-slate-600', 'dark:text-slate-300', 'font-bold');
+
+            inactiveTab.classList.remove('text-white', 'font-extrabold');
+            inactiveTab.classList.add('text-slate-600', 'dark:text-slate-300', 'font-bold');
+
+            navIndicator.style.width = `${activeTab.offsetWidth}px`;
+            navIndicator.style.transform = `translateX(${activeTab.offsetLeft - 4}px)`;
+        }
+
+        function setFlipped(state, useAnimation = true) {
+            const changed = isFlipped !== state;
+            isFlipped = state;
+            bookCard.classList.remove('is-dragging', 'anim-to-back', 'anim-to-front');
+            bookCard.style.transform = '';
+
+            if (useAnimation && changed) {
+                void bookCard.offsetWidth;
+                bookCard.classList.add(isFlipped ? 'anim-to-back' : 'anim-to-front');
+                updateEffects(90);
+                setTimeout(() => updateEffects(isFlipped ? 180 : 0), 410);
+            } else {
+                updateEffects(isFlipped ? 180 : 0);
+            }
+
+            bookCard.classList.toggle('is-flipped', isFlipped);
+
+            const lang = langOrder[currentLangIndex];
+            activeSideLabel.textContent = isFlipped
+                ? translations[lang].sideTransport
+                : translations[lang].sideStudent;
+
+            updateNavIndicator();
+        }
+
+        function toggleFlip() {
+            setFlipped(!isFlipped, true);
+        }
+
+        function selectTab(index) {
+            setFlipped(index === 1, true);
+        }
+
+        // Smooth requestAnimationFrame Horizontal Drag Scrubbing
+        bookCard.addEventListener('pointerdown', (e) => {
+            if (e.target.closest('button')) return;
+            isDragging = true;
+            hasDragged = false;
+            startX = e.clientX;
+            startY = e.clientY;
+            currentAngle = isFlipped ? 180 : 0;
+            bookCard.setPointerCapture?.(e.pointerId);
+        });
+
+        bookCard.addEventListener('pointermove', (e) => {
+            if (!isDragging) return;
+            const dx = e.clientX - startX;
+            const dy = e.clientY - startY;
+
+            if (!hasDragged && Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(dy)) {
+                hasDragged = true;
+                bookCard.classList.add('is-dragging');
+            }
+            if (!hasDragged) return;
+
+            const cardWidth = bookCard.offsetWidth || 360;
+            const baseAngle = isFlipped ? 180 : 0;
+            currentAngle = Math.max(-180, Math.min(360, baseAngle + (dx / cardWidth) * 180));
+
+            if (!rafPending) {
+                rafPending = true;
+                requestAnimationFrame(() => {
+                    const rad = (currentAngle * Math.PI) / 180;
+                    const sinFactor = Math.sin(rad);
+                    const absSin = Math.abs(sinFactor);
+                    const tiltX = (absSin * 7).toFixed(2);
+                    const twistZ = (-sinFactor * 2.2).toFixed(2);
+                    const liftZ = (absSin * 26).toFixed(1);
+                    const liftScale = (1 + absSin * 0.025).toFixed(3);
+
+                    bookCard.style.transform = `rotateY(${currentAngle}deg) rotateX(${tiltX}deg) rotateZ(${twistZ}deg) translateZ(${liftZ}px) scale(${liftScale})`;
+                    updateEffects(currentAngle);
+                    rafPending = false;
+                });
+            }
+        });
+
+        function finishDrag(e) {
+            if (!isDragging) return;
+            isDragging = false;
+            bookCard.releasePointerCapture?.(e.pointerId);
+
+            if (!hasDragged) {
+                toggleFlip();
+                return;
+            }
+
+            const dx = e.clientX - startX;
+            if (Math.abs(dx) > 48) {
+                setFlipped(!isFlipped, true);
+            } else {
+                setFlipped(isFlipped, false);
+            }
+            hasDragged = false;
+        }
+
+        bookCard.addEventListener('pointerup', finishDrag);
+        bookCard.addEventListener('pointercancel', finishDrag);
+
+        window.addEventListener('resize', updateNavIndicator);
+        window.addEventListener('load', updateNavIndicator);
+
+        /* ==================== PHOTO UPLOAD (SYNCED FRONT & BACK) ==================== */
+        function triggerPhotoUpload(event) {
+            event.stopPropagation();
+            document.getElementById('photoInput').click();
+        }
+
+        function handlePhotoUpload(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                ['Front', 'Back'].forEach(side => {
+                    const img = document.getElementById(`photo${side}`);
+                    img.src = e.target.result;
+                    img.classList.remove('hidden');
+                    document.getElementById(`placeholder${side}`).classList.add('hidden');
+                });
+            };
+            reader.readAsDataURL(file);
+        }
+
+        /* ==================== QR CODE ZOOM MODAL ==================== */
+        function openQrModal(event, type) {
+            event.stopPropagation();
+            const lang = langOrder[currentLangIndex];
+            const label = type === 'student'
+                ? translations[lang].studentCardTitle
+                : translations[lang].transportCardTitle;
+            document.getElementById('qrModalTitle').textContent = `QR - ${label}`;
+            const modal = document.getElementById('qrModal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeQrModal() {
+            const modal = document.getElementById('qrModal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        /* ==================== FULLSCREEN MODE ==================== */
+        function toggleFullscreen() {
+            const area = document.getElementById('fullscreenArea');
+            if (!document.fullscreenElement) {
+                area.requestFullscreen?.().catch(() => {});
+            } else {
+                document.exitFullscreen?.();
+            }
+        }
+
+        /* ==================== LIGHT / DARK THEME ==================== */
+        function toggleTheme() {
+            const html = document.documentElement;
+            html.classList.toggle('dark');
+            const isDark = html.classList.contains('dark');
+            document.getElementById('moonIcon').classList.toggle('hidden', isDark);
+            document.getElementById('sunIcon').classList.toggle('hidden', !isDark);
+        }
+
+        /* ==================== MULTI-LANGUAGE (AR / FR / EN) ==================== */
+        const translations = {
+            ar: {
+                dir: 'rtl', badge: 'AR',
+                appTitle: 'درجة • بطاقاتي الرسمية',
+                sideStudent: 'بطاقة الطالب الجامعي',
+                sideTransport: 'بطاقة النقل الجامعي',
+                republic: 'الجمهورية الجزائرية الديمقراطية الشعبية',
+                ministry: 'وزارة التعليم العالي والبحث العلمي',
+                uniName: 'جامعة قسنطينة 1',
+                douName: 'مديرية الخدمات الجامعية',
+                studentCardTitle: 'بطاقة الطالب',
+                transportCardTitle: 'بطاقة النقل',
+                academicYearVert: 'السنة الجامعية 2026/2027',
+                lblLast: 'اللقب:', lblFirst: 'الاسم:',
+                lblDob: 'تاريخ ومكان الميلاد:',
+                lblField: 'الميدان:', valField: 'علوم وتكنولوجيا',
+                lblBranch: 'الفرع:', valBranch: 'نظافة وأمن صناعي',
+                lblLevel: 'المستوى:', valLevel: 'ماستر سنة ثانية',
+                transportActive: 'اشتراك نشط 2026/2027',
+                flipHint: 'اسحب أو انقر لقلب البطاقة',
+                tabStudent: 'بطاقة الطالب',
+                tabTransport: 'بطاقة النقل',
+                qrHint: '💡 ارفع سطوع الشاشة لتسريع عملية المسح الضوئي',
+                btnClose: 'إغلاق'
+            },
+            fr: {
+                dir: 'ltr', badge: 'FR',
+                appTitle: 'Daraja • Mes Cartes',
+                sideStudent: 'Carte d\'Étudiant Universitaire',
+                sideTransport: 'Carte de Transport Universitaire',
+                republic: 'République Algérienne Démocratique et Populaire',
+                ministry: 'Ministère de l\'Enseignement Supérieur',
+                uniName: 'Université Constantine 1',
+                douName: 'Direction des Œuvres Universitaires',
+                studentCardTitle: 'Carte d\'Étudiant',
+                transportCardTitle: 'Carte de Transport',
+                academicYearVert: 'Année Univ. 2026/2027',
+                lblLast: 'Nom :', lblFirst: 'Prénom :',
+                lblDob: 'Né(e) le / à :',
+                lblField: 'Domaine :', valField: 'Sciences et Technologie',
+                lblBranch: 'Filière :', valBranch: 'Hygiène et Sécurité Industrielle',
+                lblLevel: 'Niveau :', valLevel: 'Master 2',
+                transportActive: 'Abonnement Actif 2026/2027',
+                flipHint: 'Glissez ou cliquez pour retourner la carte',
+                tabStudent: 'Étudiant',
+                tabTransport: 'Transport',
+                qrHint: '💡 Augmentez la luminosité pour faciliter le scan',
+                btnClose: 'Fermer'
+            },
+            en: {
+                dir: 'ltr', badge: 'EN',
+                appTitle: 'Daraja • My Cards',
+                sideStudent: 'University Student ID Card',
+                sideTransport: 'University Transport Pass',
+                republic: 'People\'s Democratic Republic of Algeria',
+                ministry: 'Ministry of Higher Education',
+                uniName: 'Constantine 1 University',
+                douName: 'University Services Directorate',
+                studentCardTitle: 'Student Card',
+                transportCardTitle: 'Transport Card',
+                academicYearVert: 'Academic Year 2026/2027',
+                lblLast: 'Last Name:', lblFirst: 'First Name:',
+                lblDob: 'DOB / Place:',
+                lblField: 'Field:', valField: 'Science & Technology',
+                lblBranch: 'Major:', valBranch: 'Industrial Hygiene & Safety',
+                lblLevel: 'Level:', valLevel: 'Master Year 2',
+                transportActive: 'Active Pass 2026/2027',
+                flipHint: 'Swipe or click to flip the card',
+                tabStudent: 'Student',
+                tabTransport: 'Transport',
+                qrHint: '💡 Increase screen brightness for faster scanning',
+                btnClose: 'Close'
+            }
+        };
+
+        const langOrder = ['ar', 'fr', 'en'];
+        let currentLangIndex = 0;
+
+        function cycleLanguage() {
+            currentLangIndex = (currentLangIndex + 1) % langOrder.length;
+            const key = langOrder[currentLangIndex];
+            const data = translations[key];
+            document.documentElement.lang = key;
+            document.documentElement.dir = data.dir;
+            document.getElementById('langBadge').textContent = data.badge;
+            document.querySelectorAll('[data-i18n]').forEach(el => {
+                const k = el.getAttribute('data-i18n');
+                if (data[k]) el.textContent = data[k];
+            });
+            activeSideLabel.textContent = isFlipped ? data.sideTransport : data.sideStudent;
+            requestAnimationFrame(updateNavIndicator);
+        }
+    </script>
+</body>
+</html>
