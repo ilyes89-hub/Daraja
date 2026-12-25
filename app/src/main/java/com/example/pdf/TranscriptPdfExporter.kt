@@ -509,9 +509,13 @@ object TranscriptPdfExporter {
     fun openPdfIntent(context: Context, uri: Uri) {
         val intent = Intent(Intent.ACTION_VIEW).apply {
             setDataAndType(uri, "application/pdf")
+            clipData = android.content.ClipData.newRawUri("PDF", uri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-        runCatching { context.startActivity(Intent.createChooser(intent, "فتح كشف النقاط PDF")) }
+        val chooser = Intent.createChooser(intent, "فتح ملف PDF").apply {
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        runCatching { context.startActivity(chooser) }
     }
 
     fun sharePdfIntent(context: Context, uri: Uri, fileName: String) {
@@ -519,8 +523,12 @@ object TranscriptPdfExporter {
             type = "application/pdf"
             putExtra(Intent.EXTRA_STREAM, uri)
             putExtra(Intent.EXTRA_SUBJECT, fileName)
+            clipData = android.content.ClipData.newRawUri(fileName, uri)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-        runCatching { context.startActivity(Intent.createChooser(intent, "مشاركة كشف النقاط PDF")) }
+        val chooser = Intent.createChooser(intent, "مشاركة ملف PDF").apply {
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        runCatching { context.startActivity(chooser) }
     }
 }

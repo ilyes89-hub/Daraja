@@ -18,4 +18,13 @@
     <external-path
         name="daraja_public_downloads"
         path="Download/" />
+    <cache-path
+        name="exports"
+        path="exports/" />
+    <cache-path
+        name="all_cache"
+        path="." />
+    <files-path
+        name="all_files"
+        path="." />
 </paths>
