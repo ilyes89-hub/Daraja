@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -28,24 +29,38 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.CloudOff
+import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Fingerprint
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Restaurant
 import androidx.compose.material.icons.rounded.School
-import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.SystemUpdate
+import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -53,24 +68,26 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.example.BuildConfig
 import com.example.i18n.BidiText
 import com.example.ui.theme.LocalDarajaPalette
+import com.example.updates.AppVersionInfo
+import com.example.updates.GitHubUpdateChecker
+import com.example.updates.UpdateCheckResult
+import kotlinx.coroutines.launch
 
 object DarajaPermissionHelper {
     private const val PREFS = "daraja_permission_onboarding"
     private const val KEY_DISMISSED = "bg_notif_prompt_dismissed_v1"
 
-    fun getAppVersionName(context: Context): String {
-        val pkgVersion = runCatching {
-            context.packageManager.getPackageInfo(context.packageName, 0).versionName
-        }.getOrNull()?.takeIf { it.isNotBlank() }
-        return pkgVersion ?: BuildConfig.VERSION_NAME
-    }
+    fun getAppVersionName(context: Context): String =
+        AppVersionInfo.get(context).versionName
 
     fun isNotificationGranted(context: Context): Boolean {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -426,9 +443,22 @@ private val DARAJA_HIGHLIGHTS = listOf(
 @Composable
 fun WhatsNewBottomSheet(
     versionName: String,
+    versionCode: Long = BuildConfig.VERSION_CODE.toLong(),
     onDismiss: () -> Unit
 ) {
     val palette = LocalDarajaPalette.current
+    val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
+    var updateState by remember { mutableStateOf<UpdateCheckResult>(UpdateCheckResult.Idle) }
+
+    val triggerUpdateCheck: () -> Unit = {
+        if (updateState !is UpdateCheckResult.Checking) {
+            updateState = UpdateCheckResult.Checking
+            coroutineScope.launch {
+                updateState = GitHubUpdateChecker.checkForUpdates(versionName)
+            }
+        }
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -443,11 +473,11 @@ fun WhatsNewBottomSheet(
                 .padding(bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // Header with Daraja stepped-stairs logo badge + live version pill
+            // Header with Daraja stepped-stairs logo badge + live semantic version & build pill
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(bottom = 4.dp),
+                    .padding(bottom = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
@@ -482,13 +512,23 @@ fun WhatsNewBottomSheet(
                     border = BorderStroke(1.dp, palette.green.copy(alpha = 0.28f))
                 ) {
                     Text(
-                        text = BidiText.ltr("v$versionName"),
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
+                        text = BidiText.ltr("v$versionName (#$versionCode)"),
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
                         color = palette.green,
-                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp)
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                        maxLines = 1
                     )
                 }
             }
+
+            // Live GitHub Updates Checker Card (ilyes89-hub/Daraja)
+            GitHubUpdateStatusCard(
+                versionName = versionName,
+                versionCode = versionCode,
+                state = updateState,
+                onCheckNow = triggerUpdateCheck,
+                onOpenUrl = { url -> GitHubUpdateChecker.openExternalUrl(context, url) }
+            )
 
             // Highlight Cards with Soft-3D Layered Colorful Icon Badges
             DARAJA_HIGHLIGHTS.forEach { item ->
@@ -505,7 +545,7 @@ fun WhatsNewBottomSheet(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
-                        Soft3DIconBadge(
+                        Daraja3DIconBadge(
                             icon = item.icon,
                             topColor = item.topColor,
                             bottomColor = item.bottomColor
@@ -551,3 +591,409 @@ fun WhatsNewBottomSheet(
         }
     }
 }
+
+@Composable
+private fun GitHubUpdateStatusCard(
+    versionName: String,
+    versionCode: Long,
+    state: UpdateCheckResult,
+    onCheckNow: () -> Unit,
+    onOpenUrl: (String) -> Unit
+) {
+    val palette = LocalDarajaPalette.current
+
+    when (state) {
+        UpdateCheckResult.Idle -> {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("github_update_card_idle"),
+                shape = RoundedCornerShape(20.dp),
+                color = palette.surface2,
+                border = BorderStroke(1.dp, palette.green.copy(alpha = 0.28f))
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Daraja3DIconBadge(
+                            icon = Icons.Rounded.SystemUpdate,
+                            topColor = Color(0xFF3FA9F5),
+                            bottomColor = Color(0xFF1865B5),
+                            size = 42.dp,
+                            cornerRadius = 14.dp,
+                            iconSize = 21.dp,
+                            elevation = 5.dp
+                        )
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = "الإصدار الحالي: ${BidiText.ltr("v$versionName")}",
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
+                                color = palette.ink
+                            )
+                            Text(
+                                text = "البناء #${BidiText.ltr(versionCode.toString())} · تحديثات GitHub الرسمية",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+                                color = palette.muted
+                            )
+                        }
+                    }
+                    Button(
+                        onClick = onCheckNow,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("check_updates_button"),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = palette.green,
+                            contentColor = Color.White
+                        )
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Refresh,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "البحث عن تحديثات",
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
+                        )
+                    }
+                }
+            }
+        }
+
+        UpdateCheckResult.Checking -> {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("github_update_card_checking"),
+                shape = RoundedCornerShape(20.dp),
+                color = palette.greenSoft,
+                border = BorderStroke(1.dp, palette.green.copy(alpha = 0.28f))
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    CircularProgressIndicator(
+                        color = palette.green,
+                        strokeWidth = 2.6.dp,
+                        modifier = Modifier.size(22.dp)
+                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = "جارٍ البحث عن تحديثات...",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            color = palette.ink
+                        )
+                        Text(
+                            text = BidiText.ltr("ilyes89-hub/Daraja"),
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+                            color = palette.muted
+                        )
+                    }
+                }
+            }
+        }
+
+        is UpdateCheckResult.UpdateAvailable -> {
+            val rel = state.release
+            val sizeLabel = GitHubUpdateChecker.formatFileSize(rel.apkSizeBytes)
+            val targetUrl = rel.apkDownloadUrl ?: rel.htmlUrl
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("github_update_card_available"),
+                shape = RoundedCornerShape(20.dp),
+                color = palette.greenSoft,
+                border = BorderStroke(1.5.dp, palette.green)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Daraja3DIconBadge(
+                            icon = Icons.Rounded.Download,
+                            topColor = Color(0xFF34D399),
+                            bottomColor = Color(0xFF047857),
+                            size = 44.dp,
+                            cornerRadius = 14.dp,
+                            iconSize = 22.dp,
+                            elevation = 6.dp
+                        )
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = "تحديث جديد متوفر: ${BidiText.ltr("v${rel.cleanVersion}")}",
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
+                                color = palette.ink
+                            )
+                            val metaLine = buildString {
+                                if (rel.title.isNotBlank() && !rel.title.equals("v${rel.cleanVersion}", ignoreCase = true)) {
+                                    append(rel.title)
+                                } else {
+                                    append("الإصدار الحالي v${state.localVersion}")
+                                }
+                                if (sizeLabel != null) append(" · $sizeLabel")
+                            }
+                            Text(
+                                text = BidiText.auto(metaLine),
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                color = palette.green,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+
+                    if (rel.notes.isNotBlank()) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = palette.surface.copy(alpha = 0.85f),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = BidiText.auto(rel.notes),
+                                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                                color = palette.ink,
+                                maxLines = 8,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(10.dp)
+                            )
+                        }
+                    }
+
+                    Button(
+                        onClick = { onOpenUrl(targetUrl) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("download_update_button"),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = palette.green,
+                            contentColor = Color.White
+                        )
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Download,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = if (sizeLabel != null) "تحميل التحديث الآن ($sizeLabel)" else "تحميل التحديث الآن",
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold)
+                        )
+                    }
+
+                    if (rel.apkDownloadUrl != null) {
+                        TextButton(
+                            onClick = { onOpenUrl(rel.htmlUrl) },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.OpenInNew,
+                                contentDescription = null,
+                                tint = palette.green,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "عرض صفحة الإصدار على GitHub",
+                                color = palette.green,
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        is UpdateCheckResult.UpToDate -> {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("github_update_card_uptodate"),
+                shape = RoundedCornerShape(20.dp),
+                color = palette.validatedBg,
+                border = BorderStroke(1.dp, palette.validatedFg.copy(alpha = 0.28f))
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Daraja3DIconBadge(
+                        icon = Icons.Rounded.VerifiedUser,
+                        topColor = Color(0xFF34D399),
+                        bottomColor = Color(0xFF047857),
+                        size = 42.dp,
+                        cornerRadius = 14.dp,
+                        iconSize = 21.dp,
+                        elevation = 5.dp
+                    )
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = "أنت تستخدم أحدث إصدار ✓",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
+                            color = palette.validatedFg
+                        )
+                        Text(
+                            text = "الإصدار الحالي: ${BidiText.ltr("v${state.localVersion}")}",
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = palette.muted
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = onCheckNow,
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, palette.validatedFg.copy(alpha = 0.35f)),
+                        modifier = Modifier.heightIn(min = 48.dp)
+                    ) {
+                        Text(
+                            text = "تحديث",
+                            color = palette.validatedFg,
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold)
+                        )
+                    }
+                }
+            }
+        }
+
+        is UpdateCheckResult.NoReleasePublished -> {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("github_update_card_no_release"),
+                shape = RoundedCornerShape(20.dp),
+                color = palette.surface2,
+                border = BorderStroke(1.dp, palette.border)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Info,
+                            contentDescription = null,
+                            tint = palette.green,
+                            modifier = Modifier.size(22.dp)
+                        )
+                        Text(
+                            text = "لا توجد إصدارات منشورة بعد على GitHub",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            color = palette.ink
+                        )
+                    }
+                    TextButton(
+                        onClick = { onOpenUrl(state.releasesUrl) },
+                        modifier = Modifier.heightIn(min = 48.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.OpenInNew,
+                            contentDescription = null,
+                            tint = palette.green,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "فتح صفحة الإصدارات (${BidiText.ltr("ilyes89-hub/Daraja")})",
+                            color = palette.green,
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold)
+                        )
+                    }
+                }
+            }
+        }
+
+        is UpdateCheckResult.Error -> {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("github_update_card_error"),
+                shape = RoundedCornerShape(20.dp),
+                color = palette.pendingBg,
+                border = BorderStroke(1.dp, palette.pendingFg.copy(alpha = 0.28f))
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.CloudOff,
+                            contentDescription = null,
+                            tint = palette.pendingFg,
+                            modifier = Modifier.size(22.dp)
+                        )
+                        Text(
+                            text = state.messageAr,
+                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = palette.ink,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    Button(
+                        onClick = onCheckNow,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("retry_updates_button"),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = palette.pendingFg,
+                            contentColor = Color.White
+                        )
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Refresh,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "إعادة المحاولة",
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+

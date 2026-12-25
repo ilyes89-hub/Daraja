@@ -144,9 +144,11 @@ fun SettingsScreen(
     var showSoundSheet by remember { mutableStateOf(false) }
     val settingsContext = androidx.compose.ui.platform.LocalContext.current
     val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
-    val appVersionName = remember(settingsContext) {
-        com.example.ui.components.DarajaPermissionHelper.getAppVersionName(settingsContext)
+    val appVersionInfo = remember(settingsContext) {
+        com.example.updates.AppVersionInfo.get(settingsContext)
     }
+    val appVersionName = appVersionInfo.versionName
+    val appVersionCode = appVersionInfo.versionCode
 
     var isNotifGranted by remember {
         mutableStateOf(com.example.ui.components.DarajaPermissionHelper.isNotificationGranted(settingsContext))
@@ -1137,9 +1139,26 @@ fun SettingsScreen(
                             color = palette.ink
                         )
                         Text(
-                            text = BidiText.ltr("v$appVersionName"),
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                            color = palette.green
+                            text = when (lang) {
+                                AppLanguage.ARABIC -> "تحقق من تحديثات GitHub وسجل المميزات"
+                                AppLanguage.FRENCH -> "Vérifier les mises à jour GitHub"
+                                AppLanguage.ENGLISH -> "Check GitHub updates & release notes"
+                            },
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+                            color = palette.muted
+                        )
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = palette.greenSoft,
+                        border = BorderStroke(1.dp, palette.green.copy(alpha = 0.25f))
+                    ) {
+                        Text(
+                            text = BidiText.ltr("v$appVersionName • #$appVersionCode"),
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
+                            color = palette.green,
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                            maxLines = 1
                         )
                     }
                     Icon(
@@ -1324,6 +1343,7 @@ fun SettingsScreen(
     if (showWhatsNewSheet) {
         com.example.ui.components.WhatsNewBottomSheet(
             versionName = appVersionName,
+            versionCode = appVersionCode,
             onDismiss = { showWhatsNewSheet = false }
         )
     }
