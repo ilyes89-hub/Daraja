@@ -4,10 +4,12 @@ import android.Manifest
 import android.app.TimePickerDialog
 import android.content.pm.PackageManager
 import android.os.Build
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -20,6 +22,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -29,25 +32,22 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.FreeBreakfast
-import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.NightsStay
-import androidx.compose.material.icons.rounded.NotificationsOff
-import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.PauseCircle
 import androidx.compose.material.icons.rounded.Restaurant
 import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -63,34 +63,52 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.api.OnouDepot
 import com.example.i18n.AppLanguage
 import com.example.i18n.BidiText
-import com.example.meals.DayMealPlan
 import com.example.meals.MealAutoBookConfig
-import com.example.meals.MealAutoBookDiagnostics
-import com.example.meals.MealAutoBookExecutor
-import com.example.meals.MealAutoBookLogEntry
 import com.example.meals.MealAutoBookPlanner
-import com.example.meals.MealAutoBookScheduler
+import com.example.security.EncryptedAcademicCache
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.LocalDarajaPalette
 import com.example.ui.theme.LocalDarajaStrings
+import kotlinx.coroutines.delay
 import java.util.Calendar
 import java.util.Locale
+
+private sealed class AutoBookModalState {
+    data class Activated(
+        val timeText: String,
+        val activeDaysCount: Int,
+        val isUpdate: Boolean
+    ) : AutoBookModalState()
+
+    data class Error(
+        val reason: String,
+        val fixLabel: String? = null,
+        val onFix: (() -> Unit)? = null
+    ) : AutoBookModalState()
+
+    data object Disabled : AutoBookModalState()
+}
 
 @Composable
 fun MealAutoBookSection(
@@ -114,8 +132,8 @@ fun MealAutoBookSection(
     var expanded by remember(alwaysExpanded) { mutableStateOf(alwaysExpanded || config.enabled) }
     var editingDay by remember { mutableIntStateOf(Calendar.SUNDAY) }
     var depotMenuExpanded by remember { mutableStateOf(false) }
-    var logExpanded by remember { mutableStateOf(false) }
-    var appliedBannerText by remember { mutableStateOf<String?>(null) }
+    var modalState by remember { mutableStateOf<AutoBookModalState?>(null) }
+    var modalAnimKey by remember { mutableIntStateOf(0) }
 
     var notificationsGranted by remember {
         mutableStateOf(
@@ -141,10 +159,6 @@ fun MealAutoBookSection(
     var batteryUnrestricted by remember {
         mutableStateOf(DarajaPermissionHelper.isBatteryUnrestricted(context))
     }
-    var diagSnapshot by remember(config.enabled, config.hour, config.minute, config.lastRunTimestampMs, isRunning) {
-        mutableStateOf(MealAutoBookDiagnostics.read(context))
-    }
-    var awaitTestToast by remember { mutableStateOf(false) }
 
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner, context) {
@@ -153,19 +167,10 @@ fun MealAutoBookSection(
                 notificationsGranted = DarajaPermissionHelper.isNotificationGranted(context)
                 exactAlarmAllowed = DarajaPermissionHelper.isExactAlarmAllowed(context)
                 batteryUnrestricted = DarajaPermissionHelper.isBatteryUnrestricted(context)
-                diagSnapshot = MealAutoBookDiagnostics.read(context)
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
-
-    LaunchedEffect(isRunning, feedbackMessage) {
-        if (awaitTestToast && !isRunning && !feedbackMessage.isNullOrBlank()) {
-            awaitTestToast = false
-            Toast.makeText(context, feedbackMessage, Toast.LENGTH_LONG).show()
-            diagSnapshot = MealAutoBookDiagnostics.read(context)
-        }
     }
 
     val dayLabels = remember(lang) {
@@ -200,57 +205,38 @@ fun MealAutoBookSection(
         }
     }
 
-    val titleText = when (lang) {
-        AppLanguage.ARABIC -> "الحجز التلقائي الأسبوعي"
-        AppLanguage.FRENCH -> "Réservation auto hebdo"
-        AppLanguage.ENGLISH -> "Weekly Auto-Booking"
-    }
-    val leadTimeLabel = when (lang) {
-        AppLanguage.ARABIC -> "قبل 24 ساعة"
-        AppLanguage.FRENCH -> "Délai 24h"
-        AppLanguage.ENGLISH -> "24h lead time"
-    }
-    val nextRunFormatted = remember(config.enabled, config.hour, config.minute) {
-        val nextMs = MealAutoBookPlanner.nextTriggerTimeMillis(config.hour, config.minute)
-        "${MealAutoBookPlanner.formatTimestampAlgeria(nextMs)} GMT+1"
-    }
-    val timeLabel = String.format(Locale.US, "%02d:%02d GMT+1", config.hour, config.minute)
-    val runNowLabel = when (lang) {
-        AppLanguage.ARABIC -> "اختبار الحجز التلقائي الآن"
-        AppLanguage.FRENCH -> "Tester maintenant"
-        AppLanguage.ENGLISH -> "Test Auto-Book Now"
-    }
-    val applyAllLabel = when (lang) {
-        AppLanguage.ARABIC -> "تطبيق على كل الأيام المفعّلة"
-        AppLanguage.FRENCH -> "Appliquer aux jours actifs"
-        AppLanguage.ENGLISH -> "Apply to all active days"
-    }
-    val dayPlanHeader = when (lang) {
-        AppLanguage.ARABIC -> "وجبات يوم ${dayLabels[editingDay]}"
-        AppLanguage.FRENCH -> "Repas • ${dayLabels[editingDay]}"
-        AppLanguage.ENGLISH -> "Meals • ${dayLabels[editingDay]}"
-    }
-    val lastRunPrefix = when (lang) {
-        AppLanguage.ARABIC -> "آخر تشغيل"
-        AppLanguage.FRENCH -> "Dernier essai"
-        AppLanguage.ENGLISH -> "Last run"
-    }
-
     val currentPlan = config.planForDay(editingDay)
     val selectedDepotId = currentPlan.depotId ?: config.defaultDepotId ?: depots.firstOrNull()?.idDepot
     val selectedDepot = depots.firstOrNull { it.idDepot == selectedDepotId }
+    val timeLabel = String.format(Locale.US, "%02d:%02d", config.hour, config.minute)
+    val nextRunFormatted = remember(config.enabled, config.hour, config.minute) {
+        val nextMs = MealAutoBookPlanner.nextTriggerTimeMillis(config.hour, config.minute)
+        MealAutoBookPlanner.formatTimestampAlgeria(nextMs)
+    }
+
+    val primaryButtonLabel = when {
+        config.enabled && isArabic -> "حفظ التعديلات"
+        isArabic -> "تأكيد وتفعيل الحجز التلقائي"
+        config.enabled && lang == AppLanguage.FRENCH -> "Enregistrer"
+        lang == AppLanguage.FRENCH -> "Activer la réservation auto"
+        config.enabled -> "Save Changes"
+        else -> "Confirm & Activate"
+    }
+
+    val missingAlarmPerm = !exactAlarmAllowed
+    val missingBatteryPerm = !batteryUnrestricted
 
     GlassCard(
         cornerRadius = 24.dp,
         contentPadding = 16.dp,
         modifier = modifier.fillMaxWidth()
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            // Header + Toggle + Collapse chevron
+        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            // 1. Compact Header + Master Auto-Booking ON/OFF Switch
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable { expanded = !expanded },
+                    .clickable(enabled = !alwaysExpanded) { expanded = !expanded },
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -262,7 +248,7 @@ fun MealAutoBookSection(
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
-                            .size(44.dp)
+                            .size(42.dp)
                             .clip(RoundedCornerShape(14.dp))
                             .background(if (config.enabled) palette.greenSoft else palette.surface2)
                     ) {
@@ -270,53 +256,74 @@ fun MealAutoBookSection(
                             imageVector = Icons.Rounded.AutoAwesome,
                             contentDescription = null,
                             tint = if (config.enabled) palette.green else palette.muted,
-                            modifier = Modifier.size(22.dp)
+                            modifier = Modifier.size(21.dp)
                         )
                     }
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(
-                            text = titleText,
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
-                            color = palette.ink
-                        )
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(7.dp)
-                                    .clip(CircleShape)
-                                    .background(if (config.enabled) palette.validatedFg else palette.muted.copy(alpha = 0.5f))
-                            )
-                            Text(
-                                text = "$leadTimeLabel • ${config.enabledDaysOfWeek.size}/7",
-                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                color = palette.muted
-                            )
-                        }
-                    }
+                    Text(
+                        text = when (lang) {
+                            AppLanguage.ARABIC -> "الحجز التلقائي"
+                            AppLanguage.FRENCH -> "Réservation auto"
+                            AppLanguage.ENGLISH -> "Auto-Booking"
+                        },
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
+                        color = palette.ink
+                    )
                 }
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
                     Switch(
                         checked = config.enabled,
-                        onCheckedChange = { enabled ->
-                            if (enabled &&
-                                Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                                !notificationsGranted
-                            ) {
-                                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        onCheckedChange = { turnOn ->
+                            if (turnOn) {
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !notificationsGranted) {
+                                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                }
+                                expanded = true
+                                val hasToken = runCatching {
+                                    !EncryptedAcademicCache(context).getToken().isNullOrBlank()
+                                }.getOrDefault(false)
+                                when {
+                                    !hasToken -> {
+                                        modalAnimKey++
+                                        modalState = AutoBookModalState.Error(
+                                            reason = if (isArabic) "يرجى تسجيل الدخول إلى حسابك أولاً." else "Please sign in first."
+                                        )
+                                    }
+                                    config.enabledDaysOfWeek.isEmpty() -> {
+                                        modalAnimKey++
+                                        modalState = AutoBookModalState.Error(
+                                            reason = if (isArabic) "اختر يوماً واحداً على الأقل قبل التفعيل." else "Select at least one day first."
+                                        )
+                                    }
+                                    !DarajaPermissionHelper.isExactAlarmAllowed(context) -> {
+                                        modalAnimKey++
+                                        modalState = AutoBookModalState.Error(
+                                            reason = if (isArabic) "فعّل صلاحية المنبّه الدقيق ليعمل الحجز في وقته." else "Enable exact alarm permission to run on time.",
+                                            fixLabel = if (isArabic) "فتح الإعدادات" else "Open Settings",
+                                            onFix = { DarajaPermissionHelper.openExactAlarmSettings(context) }
+                                        )
+                                    }
+                                    else -> {
+                                        val updated = config.copy(
+                                            enabled = true,
+                                            defaultDepotId = config.defaultDepotId ?: depots.firstOrNull()?.idDepot
+                                        )
+                                        onUpdateConfig(updated)
+                                        modalAnimKey++
+                                        modalState = AutoBookModalState.Activated(
+                                            timeText = timeLabel,
+                                            activeDaysCount = updated.enabledDaysOfWeek.size,
+                                            isUpdate = false
+                                        )
+                                    }
+                                }
+                            } else {
+                                onUpdateConfig(config.copy(enabled = false))
+                                modalAnimKey++
+                                modalState = AutoBookModalState.Disabled
                             }
-                            if (enabled) expanded = true
-                            onUpdateConfig(
-                                config.copy(
-                                    enabled = enabled,
-                                    defaultDepotId = config.defaultDepotId ?: depots.firstOrNull()?.idDepot
-                                )
-                            )
                         },
                         colors = SwitchDefaults.colors(
                             checkedThumbColor = Color.White,
@@ -326,108 +333,76 @@ fun MealAutoBookSection(
                         ),
                         modifier = Modifier.testTag("autobook_enabled_switch")
                     )
-                    Icon(
-                        imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                        contentDescription = null,
-                        tint = palette.muted,
-                        modifier = Modifier.size(22.dp)
-                    )
-                }
-            }
-
-            // Compact Next Scheduled Run Banner
-            Surface(
-                color = if (config.enabled) palette.greenSoft else palette.surface2,
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
+                    if (!alwaysExpanded) {
                         Icon(
-                            imageVector = Icons.Rounded.Schedule,
+                            imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
                             contentDescription = null,
-                            tint = if (config.enabled) palette.green else palette.muted,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Text(
-                            text = if (config.enabled) {
-                                when (lang) {
-                                    AppLanguage.ARABIC -> "التشغيل القادم:"
-                                    AppLanguage.FRENCH -> "Prochaine exécution:"
-                                    AppLanguage.ENGLISH -> "Next run:"
-                                }
-                            } else {
-                                when (lang) {
-                                    AppLanguage.ARABIC -> "اضغط للتخصيص والتفعيل"
-                                    AppLanguage.FRENCH -> "Appuyez pour configurer"
-                                    AppLanguage.ENGLISH -> "Tap to configure schedule"
-                                }
-                            },
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                            color = if (config.enabled) palette.green else palette.muted
-                        )
-                    }
-                    if (config.enabled) {
-                        Text(
-                            text = BidiText.ltr(nextRunFormatted),
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                            color = palette.ink
+                            tint = palette.muted,
+                            modifier = Modifier.size(22.dp)
                         )
                     }
                 }
             }
 
             AnimatedVisibility(visible = alwaysExpanded || expanded) {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    if (config.enabled &&
-                        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                        !notificationsGranted
+                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    // 2. Weekday Selector Chips (الأحد – السبت)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Surface(
-                            color = palette.pendingBg,
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(48.dp)
-                                .clickable {
-                                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                                }
-                                .testTag("autobook_enable_notifications_banner")
-                        ) {
+                        MealAutoBookConfig.WEEK_DAYS_ORDER.forEach { dow ->
+                            val enabledDay = dow in config.enabledDaysOfWeek
+                            val isEditing = editingDay == dow
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                modifier = Modifier.padding(horizontal = 12.dp)
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                modifier = Modifier
+                                    .height(48.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(if (enabledDay) palette.green else palette.surface2)
+                                    .border(
+                                        width = if (isEditing) 2.dp else 1.dp,
+                                        color = if (isEditing) palette.ink else if (enabledDay) palette.green else palette.border,
+                                        shape = RoundedCornerShape(14.dp)
+                                    )
+                                    .clickable {
+                                        if (isEditing) {
+                                            val updatedDays = if (enabledDay) {
+                                                config.enabledDaysOfWeek - dow
+                                            } else {
+                                                config.enabledDaysOfWeek + dow
+                                            }
+                                            onUpdateConfig(config.copy(enabledDaysOfWeek = updatedDays))
+                                        } else {
+                                            editingDay = dow
+                                        }
+                                    }
+                                    .padding(horizontal = 12.dp)
+                                    .testTag("autobook_day_$dow")
                             ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.NotificationsOff,
-                                    contentDescription = null,
-                                    tint = palette.pendingFg,
-                                    modifier = Modifier.size(18.dp)
-                                )
+                                if (enabledDay) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Check,
+                                        contentDescription = null,
+                                        tint = Color.White,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                }
                                 Text(
-                                    text = when (lang) {
-                                        AppLanguage.ARABIC -> "الإشعارات معطّلة — اضغط للتفعيل"
-                                        AppLanguage.FRENCH -> "Notifications désactivées — activer"
-                                        AppLanguage.ENGLISH -> "Notifications off — tap to enable"
-                                    },
-                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                    color = palette.pendingFg,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                    text = dayLabels[dow].orEmpty(),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = if (enabledDay || isEditing) FontWeight.Bold else FontWeight.Medium,
+                                    color = if (enabledDay) Color.White else palette.muted,
+                                    maxLines = 1
                                 )
                             }
                         }
                     }
 
-                    // Daily time picker + full-width test button
+                    // 3. Scheduled Booking Time Selector (HH:mm)
                     OutlinedButton(
                         onClick = {
                             TimePickerDialog(
@@ -457,560 +432,333 @@ fun MealAutoBookSection(
                             tint = palette.green,
                             modifier = Modifier.size(18.dp)
                         )
-                        Spacer(modifier = Modifier.width(6.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = if (isArabic) "وقت الفحص اليومي: ${BidiText.ltr(timeLabel)}" else BidiText.ltr(timeLabel),
+                            text = if (isArabic) "وقت الحجز اليومي: ${BidiText.ltr(timeLabel)}" else BidiText.ltr(timeLabel),
                             color = palette.ink,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                            maxLines = 1
                         )
                     }
 
-                    Button(
-                        onClick = {
-                            awaitTestToast = true
-                            onRunNow()
-                        },
-                        enabled = !isRunning,
-                        shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = palette.green,
-                            contentColor = Color.White
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp)
-                            .testTag("autobook_run_now_button")
-                    ) {
-                        if (isRunning) {
-                            CircularProgressIndicator(
-                                color = Color.White,
-                                strokeWidth = 2.dp,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
+                    // 4. Meal & Restaurant Selection (for current booking flow)
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
                             Text(
-                                if (isArabic) "جارٍ الاختبار..." else "Testing...",
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1
+                                text = when (lang) {
+                                    AppLanguage.ARABIC -> "وجبات ${dayLabels[editingDay]}"
+                                    AppLanguage.FRENCH -> "Repas • ${dayLabels[editingDay]}"
+                                    AppLanguage.ENGLISH -> "Meals • ${dayLabels[editingDay]}"
+                                },
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                color = palette.ink
                             )
-                        } else {
-                            Icon(
-                                imageVector = Icons.Rounded.PlayArrow,
-                                contentDescription = null,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(runNowLabel, fontWeight = FontWeight.Bold, maxLines = 1)
-                        }
-                    }
-
-                    // Compact Diagnostics & Permissions Status Card
-                    Surface(
-                        color = palette.surface2,
-                        shape = RoundedCornerShape(16.dp),
-                        border = BorderStroke(1.dp, palette.border),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("autobook_diagnostics_card")
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            val nextCheckDisplay = if (config.enabled) {
-                                val ts = if (diagSnapshot.nextAlarmMs > System.currentTimeMillis()) {
-                                    diagSnapshot.nextAlarmMs
-                                } else {
-                                    MealAutoBookPlanner.nextTriggerTimeMillis(config.hour, config.minute)
-                                }
-                                "${MealAutoBookPlanner.formatTimestampAlgeria(ts)} GMT+1"
-                            } else {
-                                if (isArabic) "غير مفعّل" else "Off"
-                            }
-                            val alarmModeBadge = when (diagSnapshot.lastAlarmMode) {
-                                MealAutoBookScheduler.ALARM_MODE_CLOCK -> if (isArabic) "منبّه دقيق" else "AlarmClock"
-                                MealAutoBookScheduler.ALARM_MODE_EXACT -> if (isArabic) "دقيق" else "Exact"
-                                MealAutoBookScheduler.ALARM_MODE_INEXACT -> if (isArabic) "مرن" else "Flexible"
-                                else -> ""
-                            }
-
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = if (isArabic) "موعد الفحص القادم:" else "Next check:",
-                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = palette.muted
-                                )
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Text(
-                                        text = BidiText.ltr(nextCheckDisplay),
-                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                        color = palette.ink
-                                    )
-                                    if (config.enabled && alarmModeBadge.isNotBlank()) {
-                                        Surface(
-                                            color = palette.greenSoft,
-                                            shape = RoundedCornerShape(6.dp)
-                                        ) {
-                                            Text(
-                                                text = alarmModeBadge,
-                                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                                color = palette.green,
-                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-
-                            HorizontalDivider(color = palette.border, thickness = 0.8.dp)
-
-                            // Exact Alarm Permission Status
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    Icon(
-                                        imageVector = if (exactAlarmAllowed) Icons.Rounded.CheckCircle else Icons.Rounded.ErrorOutline,
-                                        contentDescription = null,
-                                        tint = if (exactAlarmAllowed) palette.validatedFg else palette.pendingFg,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                    Text(
-                                        text = if (isArabic) "صلاحية المنبّه الدقيق" else "Exact alarm permission",
-                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                        color = palette.ink
-                                    )
-                                }
-                                if (exactAlarmAllowed) {
-                                    Text(
-                                        text = if (isArabic) "مفعّلة" else "Allowed",
-                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                        color = palette.validatedFg
-                                    )
-                                } else {
-                                    OutlinedButton(
-                                        onClick = { DarajaPermissionHelper.openExactAlarmSettings(context) },
-                                        shape = RoundedCornerShape(10.dp),
-                                        border = BorderStroke(1.dp, palette.pendingFg.copy(alpha = 0.5f)),
-                                        colors = ButtonDefaults.outlinedButtonColors(
-                                            containerColor = palette.pendingBg,
-                                            contentColor = palette.pendingFg
-                                        ),
-                                        modifier = Modifier
-                                            .height(48.dp)
-                                            .testTag("autobook_fix_exact_alarm")
-                                    ) {
-                                        Text(
-                                            text = if (isArabic) "تفعيل" else "Fix",
-                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold)
-                                        )
-                                    }
-                                }
-                            }
-
-                            // Battery Optimization Status
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    Icon(
-                                        imageVector = if (batteryUnrestricted) Icons.Rounded.CheckCircle else Icons.Rounded.BatteryChargingFull,
-                                        contentDescription = null,
-                                        tint = if (batteryUnrestricted) palette.validatedFg else palette.pendingFg,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                    Text(
-                                        text = if (isArabic) "استثناء البطارية" else "Battery optimization",
-                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                        color = palette.ink
-                                    )
-                                }
-                                if (batteryUnrestricted) {
-                                    Text(
-                                        text = if (isArabic) "بدون قيود" else "Unrestricted",
-                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                        color = palette.validatedFg
-                                    )
-                                } else {
-                                    OutlinedButton(
-                                        onClick = { DarajaPermissionHelper.openBatteryOptimizationSettings(context) },
-                                        shape = RoundedCornerShape(10.dp),
-                                        border = BorderStroke(1.dp, palette.pendingFg.copy(alpha = 0.5f)),
-                                        colors = ButtonDefaults.outlinedButtonColors(
-                                            containerColor = palette.pendingBg,
-                                            contentColor = palette.pendingFg
-                                        ),
-                                        modifier = Modifier
-                                            .height(48.dp)
-                                            .testTag("autobook_fix_battery")
-                                    ) {
-                                        Text(
-                                            text = if (isArabic) "استثناء" else "Allow",
-                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold)
-                                        )
-                                    }
-                                }
-                            }
-
-                            // Last execution diagnostic log
-                            if (diagSnapshot.lastFireTimeMs > 0L || diagSnapshot.lastResultText.isNotBlank()) {
-                                HorizontalDivider(color = palette.border, thickness = 0.8.dp)
-                                val lastTime = if (diagSnapshot.lastFireTimeMs > 0L) {
-                                    "${MealAutoBookPlanner.formatTimestampWithSecondsAlgeria(diagSnapshot.lastFireTimeMs)} GMT+1"
-                                } else "—"
-                                val lastFg = if (diagSnapshot.lastIsError) palette.danger else palette.validatedFg
-                                Text(
-                                    text = "${if (isArabic) "آخر تشغيل" else "Last run"}: ${BidiText.ltr(lastTime)}",
-                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = palette.ink
-                                )
-                                if (diagSnapshot.lastResultText.isNotBlank()) {
-                                    Text(
-                                        text = diagSnapshot.lastResultText,
-                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                        color = lastFg
-                                    )
-                                }
-                                val metaParts = buildList {
-                                    if (diagSnapshot.lastTokenStatus.isNotBlank()) {
-                                        add("token: ${diagSnapshot.lastTokenStatus}")
-                                    }
-                                    if (diagSnapshot.lastCheckedDates.isNotBlank()) {
-                                        add("${if (isArabic) "تواريخ" else "checked"}: ${diagSnapshot.lastCheckedDates}")
-                                    }
-                                    if (diagSnapshot.lastBookedDates.isNotBlank()) {
-                                        add("${if (isArabic) "محجوز" else "booked"}: ${diagSnapshot.lastBookedDates}")
-                                    }
-                                }
-                                if (metaParts.isNotEmpty()) {
-                                    Text(
-                                        text = BidiText.ltr(metaParts.joinToString(" • ")),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = palette.muted
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    // Icon-tagged weekday chips (Sun -> Sat)
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        MealAutoBookConfig.WEEK_DAYS_ORDER.forEach { dow ->
-                            val enabledDay = dow in config.enabledDaysOfWeek
-                            val isEditing = editingDay == dow
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            val isEditingDayEnabled = editingDay in config.enabledDaysOfWeek
+                            Surface(
+                                color = if (isEditingDayEnabled) palette.validatedBg else palette.surface2,
+                                shape = RoundedCornerShape(10.dp),
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (isEditingDayEnabled) palette.validatedFg.copy(alpha = 0.25f) else palette.border
+                                ),
                                 modifier = Modifier
                                     .height(48.dp)
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(if (enabledDay) palette.green else palette.surface2)
-                                    .border(
-                                        width = if (isEditing) 2.dp else 1.dp,
-                                        color = if (isEditing) palette.ink else if (enabledDay) palette.green else palette.border,
-                                        shape = RoundedCornerShape(14.dp)
-                                    )
                                     .clickable {
-                                        if (isEditing) {
-                                            val updatedDays = if (enabledDay) config.enabledDaysOfWeek - dow else config.enabledDaysOfWeek + dow
-                                            onUpdateConfig(config.copy(enabledDaysOfWeek = updatedDays))
+                                        val updatedDays = if (isEditingDayEnabled) {
+                                            config.enabledDaysOfWeek - editingDay
                                         } else {
-                                            editingDay = dow
+                                            config.enabledDaysOfWeek + editingDay
                                         }
+                                        onUpdateConfig(config.copy(enabledDaysOfWeek = updatedDays))
                                     }
-                                    .padding(horizontal = 12.dp)
-                                    .testTag("autobook_day_$dow")
+                                    .testTag("autobook_toggle_active_day")
                             ) {
-                                if (enabledDay) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Check,
-                                        contentDescription = null,
-                                        tint = Color.White,
-                                        modifier = Modifier.size(14.dp)
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier.padding(horizontal = 12.dp)
+                                ) {
+                                    Text(
+                                        text = if (isEditingDayEnabled) {
+                                            if (isArabic) "مفعّل" else "On"
+                                        } else {
+                                            if (isArabic) "متوقف" else "Off"
+                                        },
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = if (isEditingDayEnabled) palette.validatedFg else palette.muted
                                     )
                                 }
-                                Text(
-                                    text = dayLabels[dow].orEmpty(),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = if (enabledDay || isEditing) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (enabledDay) Color.White else palette.muted,
-                                    maxLines = 1
-                                )
                             }
                         }
-                    }
 
-                    // Active day header + toggle chip
-                    val isEditingDayEnabled = editingDay in config.enabledDaysOfWeek
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = dayPlanHeader,
-                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                            color = palette.ink
-                        )
-                        Surface(
-                            color = if (isEditingDayEnabled) palette.validatedBg else palette.dangerSoft,
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier
-                                .height(48.dp)
-                                .clickable {
-                                    val updatedDays = if (isEditingDayEnabled) {
-                                        config.enabledDaysOfWeek - editingDay
-                                    } else {
-                                        config.enabledDaysOfWeek + editingDay
-                                    }
-                                    onUpdateConfig(config.copy(enabledDaysOfWeek = updatedDays))
-                                }
-                                .testTag("autobook_toggle_active_day")
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 14.dp)) {
-                                Text(
-                                    text = if (isEditingDayEnabled) {
-                                        if (isArabic) "مفعّل ✓" else "Active ✓"
-                                    } else {
-                                        if (isArabic) "مغلق" else "Off"
-                                    },
-                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = if (isEditingDayEnabled) palette.validatedFg else palette.danger
-                                )
-                            }
-                        }
-                    }
-
-                    // Meal chips for editing day with distinct icons
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        listOf(
-                            Triple(1, strings.mealBreakfast, Icons.Rounded.FreeBreakfast),
-                            Triple(2, strings.mealLunch, Icons.Rounded.Restaurant),
-                            Triple(3, strings.mealDinner, Icons.Rounded.NightsStay)
-                        ).forEach { (mt, label, icon) ->
-                            val active = mt in currentPlan.menuTypes
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.Center,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(48.dp)
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(if (active) palette.green else palette.surface2)
-                                    .border(
-                                        1.dp,
-                                        if (active) palette.green else palette.border,
-                                        RoundedCornerShape(14.dp)
-                                    )
-                                    .clickable {
-                                        val nextMeals = if (active) currentPlan.menuTypes - mt else currentPlan.menuTypes + mt
-                                        val updatedPlan = currentPlan.copy(menuTypes = nextMeals, depotId = selectedDepotId)
-                                        onUpdateConfig(config.copy(dayPlans = config.dayPlans + (editingDay to updatedPlan)))
-                                    }
-                                    .padding(horizontal = 6.dp)
-                                    .testTag("autobook_meal_${editingDay}_$mt")
-                            ) {
-                                Icon(
-                                    imageVector = icon,
-                                    contentDescription = null,
-                                    tint = if (active) Color.White else palette.muted,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text(
-                                    text = label,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (active) Color.White else palette.ink,
-                                    fontWeight = if (active) FontWeight.Bold else FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
-                    }
-
-                    // Restaurant dropdown for the day / default
-                    Box(modifier = Modifier.fillMaxWidth()) {
-                        Surface(
-                            color = palette.surface2,
-                            shape = RoundedCornerShape(14.dp),
-                            border = BorderStroke(1.dp, palette.border),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(48.dp)
-                                .clickable { if (depots.isNotEmpty()) depotMenuExpanded = true }
-                                .testTag("autobook_depot_dropdown")
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 14.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
+                            listOf(
+                                Triple(1, strings.mealBreakfast, Icons.Rounded.FreeBreakfast),
+                                Triple(2, strings.mealLunch, Icons.Rounded.Restaurant),
+                                Triple(3, strings.mealDinner, Icons.Rounded.NightsStay)
+                            ).forEach { (mt, label, icon) ->
+                                val active = mt in currentPlan.menuTypes
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                    modifier = Modifier.weight(1f)
+                                    horizontalArrangement = Arrangement.Center,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(48.dp)
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(if (active) palette.green else palette.surface2)
+                                        .border(
+                                            1.dp,
+                                            if (active) palette.green else palette.border,
+                                            RoundedCornerShape(14.dp)
+                                        )
+                                        .clickable {
+                                            val nextMeals = if (active) {
+                                                currentPlan.menuTypes - mt
+                                            } else {
+                                                currentPlan.menuTypes + mt
+                                            }
+                                            val updatedPlan = currentPlan.copy(
+                                                menuTypes = nextMeals,
+                                                depotId = selectedDepotId
+                                            )
+                                            onUpdateConfig(config.copy(dayPlans = config.dayPlans + (editingDay to updatedPlan)))
+                                        }
+                                        .padding(horizontal = 6.dp)
+                                        .testTag("autobook_meal_${editingDay}_$mt")
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Rounded.Restaurant,
+                                        imageVector = icon,
                                         contentDescription = null,
-                                        tint = palette.green,
-                                        modifier = Modifier.size(20.dp)
+                                        tint = if (active) Color.White else palette.muted,
+                                        modifier = Modifier.size(16.dp)
                                     )
-                                    val label = selectedDepot?.let {
-                                        if (isArabic) it.nameAr ?: it.nameFr ?: it.name
-                                        else it.nameFr ?: it.nameAr ?: it.name
-                                    } ?: strings.selectRestaurantLabel
+                                    Spacer(modifier = Modifier.width(4.dp))
                                     Text(
-                                        text = BidiText.auto(label),
-                                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
-                                        color = palette.ink,
+                                        text = label,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (active) Color.White else palette.ink,
+                                        fontWeight = if (active) FontWeight.Bold else FontWeight.SemiBold,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
                                 }
-                                Icon(
-                                    imageVector = Icons.Rounded.ArrowDropDown,
-                                    contentDescription = null,
-                                    tint = palette.muted,
-                                    modifier = Modifier.size(24.dp)
-                                )
                             }
                         }
 
-                        DropdownMenu(
-                            expanded = depotMenuExpanded,
-                            onDismissRequest = { depotMenuExpanded = false }
-                        ) {
-                            depots.forEach { depot ->
-                                val itemLabel = if (isArabic) depot.nameAr ?: depot.nameFr ?: depot.name
-                                else depot.nameFr ?: depot.nameAr ?: depot.name
-                                DropdownMenuItem(
-                                    text = { Text(BidiText.auto(itemLabel), color = palette.ink) },
-                                    onClick = {
-                                        val updatedPlan = currentPlan.copy(depotId = depot.idDepot)
-                                        onUpdateConfig(
-                                            config.copy(
-                                                defaultDepotId = config.defaultDepotId ?: depot.idDepot,
-                                                dayPlans = config.dayPlans + (editingDay to updatedPlan)
+                        if (depots.isNotEmpty()) {
+                            Box(modifier = Modifier.fillMaxWidth()) {
+                                Surface(
+                                    color = palette.surface2,
+                                    shape = RoundedCornerShape(14.dp),
+                                    border = BorderStroke(1.dp, palette.border),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(48.dp)
+                                        .clickable { depotMenuExpanded = true }
+                                        .testTag("autobook_depot_dropdown")
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 14.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                            modifier = Modifier.weight(1f)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Restaurant,
+                                                contentDescription = null,
+                                                tint = palette.green,
+                                                modifier = Modifier.size(18.dp)
                                             )
+                                            val label = selectedDepot?.let {
+                                                if (isArabic) it.nameAr ?: it.nameFr ?: it.name
+                                                else it.nameFr ?: it.nameAr ?: it.name
+                                            } ?: strings.selectRestaurantLabel
+                                            Text(
+                                                text = BidiText.auto(label),
+                                                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                                                color = palette.ink,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                        Icon(
+                                            imageVector = Icons.Rounded.ArrowDropDown,
+                                            contentDescription = null,
+                                            tint = palette.muted,
+                                            modifier = Modifier.size(22.dp)
                                         )
-                                        depotMenuExpanded = false
                                     }
-                                )
+                                }
+
+                                DropdownMenu(
+                                    expanded = depotMenuExpanded,
+                                    onDismissRequest = { depotMenuExpanded = false }
+                                ) {
+                                    depots.forEach { depot ->
+                                        val itemLabel = if (isArabic) depot.nameAr ?: depot.nameFr ?: depot.name
+                                        else depot.nameFr ?: depot.nameAr ?: depot.name
+                                        DropdownMenuItem(
+                                            text = { Text(BidiText.auto(itemLabel), color = palette.ink) },
+                                            onClick = {
+                                                val updatedPlan = currentPlan.copy(depotId = depot.idDepot)
+                                                onUpdateConfig(
+                                                    config.copy(
+                                                        defaultDepotId = config.defaultDepotId ?: depot.idDepot,
+                                                        dayPlans = config.dayPlans + (editingDay to updatedPlan)
+                                                    )
+                                                )
+                                                depotMenuExpanded = false
+                                            }
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
 
-                    // Quick apply current day's plan to all enabled days
-                    OutlinedButton(
-                        onClick = {
-                            val template = DayMealPlan(
-                                menuTypes = currentPlan.menuTypes,
-                                depotId = selectedDepotId
-                            )
-                            val updatedPlans = config.dayPlans.toMutableMap()
-                            config.enabledDaysOfWeek.forEach { d ->
-                                updatedPlans[d] = template
-                            }
-                            onUpdateConfig(
-                                config.copy(
-                                    defaultDepotId = selectedDepotId ?: config.defaultDepotId,
-                                    dayPlans = updatedPlans
-                                )
-                            )
-                        },
-                        shape = RoundedCornerShape(14.dp),
-                        border = BorderStroke(1.dp, palette.green.copy(alpha = 0.35f)),
-                        colors = ButtonDefaults.outlinedButtonColors(
-                            containerColor = palette.greenSoft,
-                            contentColor = palette.green
-                        ),
+                    // 5. Concise Single-Line Status Indicator (+ tiny inline warning pill ONLY if permission missing)
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(48.dp)
-                            .testTag("autobook_apply_all_button")
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (config.enabled) palette.greenSoft else palette.surface2)
+                            .padding(horizontal = 12.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text(
-                            applyAllLabel,
-                            color = palette.green,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(7.dp)
+                                    .clip(CircleShape)
+                                    .background(if (config.enabled) palette.validatedFg else palette.muted.copy(alpha = 0.45f))
+                            )
+                            Text(
+                                text = if (config.enabled) {
+                                    if (isArabic) "الفحص القادم: ${BidiText.ltr(nextRunFormatted)}"
+                                    else "Next: ${BidiText.ltr(nextRunFormatted)}"
+                                } else {
+                                    if (isArabic) "غير مفعّل" else "Inactive"
+                                },
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = if (config.enabled) palette.ink else palette.muted,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+
+                        if (missingAlarmPerm || missingBatteryPerm) {
+                            Surface(
+                                color = palette.pendingBg,
+                                shape = RoundedCornerShape(8.dp),
+                                border = BorderStroke(1.dp, palette.pendingFg.copy(alpha = 0.35f)),
+                                modifier = Modifier
+                                    .clickable {
+                                        if (missingAlarmPerm) {
+                                            DarajaPermissionHelper.openExactAlarmSettings(context)
+                                        } else {
+                                            DarajaPermissionHelper.openBatteryOptimizationSettings(context)
+                                        }
+                                    }
+                                    .testTag("autobook_permission_warning_pill")
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.WarningAmber,
+                                        contentDescription = null,
+                                        tint = palette.pendingFg,
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                    Text(
+                                        text = when {
+                                            missingAlarmPerm && isArabic -> "إذن المنبّه"
+                                            missingAlarmPerm -> "Alarm"
+                                            isArabic -> "البطارية"
+                                            else -> "Battery"
+                                        },
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = palette.pendingFg,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
                     }
 
-                    // Primary "تطبيق الأيام" CTA — persists days & time, schedules alarm, runs smart immediate check
-                    val applyDaysLabel = when (lang) {
-                        AppLanguage.ARABIC -> "تطبيق الأيام"
-                        AppLanguage.FRENCH -> "Appliquer les jours"
-                        AppLanguage.ENGLISH -> "Apply Days"
-                    }
+                    // 6. Primary Action Button: "تأكيد وتفعيل الحجز التلقائي" / "حفظ التعديلات"
                     Button(
                         onClick = {
-                            val updatedConfig = config.copy(
-                                enabled = true,
-                                defaultDepotId = selectedDepotId ?: config.defaultDepotId
-                            )
-                            onApplyDays(updatedConfig)
-                            val activeDaysNames = MealAutoBookConfig.WEEK_DAYS_ORDER
-                                .filter { it in updatedConfig.enabledDaysOfWeek }
-                                .mapNotNull { dayLabels[it] }
-                                .joinToString("، ")
-                            val nextMs = MealAutoBookPlanner.nextTriggerTimeMillis(
-                                updatedConfig.hour,
-                                updatedConfig.minute
-                            )
-                            val nextTimeStr = "${MealAutoBookPlanner.formatTimestampAlgeria(nextMs)} GMT+1"
-                            appliedBannerText = if (isArabic) {
-                                if (activeDaysNames.isNotBlank()) {
-                                    "تم تطبيق الأيام ($activeDaysNames) • الموعد القادم: $nextTimeStr"
-                                } else {
-                                    "تم حفظ الإعدادات • لم يتم تفعيل أي يوم بعد"
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !notificationsGranted) {
+                                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            }
+                            val hasToken = runCatching {
+                                !EncryptedAcademicCache(context).getToken().isNullOrBlank()
+                            }.getOrDefault(false)
+                            val wasEnabled = config.enabled
+                            when {
+                                !hasToken -> {
+                                    modalAnimKey++
+                                    modalState = AutoBookModalState.Error(
+                                        reason = if (isArabic) "يرجى تسجيل الدخول إلى حساب PROGRES أولاً." else "Please sign in to PROGRES first."
+                                    )
                                 }
-                            } else {
-                                "Applied ($activeDaysNames) • Next: $nextTimeStr"
+                                config.enabledDaysOfWeek.isEmpty() -> {
+                                    modalAnimKey++
+                                    modalState = AutoBookModalState.Error(
+                                        reason = if (isArabic) "اختر يوماً واحداً على الأقل لتفعيل الحجز." else "Select at least one weekday first."
+                                    )
+                                }
+                                !DarajaPermissionHelper.isExactAlarmAllowed(context) -> {
+                                    modalAnimKey++
+                                    modalState = AutoBookModalState.Error(
+                                        reason = if (isArabic) "صلاحية المنبّه الدقيق غير مفعّلة لضمان الحجز في وقته." else "Exact alarm permission is required.",
+                                        fixLabel = if (isArabic) "تفعيل الإذن" else "Enable Permission",
+                                        onFix = { DarajaPermissionHelper.openExactAlarmSettings(context) }
+                                    )
+                                }
+                                else -> {
+                                    val updated = config.copy(
+                                        enabled = true,
+                                        defaultDepotId = selectedDepotId ?: config.defaultDepotId
+                                    )
+                                    onApplyDays(updated)
+                                    modalAnimKey++
+                                    modalState = AutoBookModalState.Activated(
+                                        timeText = String.format(Locale.US, "%02d:%02d", updated.hour, updated.minute),
+                                        activeDaysCount = updated.enabledDaysOfWeek.size,
+                                        isUpdate = wasEnabled
+                                    )
+                                }
                             }
                         },
                         enabled = !isRunning,
-                        shape = RoundedCornerShape(14.dp),
+                        shape = RoundedCornerShape(16.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = palette.green,
                             contentColor = Color.White
                         ),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(50.dp)
-                            .testTag("autobook_apply_days_button")
+                            .height(52.dp)
+                            .testTag("autobook_confirm_activate_button")
                     ) {
                         if (isRunning) {
                             CircularProgressIndicator(
@@ -1023,254 +771,243 @@ fun MealAutoBookSection(
                             Icon(
                                 imageVector = Icons.Rounded.Check,
                                 contentDescription = null,
-                                modifier = Modifier.size(19.dp)
+                                modifier = Modifier.size(20.dp)
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                         }
                         Text(
-                            text = applyDaysLabel,
+                            text = primaryButtonLabel,
                             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
                             maxLines = 1
                         )
                     }
-
-                    // Smooth animated confirmation banner after tapping "تطبيق الأيام"
-                    AnimatedVisibility(visible = !appliedBannerText.isNullOrBlank()) {
-                        Surface(
-                            color = palette.validatedBg,
-                            shape = RoundedCornerShape(14.dp),
-                            border = BorderStroke(1.dp, palette.validatedFg.copy(alpha = 0.35f)),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("autobook_applied_confirmation_banner")
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Check,
-                                    contentDescription = null,
-                                    tint = palette.validatedFg,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Text(
-                                    text = appliedBannerText.orEmpty(),
-                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = palette.validatedFg
-                                )
-                            }
-                        }
-                    }
-
-                    // Concise persisted status summary: last_attempt, last_result, last_booked_dates
-                    val shownSummary = feedbackMessage ?: config.lastRunSummary
-                    val hasStatusData = !shownSummary.isNullOrBlank() ||
-                        config.lastRunTimestampMs > 0L ||
-                        config.lastBookedDates.isNotEmpty()
-                    if (hasStatusData) {
-                        val isErr = feedbackMessage != null && feedbackIsError
-                        val fg = if (isErr) palette.danger else palette.validatedFg
-                        val bg = if (isErr) palette.dangerSoft else palette.validatedBg
-                        Surface(
-                            color = bg,
-                            shape = RoundedCornerShape(14.dp),
-                            border = BorderStroke(1.dp, fg.copy(alpha = 0.2f)),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("autobook_status_banner")
-                        ) {
-                            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                if (!shownSummary.isNullOrBlank()) {
-                                    Text(
-                                        text = if (isArabic) "آخر نتيجة: $shownSummary" else shownSummary,
-                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                        color = fg
-                                    )
-                                }
-                                val lastTimeText = when {
-                                    config.lastRunTimestampMs > 0L ->
-                                        "${MealAutoBookPlanner.formatTimestampAlgeria(config.lastRunTimestampMs)} GMT+1"
-                                    !config.lastAutoBookDate.isNullOrBlank() -> config.lastAutoBookDate
-                                    else -> null
-                                }
-                                if (!lastTimeText.isNullOrBlank()) {
-                                    Text(
-                                        text = "${if (isArabic) "آخر محاولة" else lastRunPrefix}: ${BidiText.ltr(lastTimeText)}",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = palette.muted
-                                    )
-                                }
-                                if (config.lastBookedDates.isNotEmpty()) {
-                                    Text(
-                                        text = "${if (isArabic) "آخر تواريخ محجوزة" else "Last booked"}: ${BidiText.ltr(config.lastBookedDates.joinToString(", "))}",
-                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                        color = palette.ink
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    // Collapsible Run Log
-                    if (config.runLog.isNotEmpty()) {
-                        val logTitle = when (lang) {
-                            AppLanguage.ARABIC -> "سجل التشغيل (${config.runLog.size})"
-                            AppLanguage.FRENCH -> "Historique (${config.runLog.size})"
-                            AppLanguage.ENGLISH -> "Run log (${config.runLog.size})"
-                        }
-                        Surface(
-                            color = palette.surface2,
-                            shape = RoundedCornerShape(14.dp),
-                            border = BorderStroke(1.dp, palette.border),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(48.dp)
-                                        .clickable { logExpanded = !logExpanded }
-                                        .padding(horizontal = 12.dp)
-                                        .testTag("autobook_run_log_toggle")
-                                ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.History,
-                                            contentDescription = null,
-                                            tint = palette.green,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                        Text(
-                                            text = logTitle,
-                                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                            color = palette.ink
-                                        )
-                                    }
-                                    Icon(
-                                        imageVector = if (logExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                                        contentDescription = null,
-                                        tint = palette.muted,
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                }
-
-                                AnimatedVisibility(visible = logExpanded) {
-                                    Column(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(start = 12.dp, end = 12.dp, bottom = 12.dp)
-                                            .testTag("autobook_run_log_list"),
-                                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        HorizontalDivider(color = palette.border, thickness = 1.dp)
-                                        config.runLog.forEach { entry ->
-                                            AutoBookLogRow(entry = entry, lang = lang)
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
                 }
             }
         }
+    }
+
+    val activeModal = modalState
+    if (activeModal != null) {
+        AutoBookConfirmationModal(
+            state = activeModal,
+            animationKey = modalAnimKey,
+            isArabic = isArabic,
+            onDismiss = { modalState = null }
+        )
     }
 }
 
 @Composable
-private fun AutoBookLogRow(
-    entry: MealAutoBookLogEntry,
-    lang: AppLanguage
+private fun AutoBookConfirmationModal(
+    state: AutoBookModalState,
+    animationKey: Int,
+    isArabic: Boolean,
+    onDismiss: () -> Unit
 ) {
     val palette = LocalDarajaPalette.current
-    val (statusLabel, pillBg, pillFg) = when (entry.status) {
-        MealAutoBookExecutor.STATUS_BOOKED -> Triple(
-            when (lang) {
-                AppLanguage.ARABIC -> "تم الحجز"
-                AppLanguage.FRENCH -> "Réservé"
-                AppLanguage.ENGLISH -> "Booked"
-            },
-            palette.validatedBg,
-            palette.validatedFg
-        )
-        MealAutoBookExecutor.STATUS_RETRY -> Triple(
-            when (lang) {
-                AppLanguage.ARABIC -> "إعادة"
-                AppLanguage.FRENCH -> "Reprise"
-                AppLanguage.ENGLISH -> "Retry"
-            },
-            palette.pendingBg,
-            palette.pendingFg
-        )
-        MealAutoBookExecutor.STATUS_FAILED -> Triple(
-            when (lang) {
-                AppLanguage.ARABIC -> "فشل"
-                AppLanguage.FRENCH -> "Échec"
-                AppLanguage.ENGLISH -> "Failed"
-            },
-            palette.dangerSoft,
-            palette.danger
-        )
-        else -> Triple(
-            when (lang) {
-                AppLanguage.ARABIC -> "تجاوز"
-                AppLanguage.FRENCH -> "Ignoré"
-                AppLanguage.ENGLISH -> "Skipped"
-            },
-            palette.border,
-            palette.muted
-        )
-    }
+    val scaleAnim = remember(animationKey) { Animatable(0.84f) }
+    val alphaAnim = remember(animationKey) { Animatable(0f) }
 
-    val triggerLabel = when (entry.trigger) {
-        MealAutoBookExecutor.TRIGGER_RETRY -> if (lang == AppLanguage.ARABIC) "إعادة" else "Retry"
-        MealAutoBookExecutor.TRIGGER_MANUAL -> if (lang == AppLanguage.ARABIC) "يدوي" else "Manual"
-        else -> if (lang == AppLanguage.ARABIC) "تلقائي" else "Auto"
-    }
-
-    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Surface(color = pillBg, shape = RoundedCornerShape(8.dp)) {
-                    Text(
-                        text = statusLabel,
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                        color = pillFg,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                    )
-                }
-                Text(
-                    text = triggerLabel,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = palette.muted
-                )
-            }
-            Text(
-                text = BidiText.ltr("${MealAutoBookPlanner.formatTimestampAlgeria(entry.timestampMs)} GMT+1"),
-                style = MaterialTheme.typography.labelSmall,
-                color = palette.muted
+    LaunchedEffect(animationKey, state) {
+        scaleAnim.animateTo(
+            targetValue = 1f,
+            animationSpec = spring(
+                dampingRatio = 0.65f,
+                stiffness = Spring.StiffnessMediumLow
             )
-        }
-        Text(
-            text = entry.message,
-            style = MaterialTheme.typography.labelSmall,
-            color = palette.ink,
-            maxLines = 3,
-            overflow = TextOverflow.Ellipsis
         )
+    }
+    LaunchedEffect(animationKey, state) {
+        alphaAnim.animateTo(1f)
+    }
+
+    // Auto-dismiss for activated and disabled confirmations
+    LaunchedEffect(animationKey, state) {
+        when (state) {
+            is AutoBookModalState.Activated -> {
+                delay(3500L)
+                onDismiss()
+            }
+            is AutoBookModalState.Disabled -> {
+                delay(2400L)
+                onDismiss()
+            }
+            is AutoBookModalState.Error -> Unit
+        }
+    }
+
+    val accentColor = when (state) {
+        is AutoBookModalState.Activated -> palette.validatedFg
+        is AutoBookModalState.Error -> palette.pendingFg
+        is AutoBookModalState.Disabled -> palette.muted
+    }
+    val softBg = when (state) {
+        is AutoBookModalState.Activated -> palette.validatedBg
+        is AutoBookModalState.Error -> palette.pendingBg
+        is AutoBookModalState.Disabled -> palette.surface2
+    }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            shape = RoundedCornerShape(28.dp),
+            color = palette.surface.copy(alpha = 1f),
+            border = BorderStroke(1.2.dp, accentColor.copy(alpha = 0.35f)),
+            shadowElevation = 18.dp,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 28.dp)
+                .scale(scaleAnim.value)
+                .alpha(alphaAnim.value)
+                .testTag("autobook_confirmation_modal")
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 22.dp, vertical = 24.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                // Animated Daraja stepped-stairs logo with subtle status badge
+                Box(contentAlignment = Alignment.Center) {
+                    DarajaLogoMark(
+                        size = 86.dp,
+                        animated = true,
+                        showHalo = state is AutoBookModalState.Activated,
+                        showSheen = state is AutoBookModalState.Activated,
+                        animationKey = animationKey
+                    )
+                    val badgeIcon = when (state) {
+                        is AutoBookModalState.Activated -> Icons.Rounded.CheckCircle
+                        is AutoBookModalState.Error -> Icons.Rounded.ErrorOutline
+                        is AutoBookModalState.Disabled -> Icons.Rounded.PauseCircle
+                    }
+                    Surface(
+                        shape = CircleShape,
+                        color = palette.surface.copy(alpha = 1f),
+                        shadowElevation = 4.dp,
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .offset(x = 6.dp, y = 4.dp)
+                    ) {
+                        Icon(
+                            imageVector = badgeIcon,
+                            contentDescription = null,
+                            tint = accentColor,
+                            modifier = Modifier
+                                .padding(3.dp)
+                                .size(22.dp)
+                        )
+                    }
+                }
+
+                when (state) {
+                    is AutoBookModalState.Activated -> {
+                        Text(
+                            text = if (isArabic) "تم تفعيل الحجز التلقائي بنجاح" else "Auto-Booking Activated",
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
+                            color = palette.ink,
+                            textAlign = TextAlign.Center
+                        )
+                        Surface(
+                            color = softBg,
+                            shape = RoundedCornerShape(14.dp),
+                            border = BorderStroke(1.dp, accentColor.copy(alpha = 0.25f))
+                        ) {
+                            Text(
+                                text = if (isArabic) {
+                                    "الساعة ${BidiText.ltr(state.timeText)} • ${state.activeDaysCount} أيام"
+                                } else {
+                                    "${BidiText.ltr(state.timeText)} • ${state.activeDaysCount} days"
+                                },
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                color = accentColor,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                            )
+                        }
+                        Button(
+                            onClick = onDismiss,
+                            shape = RoundedCornerShape(14.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = palette.green,
+                                contentColor = Color.White
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("autobook_modal_ok_button")
+                        ) {
+                            Text(
+                                text = if (isArabic) "تم" else "Done",
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                        }
+                    }
+
+                    is AutoBookModalState.Error -> {
+                        Text(
+                            text = if (isArabic) "تعذّر تفعيل الحجز التلقائي" else "Could Not Activate",
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
+                            color = palette.ink,
+                            textAlign = TextAlign.Center
+                        )
+                        Text(
+                            text = state.reason,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = palette.muted,
+                            textAlign = TextAlign.Center
+                        )
+                        if (state.fixLabel != null && state.onFix != null) {
+                            Button(
+                                onClick = {
+                                    onDismiss()
+                                    state.onFix.invoke()
+                                },
+                                shape = RoundedCornerShape(14.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = accentColor,
+                                    contentColor = Color.White
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp)
+                                    .testTag("autobook_modal_fix_button")
+                            ) {
+                                Text(text = state.fixLabel, fontWeight = FontWeight.ExtraBold)
+                            }
+                        } else {
+                            Button(
+                                onClick = onDismiss,
+                                shape = RoundedCornerShape(14.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = accentColor,
+                                    contentColor = Color.White
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp)
+                                    .testTag("autobook_modal_ok_button")
+                            ) {
+                                Text(
+                                    text = if (isArabic) "حسناً" else "OK",
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                            }
+                        }
+                    }
+
+                    is AutoBookModalState.Disabled -> {
+                        Text(
+                            text = if (isArabic) "تم إيقاف الحجز التلقائي" else "Auto-Booking Disabled",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            color = palette.ink,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                }
+            }
+        }
     }
 }

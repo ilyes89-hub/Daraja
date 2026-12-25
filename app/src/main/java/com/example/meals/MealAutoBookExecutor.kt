@@ -595,14 +595,14 @@ object MealAutoBookExecutor {
         val usedRetries = config.retriesUsedForDate(todayIso)
         val canRetry = !forceManual && retryable && usedRetries < MealAutoBookConfig.MAX_RETRIES_PER_DAY
         val nextRetryCount = if (canRetry) usedRetries + 1 else usedRetries
+        val alreadyNotifiedOffline = canRetry && MealAutoBookDiagnostics.isOfflineRetryNotified(context)
         val finalMsg = if (canRetry) {
-            val retryNote = localizedText(
+            localizedText(
                 lang,
-                "ستتم إعادة المحاولة تلقائياً بعد ${MealAutoBookConfig.RETRY_DELAY_MINUTES} دقيقة ($nextRetryCount/${MealAutoBookConfig.MAX_RETRIES_PER_DAY})",
-                "Nouvelle tentative dans ${MealAutoBookConfig.RETRY_DELAY_MINUTES} min ($nextRetryCount/${MealAutoBookConfig.MAX_RETRIES_PER_DAY})",
-                "Retrying automatically in ${MealAutoBookConfig.RETRY_DELAY_MINUTES} min ($nextRetryCount/${MealAutoBookConfig.MAX_RETRIES_PER_DAY})"
+                "بانتظار الإنترنت لإتمام الحجز التلقائي...",
+                "En attente d'Internet pour finaliser la réservation...",
+                "Waiting for internet to finish auto-booking..."
             )
-            "$baseError — $retryNote"
         } else {
             baseError
         }
@@ -619,7 +619,19 @@ object MealAutoBookExecutor {
             retryDateIso = if (canRetry) todayIso else config.retryDateIso,
             retryCountToday = if (canRetry) nextRetryCount else usedRetries
         )
-        showNotification(context, lang, finalMsg, isError = true)
+        if (canRetry) {
+            MealAutoBookDiagnostics.markOfflineRetryPending(
+                context = context,
+                attempts = nextRetryCount,
+                notified = true
+            )
+            if (!alreadyNotifiedOffline) {
+                showQuietOfflineNotification(context, lang)
+            }
+        } else {
+            MealAutoBookDiagnostics.clearOfflineRetry(context)
+            showNotification(context, lang, finalMsg, isError = true)
+        }
         return MealAutoBookOutcome.Failed(errorMessage = finalMsg, shouldRetry = canRetry)
     }
 
@@ -726,6 +738,63 @@ object MealAutoBookExecutor {
                 .setAutoCancel(true)
                 .build()
             manager.notify(NOTIFICATION_ID, notification)
+        } catch (_: Exception) {
+            // Never crash on notification issues
+        }
+    }
+
+    /**
+     * Quiet, non-spamming status notification sent AT MOST ONCE when offline retry begins.
+     */
+    fun showQuietOfflineNotification(
+        context: Context,
+        langCode: String
+    ) {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                val granted = ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.POST_NOTIFICATIONS
+                ) == PackageManager.PERMISSION_GRANTED
+                if (!granted) return
+            }
+            val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+                ?: return
+            val channelId = "daraja_meals_status_quiet"
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && manager.getNotificationChannel(channelId) == null) {
+                val channel = NotificationChannel(
+                    channelId,
+                    "حالة الحجز التلقائي",
+                    NotificationManager.IMPORTANCE_LOW
+                ).apply {
+                    description = "إشعار هادئ عند انتظار الإنترنت لإتمام الحجز التلقائي"
+                    setSound(null, null)
+                    enableVibration(false)
+                }
+                manager.createNotificationChannel(channel)
+            }
+            val body = localizedText(
+                langCode,
+                "بانتظار الإنترنت لإتمام الحجز التلقائي...",
+                "En attente d'Internet pour finaliser la réservation...",
+                "Waiting for internet to finish auto-booking..."
+            )
+            val title = localizedText(
+                langCode,
+                "الحجز التلقائي للوجبات",
+                "Réservation automatique",
+                "Meal Auto-Booking"
+            )
+            val notification = NotificationCompat.Builder(context, channelId)
+                .setSmallIcon(R.drawable.ic_stat_daraja)
+                .setContentTitle(title)
+                .setContentText(body)
+                .setPriority(NotificationCompat.PRIORITY_LOW)
+                .setOnlyAlertOnce(true)
+                .setSilent(true)
+                .setAutoCancel(true)
+                .build()
+            manager.notify(NOTIFICATION_ID + 1, notification)
         } catch (_: Exception) {
             // Never crash on notification issues
         }

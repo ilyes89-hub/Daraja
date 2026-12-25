@@ -5,6 +5,8 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.os.Build
 import android.os.PowerManager
 import com.example.MainActivity
@@ -41,6 +43,9 @@ object MealAutoBookDiagnostics {
     private const val KEY_LAST_IS_ERROR = "last_is_error"
     private const val KEY_NEXT_ALARM_MS = "next_alarm_ms"
     private const val KEY_LAST_ALARM_MODE = "last_alarm_mode"
+    private const val KEY_PENDING_OFFLINE_RETRY = "pending_offline_retry"
+    private const val KEY_OFFLINE_RETRY_ATTEMPTS = "offline_retry_attempts"
+    private const val KEY_OFFLINE_RETRY_NOTIFIED = "offline_retry_notified"
 
     fun saveNextAlarm(context: Context, triggerAtMs: Long, alarmMode: String) {
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -55,6 +60,36 @@ object MealAutoBookDiagnostics {
             .edit()
             .putLong(KEY_NEXT_ALARM_MS, 0L)
             .putString(KEY_LAST_ALARM_MODE, "off")
+            .apply()
+    }
+
+    fun isPendingOfflineRetry(context: Context): Boolean =
+        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getBoolean(KEY_PENDING_OFFLINE_RETRY, false)
+
+    fun getOfflineRetryAttempts(context: Context): Int =
+        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getInt(KEY_OFFLINE_RETRY_ATTEMPTS, 0)
+
+    fun isOfflineRetryNotified(context: Context): Boolean =
+        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getBoolean(KEY_OFFLINE_RETRY_NOTIFIED, false)
+
+    fun markOfflineRetryPending(context: Context, attempts: Int, notified: Boolean) {
+        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_PENDING_OFFLINE_RETRY, true)
+            .putInt(KEY_OFFLINE_RETRY_ATTEMPTS, attempts.coerceAtLeast(0))
+            .putBoolean(KEY_OFFLINE_RETRY_NOTIFIED, notified)
+            .apply()
+    }
+
+    fun clearOfflineRetry(context: Context) {
+        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_PENDING_OFFLINE_RETRY, false)
+            .putInt(KEY_OFFLINE_RETRY_ATTEMPTS, 0)
+            .putBoolean(KEY_OFFLINE_RETRY_NOTIFIED, false)
             .apply()
     }
 
@@ -117,6 +152,46 @@ object MealAutoBookScheduler {
     const val ALARM_MODE_INEXACT = "inexact"
 
     internal const val TIMEOUT_MS = RECEIVER_TIMEOUT_MS
+    const val OFFLINE_RETRY_MINUTES = 5L
+    const val MAX_OFFLINE_RETRY_ATTEMPTS = 72 // 6 hours cap
+
+    /**
+     * Checks whether the device has active AND validated internet connectivity
+     * before dispatching ONOU API requests in the background receiver.
+     */
+    fun hasValidatedInternet(context: Context): Boolean {
+        return try {
+            val cm = context.applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+                ?: return false
+            val network = cm.activeNetwork ?: return false
+            val caps = cm.getNetworkCapabilities(network) ?: return false
+            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+                caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    /**
+     * Immediately dispatches a pending offline retry when internet connectivity returns
+     * while the app is active (called from `ConnectivityManager.NetworkCallback`).
+     */
+    fun triggerPendingOfflineRetryIfOnline(context: Context) {
+        val appContext = context.applicationContext
+        if (!MealAutoBookDiagnostics.isPendingOfflineRetry(appContext)) return
+        val cache = EncryptedAcademicCache(appContext)
+        val cfg = MealAutoBookConfig.fromJson(cache.getMealAutoBookConfigJson())
+        if (!cfg.enabled) {
+            MealAutoBookDiagnostics.clearOfflineRetry(appContext)
+            cancelRetry(appContext)
+            return
+        }
+        if (!hasValidatedInternet(appContext)) return
+        val intent = Intent(appContext, MealAutoBookReceiver::class.java).apply {
+            action = ACTION_AUTO_BOOK_RETRY
+        }
+        runCatching { appContext.sendBroadcast(intent) }
+    }
 
     private fun buildPendingIntent(
         context: Context,
@@ -215,7 +290,7 @@ object MealAutoBookScheduler {
 
     fun scheduleRetry(
         context: Context,
-        delayMinutes: Long = MealAutoBookConfig.RETRY_DELAY_MINUTES
+        delayMinutes: Long = OFFLINE_RETRY_MINUTES
     ) {
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
         val safeDelayMs = delayMinutes.coerceAtLeast(1L) * 60_000L
@@ -239,6 +314,7 @@ object MealAutoBookScheduler {
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
         alarmManager.cancel(buildPendingIntent(context, DAILY_REQUEST_CODE, ACTION_AUTO_BOOK_TICK))
         alarmManager.cancel(buildPendingIntent(context, RETRY_REQUEST_CODE, ACTION_AUTO_BOOK_RETRY))
+        MealAutoBookDiagnostics.clearOfflineRetry(context)
         MealAutoBookDiagnostics.clearNextAlarm(context)
     }
 }
@@ -283,7 +359,44 @@ class MealAutoBookReceiver : BroadcastReceiver() {
                     }
                 }
 
-                // 2. Run the full auto-booking pipeline under a generous timeout inside WakeLock.
+                // 2. Check active + validated internet BEFORE calling ONOU APIs.
+                if (!MealAutoBookScheduler.hasValidatedInternet(appContext)) {
+                    val prevAttempts = if (trigger == MealAutoBookExecutor.TRIGGER_RETRY) {
+                        MealAutoBookDiagnostics.getOfflineRetryAttempts(appContext)
+                    } else 0
+                    val nextAttempt = prevAttempts + 1
+                    val cache = EncryptedAcademicCache(appContext)
+                    val cfg = MealAutoBookConfig.fromJson(cache.getMealAutoBookConfigJson())
+                    val lang = cache.getLanguage()
+                    if (cfg.enabled && nextAttempt <= MealAutoBookScheduler.MAX_OFFLINE_RETRY_ATTEMPTS) {
+                        val alreadyNotified = MealAutoBookDiagnostics.isOfflineRetryNotified(appContext)
+                        MealAutoBookDiagnostics.markOfflineRetryPending(
+                            context = appContext,
+                            attempts = nextAttempt,
+                            notified = true
+                        )
+                        shouldScheduleRetry = true
+                        if (!alreadyNotified) {
+                            MealAutoBookExecutor.showQuietOfflineNotification(appContext, lang)
+                        }
+                        MealAutoBookDiagnostics.saveRun(
+                            context = appContext,
+                            fireTimeMs = System.currentTimeMillis(),
+                            trigger = trigger,
+                            tokenStatus = "offline ($nextAttempt/${MealAutoBookScheduler.MAX_OFFLINE_RETRY_ATTEMPTS})",
+                            checkedDates = emptyList(),
+                            bookedDates = emptyList(),
+                            resultText = "بانتظار الإنترنت لإتمام الحجز التلقائي...",
+                            isError = false
+                        )
+                    } else {
+                        MealAutoBookDiagnostics.clearOfflineRetry(appContext)
+                        MealAutoBookScheduler.cancelRetry(appContext)
+                    }
+                    return@launch
+                }
+
+                // 3. Run the full auto-booking pipeline under a generous timeout inside WakeLock.
                 val outcome = withTimeoutOrNull(MealAutoBookScheduler.TIMEOUT_MS) {
                     runBookingTask(
                         context = appContext,
@@ -291,28 +404,70 @@ class MealAutoBookReceiver : BroadcastReceiver() {
                         forceManual = false
                     )
                 }
-                if (outcome == null) {
-                    shouldScheduleRetry = runCatching {
-                        MealAutoBookExecutor.recordReceiverTimeout(appContext, trigger)
-                    }.getOrDefault(false)
-                } else if (outcome is MealAutoBookOutcome.Failed && outcome.shouldRetry) {
-                    shouldScheduleRetry = true
+                when {
+                    outcome == null -> {
+                        val prevAttempts = MealAutoBookDiagnostics.getOfflineRetryAttempts(appContext)
+                        val nextAttempt = prevAttempts + 1
+                        if (nextAttempt <= MealAutoBookScheduler.MAX_OFFLINE_RETRY_ATTEMPTS) {
+                            val alreadyNotified = MealAutoBookDiagnostics.isOfflineRetryNotified(appContext)
+                            MealAutoBookDiagnostics.markOfflineRetryPending(appContext, nextAttempt, true)
+                            shouldScheduleRetry = true
+                            if (!alreadyNotified) {
+                                val lang = EncryptedAcademicCache(appContext).getLanguage()
+                                MealAutoBookExecutor.showQuietOfflineNotification(appContext, lang)
+                            }
+                        } else {
+                            MealAutoBookDiagnostics.clearOfflineRetry(appContext)
+                            MealAutoBookScheduler.cancelRetry(appContext)
+                        }
+                    }
+                    outcome is MealAutoBookOutcome.Booked ||
+                        outcome is MealAutoBookOutcome.NothingToBook ||
+                        outcome is MealAutoBookOutcome.SkippedAlreadyRanToday -> {
+                        MealAutoBookDiagnostics.clearOfflineRetry(appContext)
+                        MealAutoBookScheduler.cancelRetry(appContext)
+                    }
+                    outcome is MealAutoBookOutcome.Failed && outcome.shouldRetry -> {
+                        val prevAttempts = MealAutoBookDiagnostics.getOfflineRetryAttempts(appContext)
+                        val nextAttempt = prevAttempts + 1
+                        if (nextAttempt <= MealAutoBookScheduler.MAX_OFFLINE_RETRY_ATTEMPTS) {
+                            MealAutoBookDiagnostics.markOfflineRetryPending(appContext, nextAttempt, true)
+                            shouldScheduleRetry = true
+                        } else {
+                            MealAutoBookDiagnostics.clearOfflineRetry(appContext)
+                            MealAutoBookScheduler.cancelRetry(appContext)
+                        }
+                    }
+                    outcome is MealAutoBookOutcome.Failed -> {
+                        MealAutoBookDiagnostics.clearOfflineRetry(appContext)
+                        MealAutoBookScheduler.cancelRetry(appContext)
+                    }
                 }
             } catch (t: Throwable) {
-                shouldScheduleRetry = runCatching {
-                    MealAutoBookExecutor.recordReceiverTimeout(
-                        context = appContext,
-                        trigger = trigger,
-                        errorDetail = t.message ?: t::class.java.simpleName
-                    )
-                }.getOrDefault(false)
+                val prevAttempts = MealAutoBookDiagnostics.getOfflineRetryAttempts(appContext)
+                val nextAttempt = prevAttempts + 1
+                if (nextAttempt <= MealAutoBookScheduler.MAX_OFFLINE_RETRY_ATTEMPTS) {
+                    val alreadyNotified = MealAutoBookDiagnostics.isOfflineRetryNotified(appContext)
+                    MealAutoBookDiagnostics.markOfflineRetryPending(appContext, nextAttempt, true)
+                    shouldScheduleRetry = true
+                    if (!alreadyNotified) {
+                        val lang = EncryptedAcademicCache(appContext).getLanguage()
+                        MealAutoBookExecutor.showQuietOfflineNotification(appContext, lang)
+                    }
+                } else {
+                    MealAutoBookDiagnostics.clearOfflineRetry(appContext)
+                    MealAutoBookScheduler.cancelRetry(appContext)
+                }
             } finally {
                 if (shouldScheduleRetry) {
                     runCatching {
                         val cache = EncryptedAcademicCache(appContext)
                         val cfg = MealAutoBookConfig.fromJson(cache.getMealAutoBookConfigJson())
                         if (cfg.enabled) {
-                            MealAutoBookScheduler.scheduleRetry(appContext)
+                            MealAutoBookScheduler.scheduleRetry(
+                                context = appContext,
+                                delayMinutes = MealAutoBookScheduler.OFFLINE_RETRY_MINUTES
+                            )
                         }
                     }
                 }

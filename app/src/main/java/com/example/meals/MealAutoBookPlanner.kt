@@ -126,8 +126,8 @@ data class MealAutoBookConfig(
     companion object {
         const val DEFAULT_HOUR = 10
         const val DEFAULT_MINUTE = 0
-        const val MAX_RETRIES_PER_DAY = 3
-        const val RETRY_DELAY_MINUTES = 30L
+        const val MAX_RETRIES_PER_DAY = 72 // 6 hours * 12 retries/hour
+        const val RETRY_DELAY_MINUTES = 5L
         const val MAX_LOG_ENTRIES = 12
 
         // Sun–Thu enabled by default; Fri–Sat disabled (Algerian university week)

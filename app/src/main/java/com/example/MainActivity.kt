@@ -2,6 +2,9 @@ package com.example
 
 import android.Manifest
 import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
@@ -127,6 +130,7 @@ class MainActivity : ComponentActivity() {
 
     private val viewModel: DarajaViewModel by viewModels()
     private var openUpdatesFromIntent by mutableStateOf(false)
+    private var autoBookNetworkCallback: ConnectivityManager.NetworkCallback? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -217,6 +221,40 @@ class MainActivity : ComponentActivity() {
         if (intent.getBooleanExtra(AppUpdateCheckScheduler.EXTRA_OPEN_UPDATES, false)) {
             openUpdatesFromIntent = true
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        runCatching {
+            val cm = getSystemService(ConnectivityManager::class.java) ?: return
+            val callback = object : ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: Network) {
+                    com.example.meals.MealAutoBookScheduler.triggerPendingOfflineRetryIfOnline(applicationContext)
+                }
+
+                override fun onCapabilitiesChanged(network: Network, networkCapabilities: NetworkCapabilities) {
+                    if (networkCapabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+                        networkCapabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+                    ) {
+                        com.example.meals.MealAutoBookScheduler.triggerPendingOfflineRetryIfOnline(applicationContext)
+                    }
+                }
+            }
+            cm.registerDefaultNetworkCallback(callback)
+            autoBookNetworkCallback = callback
+        }
+    }
+
+    override fun onStop() {
+        val cb = autoBookNetworkCallback
+        if (cb != null) {
+            runCatching {
+                val cm = getSystemService(ConnectivityManager::class.java)
+                cm?.unregisterNetworkCallback(cb)
+            }
+            autoBookNetworkCallback = null
+        }
+        super.onStop()
     }
 }
 
