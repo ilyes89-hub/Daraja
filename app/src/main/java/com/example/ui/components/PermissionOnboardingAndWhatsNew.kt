@@ -103,6 +103,7 @@ import com.example.updates.AppVersionInfo
 import com.example.updates.DarajaApkDownloader
 import com.example.updates.GitHubReleaseInfo
 import com.example.updates.GitHubUpdateChecker
+import com.example.updates.SemanticVersion
 import com.example.updates.UpdateCheckResult
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -942,6 +943,53 @@ private fun GitHubUpdateStatusCard(
         is UpdateCheckResult.UpdateAvailable -> {
             val context = LocalContext.current
             val rel = state.release
+            val isActuallyNewer = SemanticVersion.isNewerVersion(rel.cleanVersion, versionName)
+            if (!isActuallyNewer) {
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("github_update_card_uptodate"),
+                    shape = RoundedCornerShape(20.dp),
+                    color = palette.validatedBg,
+                    border = BorderStroke(1.dp, palette.validatedFg.copy(alpha = 0.28f))
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Daraja3DIconBadge(
+                            icon = Icons.Rounded.VerifiedUser,
+                            topColor = Color(0xFF34D399),
+                            bottomColor = Color(0xFF047857),
+                            size = 42.dp,
+                            cornerRadius = 14.dp,
+                            iconSize = 21.dp,
+                            elevation = 5.dp
+                        )
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = "أنت تستخدم أحدث إصدار ✓",
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
+                                color = palette.validatedFg
+                            )
+                            Text(
+                                text = "الإصدار الحالي: ${BidiText.ltr("v$versionName")}",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                color = palette.muted
+                            )
+                        }
+                    }
+                }
+                return
+            }
+
+            LaunchedEffect(rel.cleanVersion) {
+                DarajaApkDownloader.cleanupStaleApks(context, keepVersionTag = rel.cleanVersion)
+            }
+
             val sizeLabel = GitHubUpdateChecker.formatFileSize(rel.apkSizeBytes)
             val hasDirectApk = !rel.apkDownloadUrl.isNullOrBlank()
             var downloadState by remember(rel.cleanVersion) {

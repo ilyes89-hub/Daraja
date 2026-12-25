@@ -251,6 +251,9 @@ fun DarajaRootApp(
     // Detect upgrade on first launch after updating (never fires on fresh first-ever install)
     LaunchedEffect(showSplash) {
         if (!showSplash && AppUpdatePreferences.shouldShowPostUpdateCelebration(context, appVersionInfo)) {
+            runCatching {
+                com.example.updates.DarajaApkDownloader.cleanupStaleApks(context, keepVersionTag = null)
+            }
             showUpdateCelebrationDialog = true
         }
     }
@@ -827,7 +830,12 @@ fun DarajaRootApp(
         }
 
         // Animated In-App Update Banner (slides smoothly from top when newer GitHub release exists)
-        val availableUpdate = silentUpdateResult as? UpdateCheckResult.UpdateAvailable
+        val availableUpdate = (silentUpdateResult as? UpdateCheckResult.UpdateAvailable)?.takeIf {
+            com.example.updates.SemanticVersion.isNewerVersion(
+                it.release.cleanVersion,
+                appVersionInfo.normalizedName
+            )
+        }
         Box(
             modifier = Modifier
                 .fillMaxSize()

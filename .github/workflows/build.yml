@@ -4,6 +4,12 @@ on:
   workflow_dispatch:
   push:
     branches: [ "main" ]
+    tags: [ "v*" ]
+  release:
+    types: [ "published" ]
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -11,6 +17,36 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Resolve versionName and versionCode
+        id: version
+        run: |
+          if [ "${{ github.event_name }}" = "release" ]; then
+            RAW_TAG="${{ github.event.release.tag_name }}"
+          elif [ "${{ github.ref_type }}" = "tag" ]; then
+            RAW_TAG="${{ github.ref_name }}"
+          else
+            RAW_TAG=$(git describe --tags --abbrev=0 --match "v*" 2>/dev/null || echo "v1.2.2")
+          fi
+
+          CLEAN_VER=$(echo "$RAW_TAG" | sed -E 's/^[vV]//' | tr -d '[:space:]')
+          if [ -z "$CLEAN_VER" ]; then
+            RAW_TAG="v1.2.2"
+            CLEAN_VER="1.2.2"
+          fi
+
+          IFS='.' read -r MAJOR MINOR PATCH <<< "$CLEAN_VER"
+          MAJOR=$(echo "${MAJOR:-0}" | grep -oE '^[0-9]+' || echo 0)
+          MINOR=$(echo "${MINOR:-0}" | grep -oE '^[0-9]+' || echo 0)
+          PATCH=$(echo "${PATCH:-0}" | grep -oE '^[0-9]+' || echo 0)
+          VER_CODE=$(( MAJOR * 10000 + MINOR * 100 + PATCH ))
+
+          echo "Building Daraja APK -> raw_tag=$RAW_TAG | versionName=$CLEAN_VER | versionCode=$VER_CODE"
+          echo "raw_tag=$RAW_TAG" >> "$GITHUB_OUTPUT"
+          echo "version_name=$CLEAN_VER" >> "$GITHUB_OUTPUT"
+          echo "version_code=$VER_CODE" >> "$GITHUB_OUTPUT"
 
       - name: Set up JDK 21
         uses: actions/setup-java@v4
@@ -33,11 +69,28 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      - name: Build Debug APK
-        run: ./gradlew assembleDebug --no-daemon
+      - name: Build Debug APK (Version-Stamped)
+        run: |
+          echo "Stamping APK with versionName=${{ steps.version.outputs.version_name }} and versionCode=${{ steps.version.outputs.version_code }}"
+          ./gradlew assembleDebug --no-daemon \
+            -PappVersionName="${{ steps.version.outputs.version_name }}" \
+            -PappVersionCode="${{ steps.version.outputs.version_code }}"
 
-      - name: Upload APK
+      - name: Name stamped APK
+        run: |
+          mkdir -p dist
+          cp app/build/outputs/apk/debug/*.apk "dist/Daraja-${{ steps.version.outputs.version_name }}.apk"
+          ls -lh dist/
+
+      - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Daraja-APK
-          path: app/build/outputs/apk/debug/*.apk
+          name: Daraja-APK-${{ steps.version.outputs.version_name }}
+          path: dist/Daraja-${{ steps.version.outputs.version_name }}.apk
+
+      - name: Attach APK to GitHub Release
+        if: github.event_name == 'release' || startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.version.outputs.raw_tag }}
+          files: dist/Daraja-${{ steps.version.outputs.version_name }}.apk

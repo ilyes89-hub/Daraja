@@ -392,6 +392,83 @@ sealed class ApkDownloadState {
 
 object DarajaApkDownloader {
     private const val APK_MIME = "application/vnd.android.package-archive"
+    private const val APP_DOWNLOAD_SUBDIR = "Daraja"
+
+    fun apkFileNameFor(tag: String): String {
+        val normalized = SemanticVersion.stripPrefix(tag)
+        return "Daraja-$normalized.apk"
+    }
+
+    /**
+     * Deletes any older `Daraja-*.apk` files that do not match [keepVersionTag]
+     * (and optionally deletes the matching target file too when starting a fresh download).
+     */
+    fun cleanupStaleApks(
+        context: Context,
+        keepVersionTag: String?,
+        deleteMatchingTarget: Boolean = false
+    ) {
+        val keepFileName = keepVersionTag?.takeIf { it.isNotBlank() }?.let { apkFileNameFor(it) }
+        val dirs = buildList {
+            context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)?.let {
+                add(File(it, APP_DOWNLOAD_SUBDIR))
+            }
+            runCatching {
+                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+            }.getOrNull()?.let { add(it) }
+        }
+        dirs.forEach { dir ->
+            runCatching {
+                if (!dir.exists() || !dir.isDirectory) return@runCatching
+                dir.listFiles()?.forEach { file ->
+                    if (!file.isFile) return@forEach
+                    val name = file.name
+                    val isDarajaApk = name.startsWith("Daraja-", ignoreCase = true) &&
+                        name.endsWith(".apk", ignoreCase = true)
+                    val isLegacyUpdateApk = name.equals("update.apk", ignoreCase = true)
+                    if (!isDarajaApk && !isLegacyUpdateApk) return@forEach
+
+                    val isTarget = keepFileName != null && name.equals(keepFileName, ignoreCase = true)
+                    if (!isTarget || deleteMatchingTarget) {
+                        file.delete()
+                    }
+                }
+            }
+        }
+    }
+
+    private fun resolveExistingVersionFile(context: Context, fileName: String): File? {
+        val appExtFile = File(
+            context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS),
+            "$APP_DOWNLOAD_SUBDIR/$fileName"
+        )
+        if (appExtFile.exists() && appExtFile.length() > 0L) return appExtFile
+        val publicFile = File(
+            Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+            fileName
+        )
+        if (publicFile.exists() && publicFile.length() > 0L) return publicFile
+        return null
+    }
+
+    fun hasValidDownloadedFile(context: Context, downloadId: Long, versionTag: String): Boolean {
+        val fileName = apkFileNameFor(versionTag)
+        val dm = context.getSystemService(Context.DOWNLOAD_SERVICE) as? DownloadManager
+        val dmUri = runCatching { dm?.getUriForDownloadedFile(downloadId) }.getOrNull()
+        val dmLocalFileMatches = runCatching {
+            val query = DownloadManager.Query().setFilterById(downloadId)
+            dm?.query(query)?.use { cursor ->
+                if (!cursor.moveToFirst()) return@use false
+                val uriIdx = cursor.getColumnIndex(DownloadManager.COLUMN_LOCAL_URI)
+                val localUri = if (uriIdx >= 0) cursor.getString(uriIdx).orEmpty() else ""
+                localUri.isBlank() || localUri.contains(fileName, ignoreCase = true)
+            } ?: false
+        }.getOrDefault(false)
+        if (dmUri != null && dmLocalFileMatches) {
+            return resolveExistingVersionFile(context, fileName) != null || dmLocalFileMatches
+        }
+        return resolveExistingVersionFile(context, fileName) != null
+    }
 
     fun enqueueDownload(
         context: Context,
@@ -401,8 +478,11 @@ object DarajaApkDownloader {
         val safeUrl = apkUrl.trim()
         if (!safeUrl.startsWith("https://")) return null
         val cleanVersion = SemanticVersion.stripPrefix(remoteVersion)
-        val fileName = "Daraja-v$cleanVersion.apk"
+        val fileName = apkFileNameFor(cleanVersion)
         val dm = context.getSystemService(Context.DOWNLOAD_SERVICE) as? DownloadManager ?: return null
+
+        // Remove any older Daraja-*.apk (and any stale copy of this version) before enqueuing
+        cleanupStaleApks(context, keepVersionTag = cleanVersion, deleteMatchingTarget = true)
 
         return runCatching {
             val request = DownloadManager.Request(Uri.parse(safeUrl)).apply {
@@ -415,7 +495,7 @@ object DarajaApkDownloader {
                 try {
                     setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName)
                 } catch (_: Exception) {
-                    setDestinationInExternalFilesDir(context, Environment.DIRECTORY_DOWNLOADS, "Daraja/$fileName")
+                    setDestinationInExternalFilesDir(context, Environment.DIRECTORY_DOWNLOADS, "$APP_DOWNLOAD_SUBDIR/$fileName")
                 }
             }
             val id = dm.enqueue(request)
@@ -430,11 +510,15 @@ object DarajaApkDownloader {
         remoteVersion: String
     ): ApkDownloadState {
         if (downloadId <= 0L) return ApkDownloadState.Idle
+        val cleanVersion = SemanticVersion.stripPrefix(remoteVersion)
+        val savedVersion = AppUpdatePreferences.getActiveDownloadVersion(context)
+        if (!savedVersion.isNullOrBlank() && savedVersion != cleanVersion) {
+            return ApkDownloadState.Idle
+        }
         val dm = context.getSystemService(Context.DOWNLOAD_SERVICE) as? DownloadManager
             ?: return ApkDownloadState.Failed("خدمة التحميل غير متوفرة على هذا الجهاز.")
         val query = DownloadManager.Query().setFilterById(downloadId)
-        val cleanVersion = SemanticVersion.stripPrefix(remoteVersion)
-        val fileName = "Daraja-v$cleanVersion.apk"
+        val fileName = apkFileNameFor(cleanVersion)
 
         return runCatching {
             dm.query(query)?.use { cursor ->
@@ -451,11 +535,15 @@ object DarajaApkDownloader {
 
                 when (status) {
                     DownloadManager.STATUS_SUCCESSFUL -> {
-                        ApkDownloadState.Completed(
-                            downloadId = downloadId,
-                            version = cleanVersion,
-                            fileName = fileName
-                        )
+                        if (hasValidDownloadedFile(context, downloadId, cleanVersion)) {
+                            ApkDownloadState.Completed(
+                                downloadId = downloadId,
+                                version = cleanVersion,
+                                fileName = fileName
+                            )
+                        } else {
+                            ApkDownloadState.Failed("الملف الذي تم تحميله غير متاح أو قديم. يرجى إعادة التحميل.")
+                        }
                     }
                     DownloadManager.STATUS_FAILED -> {
                         ApkDownloadState.Failed("فشل تحميل التحديث. يمكنك تحميله من صفحة GitHub.")
@@ -477,6 +565,7 @@ object DarajaApkDownloader {
 
     /**
      * Launches the standard Android APK installer for a completed download.
+     * Strictly verifies the file matches [fileName] (version-tagged) so a stale APK is never reused.
      * Falls back cleanly to FileProvider URI, unknown-sources settings, or the browser release URL.
      */
     fun launchApkInstaller(
@@ -485,31 +574,30 @@ object DarajaApkDownloader {
         fileName: String,
         fallbackReleaseUrl: String
     ): Boolean {
+        val versionFromFile = fileName.removePrefix("Daraja-").removeSuffix(".apk")
+        val verifiedFile = resolveExistingVersionFile(context, fileName)
         val dm = context.getSystemService(Context.DOWNLOAD_SERVICE) as? DownloadManager
-        val dmUri = runCatching { dm?.getUriForDownloadedFile(downloadId) }.getOrNull()
+        val dmUriMatches = runCatching {
+            val query = DownloadManager.Query().setFilterById(downloadId)
+            val matches = dm?.query(query)?.use { cursor ->
+                if (!cursor.moveToFirst()) return@use false
+                val uriIdx = cursor.getColumnIndex(DownloadManager.COLUMN_LOCAL_URI)
+                val localUri = if (uriIdx >= 0) cursor.getString(uriIdx).orEmpty() else ""
+                localUri.isBlank() || localUri.contains(fileName, ignoreCase = true)
+            } ?: false
+            if (matches) dm?.getUriForDownloadedFile(downloadId) else null
+        }.getOrNull()
 
-        val apkUri: Uri? = dmUri ?: run {
-            val publicFile = File(
-                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
-                fileName
-            )
-            val appExtFile = File(
-                context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS),
-                "Daraja/$fileName"
-            )
-            val candidate = when {
-                appExtFile.exists() -> appExtFile
-                publicFile.exists() -> publicFile
-                else -> null
-            }
-            candidate?.let {
-                runCatching {
-                    FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", it)
-                }.getOrNull()
-            }
+        val apkUri: Uri? = when {
+            verifiedFile != null -> runCatching {
+                FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", verifiedFile)
+            }.getOrNull() ?: dmUriMatches
+            dmUriMatches != null -> dmUriMatches
+            else -> null
         }
 
         if (apkUri == null) {
+            cleanupStaleApks(context, keepVersionTag = versionFromFile, deleteMatchingTarget = true)
             GitHubUpdateChecker.openExternalUrl(context, fallbackReleaseUrl)
             return false
         }

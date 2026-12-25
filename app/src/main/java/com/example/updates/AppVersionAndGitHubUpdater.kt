@@ -114,6 +114,12 @@ data class SemanticVersion(
             if (r != null && l != null) return r.compareTo(l)
             return stripPrefix(remote).compareTo(stripPrefix(local), ignoreCase = true)
         }
+
+        /**
+         * Strips leading "v"/"V" and returns true strictly when [latestTag] > [currentInstalledVersionName].
+         */
+        fun isNewerVersion(latestTag: String, currentInstalledVersionName: String): Boolean =
+            compare(latestTag, currentInstalledVersionName) > 0
     }
 }
 
@@ -206,8 +212,7 @@ object GitHubUpdateChecker {
                             messageAr = "وصلت استجابة غير متوقعة من GitHub. يرجى المحاولة مجدداً."
                         )
 
-                    val cmp = SemanticVersion.compare(release.cleanVersion, currentVersionName)
-                    if (cmp > 0) {
+                    if (SemanticVersion.isNewerVersion(release.cleanVersion, currentVersionName)) {
                         UpdateCheckResult.UpdateAvailable(
                             release = release,
                             localVersion = SemanticVersion.stripPrefix(currentVersionName)

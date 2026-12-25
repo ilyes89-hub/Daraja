@@ -13,11 +13,23 @@ android {
   compileSdk { version = release(36) { minorApiLevel = 1 } }
 
   defaultConfig {
+    val resolvedVersionName = (
+      (project.findProperty("appVersionName") as? String)?.trim()
+        ?: System.getenv("APP_VERSION_NAME")?.trim()
+        ?: "1.2.2"
+    ).removePrefix("v").removePrefix("V").ifBlank { "1.2.2" }
+
+    val resolvedVersionCode = (
+      (project.findProperty("appVersionCode") as? String)?.trim()?.toIntOrNull()
+        ?: System.getenv("APP_VERSION_CODE")?.trim()?.toIntOrNull()
+        ?: 10202
+    ).coerceAtLeast(1)
+
     applicationId = "com.aistudio.daraja.pgrwbt"
     minSdk = 24
     targetSdk = 36
-    versionCode = 2
-    versionName = "1.2.0"
+    versionCode = resolvedVersionCode
+    versionName = resolvedVersionName
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
