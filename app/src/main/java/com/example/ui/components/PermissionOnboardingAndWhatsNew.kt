@@ -8,6 +8,8 @@ import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
@@ -92,13 +94,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
-import com.example.BuildConfig
 import com.example.i18n.BidiText
 import com.example.ui.theme.LocalDarajaPalette
 import com.example.updates.ApkDownloadState
+import com.example.updates.AppUpdateCheckScheduler
 import com.example.updates.AppUpdatePreferences
 import com.example.updates.AppVersionInfo
 import com.example.updates.DarajaApkDownloader
+import com.example.updates.GitHubReleaseInfo
 import com.example.updates.GitHubUpdateChecker
 import com.example.updates.UpdateCheckResult
 import kotlinx.coroutines.delay
@@ -464,8 +467,8 @@ private val DARAJA_HIGHLIGHTS = listOf(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun WhatsNewBottomSheet(
-    versionName: String,
-    versionCode: Long = BuildConfig.VERSION_CODE.toLong(),
+    versionName: String? = null,
+    versionCode: Long? = null,
     initialUpdateState: UpdateCheckResult = UpdateCheckResult.Idle,
     autoCheckOnOpen: Boolean = false,
     onDismiss: () -> Unit
@@ -473,27 +476,84 @@ fun WhatsNewBottomSheet(
     val palette = LocalDarajaPalette.current
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
-    var updateState by remember(initialUpdateState) { mutableStateOf(initialUpdateState) }
+    val liveVersion = remember(context) { AppVersionInfo.current(context) }
+    val resolvedVersionName = versionName?.takeIf { it.isNotBlank() }?.let {
+        com.example.updates.SemanticVersion.stripPrefix(it)
+    } ?: liveVersion.normalizedName
+    val resolvedVersionCode = versionCode?.takeIf { it > 0L } ?: liveVersion.versionCode
 
-    val triggerUpdateCheck: () -> Unit = {
+    var updateState by remember(initialUpdateState) { mutableStateOf(initialUpdateState) }
+    var releaseNotesInfo by remember(resolvedVersionName) {
+        mutableStateOf(AppUpdatePreferences.getCachedReleaseNotes(context, resolvedVersionName))
+    }
+    var isLoadingNotes by remember(resolvedVersionName) { mutableStateOf(false) }
+    var testNotifFeedback by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
+
+    val testNotifPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            val sent = AppUpdateCheckScheduler.showTestUpdateNotification(context)
+            testNotifFeedback = if (sent) {
+                true to "تم إرسال إشعار اختبار التحديث بنجاح!"
+            } else {
+                false to "تعذر إرسال الإشعار. تحقق من إعدادات الإشعارات."
+            }
+        } else {
+            testNotifFeedback = false to "صلاحية الإشعارات مرفوضة. فعّلها من إعدادات النظام."
+        }
+    }
+
+    val refreshAll: () -> Unit = {
         if (updateState !is UpdateCheckResult.Checking) {
             updateState = UpdateCheckResult.Checking
+            isLoadingNotes = true
             coroutineScope.launch {
-                updateState = GitHubUpdateChecker.checkForUpdates(versionName)
+                val checkJob = launch {
+                    updateState = GitHubUpdateChecker.checkForUpdates(resolvedVersionName)
+                    AppUpdatePreferences.setLastCheckTimestampMs(context)
+                }
+                val notesJob = launch {
+                    val fetched = GitHubUpdateChecker.fetchReleaseNotesForVersion(context, resolvedVersionName)
+                    if (fetched != null) {
+                        releaseNotesInfo = fetched
+                    }
+                }
+                checkJob.join()
+                notesJob.join()
+                isLoadingNotes = false
             }
         }
     }
 
-    LaunchedEffect(autoCheckOnOpen) {
-        if (autoCheckOnOpen && updateState is UpdateCheckResult.Idle) {
-            triggerUpdateCheck()
+    LaunchedEffect(resolvedVersionName, autoCheckOnOpen) {
+        // Always refresh cached release notes in background on sheet open
+        launch {
+            isLoadingNotes = true
+            val fetched = GitHubUpdateChecker.fetchReleaseNotesForVersion(context, resolvedVersionName)
+            if (fetched != null) {
+                releaseNotesInfo = fetched
+            }
+            isLoadingNotes = false
         }
+        if (autoCheckOnOpen && updateState is UpdateCheckResult.Idle) {
+            updateState = UpdateCheckResult.Checking
+            updateState = GitHubUpdateChecker.checkForUpdates(resolvedVersionName)
+            AppUpdatePreferences.setLastCheckTimestampMs(context)
+        }
+    }
+
+    val parsedSections = remember(releaseNotesInfo?.notes) {
+        parseReleaseNotesMarkdown(releaseNotesInfo?.notes.orEmpty())
+    }
+    val publishedDate = remember(releaseNotesInfo?.publishedAt) {
+        GitHubUpdateChecker.formatPublishedDate(releaseNotesInfo?.publishedAt)
     }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = MaterialTheme.colorScheme.surface
+        containerColor = palette.surface.copy(alpha = 1f)
     ) {
         Column(
             modifier = Modifier
@@ -503,18 +563,18 @@ fun WhatsNewBottomSheet(
                 .padding(bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // Header with Daraja stepped-stairs logo badge + live semantic version & build pill
+            // Header with Daraja stepped-stairs logo badge + refresh + live semantic version & build pill
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(bottom = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Box(
                     modifier = Modifier
-                        .size(50.dp)
-                        .clip(RoundedCornerShape(16.dp))
+                        .size(48.dp)
+                        .clip(RoundedCornerShape(15.dp))
                         .background(
                             Brush.verticalGradient(
                                 listOf(palette.greenLight, palette.greenDark)
@@ -522,7 +582,7 @@ fun WhatsNewBottomSheet(
                         ),
                     contentAlignment = Alignment.Center
                 ) {
-                    DarajaLogoMark(size = 36.dp, animated = false)
+                    DarajaLogoMark(size = 34.dp, animated = false)
                 }
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
@@ -533,67 +593,207 @@ fun WhatsNewBottomSheet(
                     Text(
                         text = "سجل التحديثات ومميزات تطبيق درجة",
                         style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
-                        color = palette.muted
+                        color = palette.muted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
+                IconButton(
+                    onClick = refreshAll,
+                    modifier = Modifier.testTag("whats_new_refresh_button")
+                ) {
+                    if (isLoadingNotes || updateState is UpdateCheckResult.Checking) {
+                        CircularProgressIndicator(
+                            color = palette.green,
+                            strokeWidth = 2.2.dp,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Rounded.Refresh,
+                            contentDescription = "تحديث",
+                            tint = palette.green,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                }
+            }
+
+            // Dynamic version & published release tag strip
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Surface(
                     shape = RoundedCornerShape(999.dp),
                     color = palette.greenSoft,
                     border = BorderStroke(1.dp, palette.green.copy(alpha = 0.28f))
                 ) {
                     Text(
-                        text = BidiText.ltr("v$versionName (#$versionCode)"),
+                        text = BidiText.ltr("v$resolvedVersionName • #$resolvedVersionCode"),
                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
                         color = palette.green,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                         maxLines = 1
                     )
                 }
+                if (publishedDate != null) {
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = palette.surface2,
+                        border = BorderStroke(1.dp, palette.border.copy(alpha = 0.4f))
+                    ) {
+                        Text(
+                            text = BidiText.ltr(publishedDate),
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = palette.muted,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                            maxLines = 1
+                        )
+                    }
+                }
+                if (releaseNotesInfo != null &&
+                    !releaseNotesInfo!!.tagName.equals("v$resolvedVersionName", ignoreCase = true)
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = palette.surface2,
+                        border = BorderStroke(1.dp, palette.border.copy(alpha = 0.4f))
+                    ) {
+                        Text(
+                            text = BidiText.ltr(releaseNotesInfo!!.tagName),
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            color = palette.ink,
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                            maxLines = 1
+                        )
+                    }
+                }
             }
 
             // Live GitHub Updates Checker Card (ilyes89-hub/Daraja)
             GitHubUpdateStatusCard(
-                versionName = versionName,
-                versionCode = versionCode,
+                versionName = resolvedVersionName,
+                versionCode = resolvedVersionCode,
                 state = updateState,
-                onCheckNow = triggerUpdateCheck,
+                onCheckNow = refreshAll,
                 onOpenUrl = { url -> GitHubUpdateChecker.openExternalUrl(context, url) }
             )
 
-            // Highlight Cards with Soft-3D Layered Colorful Icon Badges
-            DARAJA_HIGHLIGHTS.forEach { item ->
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(20.dp),
-                    color = palette.surface2,
-                    border = BorderStroke(1.dp, palette.border.copy(alpha = 0.3f))
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(14.dp)
+            // Instant Test Update Notification Button
+            OutlinedButton(
+                onClick = {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                        !DarajaPermissionHelper.isNotificationGranted(context)
                     ) {
-                        Daraja3DIconBadge(
-                            icon = item.icon,
-                            topColor = item.topColor,
-                            bottomColor = item.bottomColor
-                        )
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                        testNotifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    } else {
+                        val sent = AppUpdateCheckScheduler.showTestUpdateNotification(context)
+                        testNotifFeedback = if (sent) {
+                            true to "تم إرسال إشعار اختبار التحديث بنجاح! تفقد شريط الإشعارات."
+                        } else {
+                            false to "تعذر إرسال الإشعار. تأكد من تفعيل الإشعارات للتطبيق."
+                        }
+                    }
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .testTag("test_update_notification_button"),
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(1.dp, palette.green.copy(alpha = 0.35f)),
+                colors = ButtonDefaults.outlinedButtonColors(
+                    containerColor = palette.surface2,
+                    contentColor = palette.green
+                )
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.NotificationsActive,
+                    contentDescription = null,
+                    tint = palette.green,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = "اختبار إشعار التحديث",
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                    color = palette.green
+                )
+            }
+
+            testNotifFeedback?.let { (ok, msg) ->
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = if (ok) palette.validatedBg else palette.pendingBg,
+                    border = BorderStroke(
+                        1.dp,
+                        (if (ok) palette.validatedFg else palette.pendingFg).copy(alpha = 0.3f)
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = msg,
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                        color = if (ok) palette.validatedFg else palette.pendingFg,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)
+                    )
+                }
+            }
+
+            // Dynamic Release Notes Title (when fetched from GitHub)
+            releaseNotesInfo?.title?.takeIf {
+                it.isNotBlank() && !it.equals("v${releaseNotesInfo?.cleanVersion}", ignoreCase = true)
+            }?.let { releaseTitle ->
+                Text(
+                    text = BidiText.auto(releaseTitle),
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
+                    color = palette.ink,
+                    modifier = Modifier.padding(top = 4.dp)
+                )
+            }
+
+            // Dynamic Markdown release notes cards (auto-updates with every GitHub Release!)
+            if (parsedSections.isNotEmpty()) {
+                parsedSections.forEachIndexed { idx, section ->
+                    ReleaseNoteSectionCard(section = section, index = idx)
+                }
+            } else {
+                // Curated fallback highlights when offline with no cached GitHub release yet
+                DARAJA_HIGHLIGHTS.forEach { item ->
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(20.dp),
+                        color = palette.surface2,
+                        border = BorderStroke(1.dp, palette.border.copy(alpha = 0.3f))
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
-                            Text(
-                                text = item.title,
-                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
-                                color = palette.ink
+                            Daraja3DIconBadge(
+                                icon = item.icon,
+                                topColor = item.topColor,
+                                bottomColor = item.bottomColor
                             )
-                            Text(
-                                text = item.description,
-                                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
-                                color = palette.muted
-                            )
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                Text(
+                                    text = item.title,
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
+                                    color = palette.ink
+                                )
+                                Text(
+                                    text = item.description,
+                                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                                    color = palette.muted
+                                )
+                            }
                         }
                     }
                 }
@@ -834,11 +1034,11 @@ private fun GitHubUpdateStatusCard(
                     if (rel.notes.isNotBlank()) {
                         Surface(
                             shape = RoundedCornerShape(12.dp),
-                            color = palette.surface.copy(alpha = 0.85f),
+                            color = palette.surface.copy(alpha = 1f),
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(
-                                text = BidiText.auto(rel.notes),
+                                text = parseInlineBoldMarkdown(rel.notes, palette.ink),
                                 style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
                                 color = palette.ink,
                                 maxLines = 8,

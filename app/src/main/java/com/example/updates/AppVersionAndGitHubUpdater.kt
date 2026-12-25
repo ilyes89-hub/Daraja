@@ -5,11 +5,11 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
-import com.example.BuildConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
 import java.net.SocketTimeoutException
@@ -19,24 +19,29 @@ import java.util.concurrent.TimeUnit
 
 /**
  * Single source of truth for the live installed app version & build number.
- * Always reads from PackageInfo first, falling back to BuildConfig.
+ * Always reads versionName and longVersionCode (API 28+, fallback versionCode)
+ * directly from PackageManager.getPackageInfo(packageName, 0).
  */
 object AppVersionInfo {
     data class Details(
         val versionName: String,
         val versionCode: Long
-    )
+    ) {
+        val normalizedName: String
+            get() = SemanticVersion.stripPrefix(versionName)
+    }
 
-    fun get(context: Context): Details {
+    fun current(context: Context): Details {
+        val appContext = context.applicationContext
         return runCatching {
-            val pm = context.packageManager
+            val pm = appContext.packageManager
             val pkgInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                pm.getPackageInfo(context.packageName, PackageManager.PackageInfoFlags.of(0))
+                pm.getPackageInfo(appContext.packageName, PackageManager.PackageInfoFlags.of(0))
             } else {
                 @Suppress("DEPRECATION")
-                pm.getPackageInfo(context.packageName, 0)
+                pm.getPackageInfo(appContext.packageName, 0)
             }
-            val liveName = pkgInfo.versionName?.takeIf { it.isNotBlank() } ?: BuildConfig.VERSION_NAME
+            val liveName = pkgInfo.versionName?.trim()?.takeIf { it.isNotEmpty() } ?: "1.0.0"
             val liveCode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                 pkgInfo.longVersionCode
             } else {
@@ -44,41 +49,47 @@ object AppVersionInfo {
                 pkgInfo.versionCode.toLong()
             }
             Details(
-                versionName = liveName.trim(),
-                versionCode = if (liveCode > 0L) liveCode else BuildConfig.VERSION_CODE.toLong()
+                versionName = SemanticVersion.stripPrefix(liveName),
+                versionCode = if (liveCode > 0L) liveCode else 1L
             )
         }.getOrElse {
-            Details(
-                versionName = BuildConfig.VERSION_NAME,
-                versionCode = BuildConfig.VERSION_CODE.toLong()
-            )
+            Details(versionName = "1.0.0", versionCode = 1L)
         }
     }
+
+    /** Convenience alias kept for existing call sites. */
+    fun get(context: Context): Details = current(context)
 }
 
 /**
- * Strict integer-based semantic version parser & comparator (major.minor.patch).
- * Examples:
- * - "1.10.0" > "1.2.0"
- * - "v2.0.0" > "1.9.9"
+ * Strict integer-segment semantic version parser & comparator.
+ * Strips any leading "v"/"V" and compares numeric segments cleanly so:
+ * - "1.2.10" > "1.2.2"
+ * - "v1.3.0" > "1.2.0"
  * - "v1.2" == "1.2.0"
  */
 data class SemanticVersion(
-    val major: Int,
-    val minor: Int,
-    val patch: Int
+    val segments: List<Int>
 ) : Comparable<SemanticVersion> {
 
+    val major: Int get() = segments.getOrElse(0) { 0 }
+    val minor: Int get() = segments.getOrElse(1) { 0 }
+    val patch: Int get() = segments.getOrElse(2) { 0 }
+
     override fun compareTo(other: SemanticVersion): Int {
-        if (major != other.major) return major.compareTo(other.major)
-        if (minor != other.minor) return minor.compareTo(other.minor)
-        return patch.compareTo(other.patch)
+        val maxLen = maxOf(segments.size, other.segments.size)
+        for (i in 0 until maxLen) {
+            val a = segments.getOrElse(i) { 0 }
+            val b = other.segments.getOrElse(i) { 0 }
+            if (a != b) return a.compareTo(b)
+        }
+        return 0
     }
 
     override fun toString(): String = "$major.$minor.$patch"
 
     companion object {
-        private val SEMVER_REGEX = Regex("^(\\d+)(?:\\.(\\d+))?(?:\\.(\\d+))?")
+        private val NUMERIC_PREFIX_REGEX = Regex("^(\\d+(?:\\.\\d+)*)")
 
         fun stripPrefix(raw: String): String =
             raw.trim().removePrefix("v").removePrefix("V").trim()
@@ -86,11 +97,12 @@ data class SemanticVersion(
         fun parse(raw: String): SemanticVersion? {
             val cleaned = stripPrefix(raw)
             if (cleaned.isEmpty()) return null
-            val match = SEMVER_REGEX.find(cleaned) ?: return null
-            val maj = match.groupValues[1].toIntOrNull() ?: return null
-            val min = match.groupValues.getOrNull(2)?.takeIf { it.isNotEmpty() }?.toIntOrNull() ?: 0
-            val pat = match.groupValues.getOrNull(3)?.takeIf { it.isNotEmpty() }?.toIntOrNull() ?: 0
-            return SemanticVersion(maj, min, pat)
+            val match = NUMERIC_PREFIX_REGEX.find(cleaned) ?: return null
+            val nums = match.groupValues[1]
+                .split('.')
+                .mapNotNull { it.toIntOrNull() }
+            if (nums.isEmpty()) return null
+            return SemanticVersion(nums)
         }
 
         /**
@@ -110,6 +122,7 @@ data class GitHubReleaseInfo(
     val cleanVersion: String,
     val title: String,
     val notes: String,
+    val publishedAt: String?,
     val htmlUrl: String,
     val apkDownloadUrl: String?,
     val apkSizeBytes: Long?,
@@ -137,10 +150,12 @@ sealed class UpdateCheckResult {
 }
 
 /**
- * Lightweight GitHub Releases update checker for `ilyes89-hub/Daraja`.
+ * Lightweight GitHub Releases update checker & release notes fetcher for `ilyes89-hub/Daraja`.
  * Uses a standalone OkHttpClient WITHOUT any PROGRES HMAC headers.
  */
 object GitHubUpdateChecker {
+    const val REPO_RELEASES_LIST_URL =
+        "https://api.github.com/repos/ilyes89-hub/Daraja/releases"
     const val REPO_LATEST_RELEASE_URL =
         "https://api.github.com/repos/ilyes89-hub/Daraja/releases/latest"
     const val RELEASES_PAGE_URL =
@@ -223,15 +238,96 @@ object GitHubUpdateChecker {
             }
         }
 
+    /**
+     * Fetches release notes from `/releases`:
+     * 1. Matches the currently installed version tag first (normalized semver match).
+     * 2. Falls back to `/releases/latest` (or first non-draft release).
+     * Caches the result locally in SharedPreferences keyed by version tag.
+     */
+    suspend fun fetchReleaseNotesForVersion(
+        context: Context,
+        currentVersionName: String
+    ): GitHubReleaseInfo? = withContext(Dispatchers.IO) {
+        val appContext = context.applicationContext
+        val normalizedCurrent = SemanticVersion.stripPrefix(currentVersionName)
+        try {
+            val listRequest = Request.Builder()
+                .url("$REPO_RELEASES_LIST_URL?per_page=20")
+                .get()
+                .header("Accept", ACCEPT_HEADER)
+                .header("User-Agent", USER_AGENT_HEADER)
+                .build()
+
+            val releases = client.newCall(listRequest).execute().use { response ->
+                if (!response.isSuccessful) emptyList()
+                else parseReleasesArray(response.body?.string().orEmpty())
+            }
+
+            if (releases.isNotEmpty()) {
+                val exactMatch = releases.firstOrNull {
+                    SemanticVersion.compare(it.cleanVersion, normalizedCurrent) == 0 ||
+                        it.cleanVersion.equals(normalizedCurrent, ignoreCase = true)
+                }
+                val chosen = exactMatch ?: releases.first()
+                AppUpdatePreferences.cacheReleaseNotes(appContext, normalizedCurrent, chosen)
+                if (chosen.cleanVersion != normalizedCurrent) {
+                    AppUpdatePreferences.cacheReleaseNotes(appContext, chosen.cleanVersion, chosen)
+                }
+                return@withContext chosen
+            }
+
+            // Fallback to /releases/latest
+            val latestRequest = Request.Builder()
+                .url(REPO_LATEST_RELEASE_URL)
+                .get()
+                .header("Accept", ACCEPT_HEADER)
+                .header("User-Agent", USER_AGENT_HEADER)
+                .build()
+
+            val latest = client.newCall(latestRequest).execute().use { response ->
+                if (!response.isSuccessful) null
+                else parseReleaseJson(response.body?.string().orEmpty())
+            }
+            if (latest != null) {
+                AppUpdatePreferences.cacheReleaseNotes(appContext, normalizedCurrent, latest)
+                if (latest.cleanVersion != normalizedCurrent) {
+                    AppUpdatePreferences.cacheReleaseNotes(appContext, latest.cleanVersion, latest)
+                }
+                return@withContext latest
+            }
+        } catch (_: Exception) {
+            // Fall through to cached notes
+        }
+        AppUpdatePreferences.getCachedReleaseNotes(appContext, normalizedCurrent)
+    }
+
+    internal fun parseReleasesArray(rawJson: String): List<GitHubReleaseInfo> = runCatching {
+        val trimmed = rawJson.trim()
+        if (!trimmed.startsWith("[")) return emptyList()
+        val array = JSONArray(trimmed)
+        val out = mutableListOf<GitHubReleaseInfo>()
+        for (i in 0 until array.length()) {
+            val obj = array.optJSONObject(i) ?: continue
+            if (obj.optBoolean("draft", false)) continue
+            val parsed = parseReleaseObject(obj) ?: continue
+            out.add(parsed)
+        }
+        out
+    }.getOrDefault(emptyList())
+
     internal fun parseReleaseJson(rawJson: String): GitHubReleaseInfo? = runCatching {
         val trimmed = rawJson.trim()
         if (!trimmed.startsWith("{")) return null
-        val obj = JSONObject(trimmed)
+        parseReleaseObject(JSONObject(trimmed))
+    }.getOrNull()
+
+    private fun parseReleaseObject(obj: JSONObject): GitHubReleaseInfo? {
         val rawTag = obj.optString("tag_name", "").trim()
         if (rawTag.isBlank()) return null
         val cleanVersion = SemanticVersion.stripPrefix(rawTag)
         val title = obj.optString("name", "").trim().ifBlank { "v$cleanVersion" }
         val notes = obj.optString("body", "").trim()
+        val publishedAt = obj.optString("published_at", "").trim().takeIf { it.isNotEmpty() }
         val htmlUrl = obj.optString("html_url", "")
             .trim()
             .takeIf { it.startsWith("https://") }
@@ -256,17 +352,24 @@ object GitHubUpdateChecker {
             }
         }
 
-        GitHubReleaseInfo(
+        return GitHubReleaseInfo(
             tagName = rawTag,
             cleanVersion = cleanVersion,
             title = title,
             notes = notes,
+            publishedAt = publishedAt,
             htmlUrl = htmlUrl,
             apkDownloadUrl = apkUrl,
             apkSizeBytes = apkSize,
             apkName = apkName
         )
-    }.getOrNull()
+    }
+
+    fun formatPublishedDate(iso: String?): String? {
+        if (iso.isNullOrBlank()) return null
+        val datePart = iso.substringBefore("T").trim()
+        return datePart.takeIf { it.matches(Regex("^\\d{4}-\\d{2}-\\d{2}$")) }
+    }
 
     fun formatFileSize(bytes: Long?): String? {
         if (bytes == null || bytes <= 0L) return null

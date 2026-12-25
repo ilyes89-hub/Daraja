@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120" role="img" aria-label="Daraja Logo">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1B6B4A"/>
+      <stop offset="100%" stop-color="#114831"/>
+    </linearGradient>
+    <linearGradient id="step" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#CFEADF"/>
+      <stop offset="100%" stop-color="#91CBAE"/>
+    </linearGradient>
+  </defs>
+  <rect x="8" y="8" width="104" height="104" rx="30" fill="url(#bg)"/>
+  <rect x="9" y="9" width="102" height="102" rx="29" fill="none" stroke="#FFFFFF" stroke-opacity="0.22" stroke-width="2"/>
+  <rect x="28" y="72" width="22" height="16" rx="5" fill="url(#step)" fill-opacity="0.72"/>
+  <rect x="49" y="54" width="22" height="34" rx="5" fill="url(#step)" fill-opacity="0.88"/>
+  <rect x="70" y="34" width="22" height="54" rx="5" fill="#FFFFFF"/>
+  <path d="M40 31 L46 37 L40 43 L34 37 Z" fill="#A6D9BE"/>
+</svg>

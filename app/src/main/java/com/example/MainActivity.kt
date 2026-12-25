@@ -82,8 +82,10 @@ import com.example.ui.components.DarajaTopHeaderBar
 import com.example.ui.components.FloatingGlassBottomNav
 import com.example.ui.components.GlobalErrorBoundaryScreen
 import com.example.ui.components.PermissionOnboardingBottomSheet
+import com.example.ui.components.UpdateSuccessDialog
 import com.example.ui.components.WhatsNewBottomSheet
 import com.example.updates.AppUpdateCheckScheduler
+import com.example.updates.AppUpdatePreferences
 import com.example.updates.AppVersionInfo
 import com.example.updates.GitHubUpdateChecker
 import com.example.updates.UpdateCheckResult
@@ -130,6 +132,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
 
         openUpdatesFromIntent = intent?.getBooleanExtra(AppUpdateCheckScheduler.EXTRA_OPEN_UPDATES, false) == true
+        runCatching { AppUpdateCheckScheduler.ensureUpdatesChannel(this) }
         runCatching { AppUpdateCheckScheduler.scheduleNext(this) }
 
         // Catch any uncaught main-thread exceptions and route them into the visible Global ErrorBoundary
@@ -234,26 +237,37 @@ fun DarajaRootApp(
 
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
-    val appVersionInfo = remember(context) { AppVersionInfo.get(context) }
+    val appVersionInfo = remember(context) { AppVersionInfo.current(context) }
     var silentUpdateResult by remember { mutableStateOf<UpdateCheckResult>(UpdateCheckResult.Idle) }
     var updateBannerDismissedForSession by remember { mutableStateOf(false) }
     var showTopLevelUpdatesSheet by remember { mutableStateOf(false) }
+    var showUpdateCelebrationDialog by remember { mutableStateOf(false) }
+    var resumeCheckTick by remember { mutableIntStateOf(0) }
     var showEminhaPortal by remember { mutableStateOf(false) }
     var notifGranted by remember {
         mutableStateOf(DarajaPermissionHelper.isNotificationGranted(context))
     }
 
-    // Silently check GitHub Releases once on launch after splash finishes
+    // Detect upgrade on first launch after updating (never fires on fresh first-ever install)
     LaunchedEffect(showSplash) {
-        if (!showSplash && silentUpdateResult is UpdateCheckResult.Idle) {
-            val res = GitHubUpdateChecker.checkForUpdates(appVersionInfo.versionName)
+        if (!showSplash && AppUpdatePreferences.shouldShowPostUpdateCelebration(context, appVersionInfo)) {
+            showUpdateCelebrationDialog = true
+        }
+    }
+
+    // Check GitHub Releases on launch & resume if >= 15 minutes elapsed since last check
+    LaunchedEffect(showSplash, resumeCheckTick) {
+        if (!showSplash && AppUpdateCheckScheduler.shouldRunForegroundCheck(context)) {
+            val res = AppUpdateCheckScheduler.runBackgroundCheck(context, notifyIfNew = true)
             if (res is UpdateCheckResult.UpdateAvailable) {
+                silentUpdateResult = res
+            } else if (res != null && silentUpdateResult is UpdateCheckResult.Idle) {
                 silentUpdateResult = res
             }
         }
     }
 
-    // Handle deep-link tap from the 12h background update notification
+    // Handle deep-link tap from the background update notification
     LaunchedEffect(openUpdatesDeepLink, showSplash) {
         if (openUpdatesDeepLink && !showSplash) {
             showTopLevelUpdatesSheet = true
@@ -297,6 +311,9 @@ fun DarajaRootApp(
                 if (showPermissionOnboarding && nowNotif && nowBattery) {
                     showPermissionOnboarding = false
                     DarajaPermissionHelper.setOnboardingDismissed(context, true)
+                }
+                if (AppUpdateCheckScheduler.shouldRunForegroundCheck(context)) {
+                    resumeCheckTick += 1
                 }
             }
         }
@@ -833,10 +850,32 @@ fun DarajaRootApp(
             )
         }
 
-        // Top-level Updates / What's New Sheet (opened from notification deep-link or top banner)
+        // Centered 3D Animated Post-Update Celebration Dialog (first launch after update)
+        if (showUpdateCelebrationDialog &&
+            !showSplash &&
+            !uiState.isAppLocked &&
+            !showEminhaPortal &&
+            !showTopLevelUpdatesSheet
+        ) {
+            UpdateSuccessDialog(
+                versionName = appVersionInfo.normalizedName,
+                versionCode = appVersionInfo.versionCode,
+                onExploreWhatsNew = {
+                    AppUpdatePreferences.markVersionAsSeen(context, appVersionInfo)
+                    showUpdateCelebrationDialog = false
+                    showTopLevelUpdatesSheet = true
+                },
+                onLater = {
+                    AppUpdatePreferences.markVersionAsSeen(context, appVersionInfo)
+                    showUpdateCelebrationDialog = false
+                }
+            )
+        }
+
+        // Top-level Updates / What's New Sheet (opened from notification deep-link, celebration dialog, or top banner)
         if (showTopLevelUpdatesSheet) {
             WhatsNewBottomSheet(
-                versionName = appVersionInfo.versionName,
+                versionName = appVersionInfo.normalizedName,
                 versionCode = appVersionInfo.versionCode,
                 initialUpdateState = silentUpdateResult,
                 autoCheckOnOpen = silentUpdateResult is UpdateCheckResult.Idle,

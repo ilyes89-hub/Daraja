@@ -145,9 +145,9 @@ fun SettingsScreen(
     val settingsContext = androidx.compose.ui.platform.LocalContext.current
     val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     val appVersionInfo = remember(settingsContext) {
-        com.example.updates.AppVersionInfo.get(settingsContext)
+        com.example.updates.AppVersionInfo.current(settingsContext)
     }
-    val appVersionName = appVersionInfo.versionName
+    val appVersionName = appVersionInfo.normalizedName
     val appVersionCode = appVersionInfo.versionCode
 
     var isNotifGranted by remember {
@@ -1293,7 +1293,8 @@ fun SettingsScreen(
     if (showAboutDialog) {
         AlertDialog(
             onDismissRequest = { showAboutDialog = false },
-            containerColor = palette.surface,
+            containerColor = palette.surface.copy(alpha = 1f),
+            tonalElevation = 0.dp,
             shape = RoundedCornerShape(24.dp),
             title = {
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -1303,7 +1304,7 @@ fun SettingsScreen(
                         color = palette.ink
                     )
                     Text(
-                        text = "درجة | Daraja — $versionText",
+                        text = "درجة | Daraja — ${BidiText.ltr("v$appVersionName • #$appVersionCode")}",
                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                         color = palette.green
                     )
