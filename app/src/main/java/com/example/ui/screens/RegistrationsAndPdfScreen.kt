@@ -77,6 +77,7 @@ fun RegistrationsScreen(
     uiState: DarajaUiState,
     onSelectEnrollment: (Enrollment) -> Unit,
     onRefresh: () -> Unit,
+    onOpenCertificate: () -> Unit = {},
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -176,6 +177,50 @@ fun RegistrationsScreen(
 
         val activeDetail = viewingEnrollment
         if (activeDetail == null) {
+            // Quick entry card for School / Enrollment Certificate PDF
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(palette.surface.copy(alpha = 1f))
+                    .border(BorderStroke(1.2.dp, palette.green.copy(alpha = 0.3f)), RoundedCornerShape(20.dp))
+                    .clickable(onClick = onOpenCertificate)
+                    .padding(horizontal = 14.dp, vertical = 14.dp)
+                    .testTag("registrations_open_certificate_card"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                com.example.ui.components.Daraja3DIconBadge(
+                    icon = Icons.Rounded.PictureAsPdf,
+                    topColor = Color(0xFFFB7185),
+                    bottomColor = Color(0xFFBE2F4A),
+                    size = 42.dp,
+                    cornerRadius = 14.dp,
+                    iconSize = 21.dp,
+                    elevation = 5.dp
+                )
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = when (lang) {
+                            AppLanguage.ARABIC -> "شهادة التسجيل / شهادة مدرسية PDF"
+                            AppLanguage.FRENCH -> "Certificat de scolarité PDF"
+                            AppLanguage.ENGLISH -> "Enrollment Certificate PDF"
+                        },
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
+                        color = palette.ink
+                    )
+                    Text(
+                        text = when (lang) {
+                            AppLanguage.ARABIC -> "اختر السنة الجامعية وحمّل شهادتك بصيغة A4"
+                            AppLanguage.FRENCH -> "Choisir l'année & exporter en A4"
+                            AppLanguage.ENGLISH -> "Pick year & export A4 certificate"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = palette.muted
+                    )
+                }
+            }
+
             // Year List
             if (enrollments.isEmpty()) {
                 GlassCard(cornerRadius = 22.dp, contentPadding = 20.dp, modifier = Modifier.fillMaxWidth()) {

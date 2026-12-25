@@ -60,6 +60,11 @@ enum class DarajaNotificationSound(
  * own channel ID (`daraja_notify_<soundKey>`). Selecting a new sound cleans up obsolete channels.
  */
 object NotificationSoundManager {
+    const val CHANNEL_MEALS = "daraja_meals"
+    const val CHANNEL_GRADES = "daraja_grades"
+    const val CHANNEL_EXAMS = "daraja_exams"
+    const val CHANNEL_UPDATES = "daraja_updates"
+
     private const val CHANNEL_PREFIX = "daraja_notify_"
 
     private val legacyChannelIds = listOf(
@@ -83,6 +88,75 @@ object NotificationSoundManager {
             .authority(context.packageName)
             .appendPath(rawId.toString())
             .build()
+    }
+
+    /**
+     * Ensures a dedicated HIGH-importance category channel exists (e.g. `daraja_meals`,
+     * `daraja_grades`, `daraja_exams`, `daraja_updates`).
+     */
+    fun ensureChannel(
+        context: Context,
+        channelId: String,
+        nameAr: String,
+        descriptionAr: String,
+        sound: DarajaNotificationSound = getSelectedSound(context)
+    ): String {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+                ?: return channelId
+            if (manager.getNotificationChannel(channelId) == null) {
+                val attrs = AudioAttributes.Builder()
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+                    .build()
+                val channel = NotificationChannel(
+                    channelId,
+                    nameAr,
+                    NotificationManager.IMPORTANCE_HIGH
+                ).apply {
+                    description = descriptionAr
+                    enableVibration(true)
+                    setSound(soundUriFor(context, sound), attrs)
+                }
+                manager.createNotificationChannel(channel)
+            }
+        }
+        return channelId
+    }
+
+    /**
+     * Creates all four core Daraja HIGH-importance notification channels proactively.
+     */
+    fun ensureAllChannels(context: Context) {
+        val sound = getSelectedSound(context)
+        ensureChannel(
+            context = context,
+            channelId = CHANNEL_MEALS,
+            nameAr = "حجز الوجبات التلقائي (ONOU)",
+            descriptionAr = "نتائج وتنبيهات الحجز التلقائي للوجبات الجامعية",
+            sound = sound
+        )
+        ensureChannel(
+            context = context,
+            channelId = CHANNEL_GRADES,
+            nameAr = "النقاط والدرجات الجديدة",
+            descriptionAr = "إشعارات نشر أو تحديث نقاط المواد من PROGRES",
+            sound = sound
+        )
+        ensureChannel(
+            context = context,
+            channelId = CHANNEL_EXAMS,
+            nameAr = "الامتحانات وجدول الاختبارات",
+            descriptionAr = "تنبيهات نشر أو تحديث جدول الامتحانات",
+            sound = sound
+        )
+        ensureChannel(
+            context = context,
+            channelId = CHANNEL_UPDATES,
+            nameAr = "تحديثات تطبيق درجة",
+            descriptionAr = "إشعارات توفر إصدارات وتحديثات جديدة لتطبيق درجة",
+            sound = sound
+        )
     }
 
     /**

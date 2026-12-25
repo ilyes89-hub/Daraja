@@ -90,6 +90,8 @@ fun MealAutoBookSection(
     feedbackIsError: Boolean,
     onUpdateConfig: (MealAutoBookConfig) -> Unit,
     onRunNow: () -> Unit,
+    onApplyDays: (MealAutoBookConfig) -> Unit = onUpdateConfig,
+    alwaysExpanded: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -98,10 +100,11 @@ fun MealAutoBookSection(
     val palette = LocalDarajaPalette.current
     val strings = LocalDarajaStrings.current
 
-    var expanded by remember { mutableStateOf(config.enabled) }
+    var expanded by remember(alwaysExpanded) { mutableStateOf(alwaysExpanded || config.enabled) }
     var editingDay by remember { mutableIntStateOf(Calendar.SUNDAY) }
     var depotMenuExpanded by remember { mutableStateOf(false) }
     var logExpanded by remember { mutableStateOf(false) }
+    var appliedBannerText by remember { mutableStateOf<String?>(null) }
 
     var notificationsGranted by remember {
         mutableStateOf(
@@ -337,7 +340,7 @@ fun MealAutoBookSection(
                 }
             }
 
-            AnimatedVisibility(visible = expanded) {
+            AnimatedVisibility(visible = alwaysExpanded || expanded) {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     if (config.enabled &&
                         Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
@@ -711,25 +714,126 @@ fun MealAutoBookSection(
                         )
                     }
 
-                    // Status / Feedback
+                    // Primary "تطبيق الأيام" CTA — persists days & time, schedules alarm, runs smart immediate check
+                    val applyDaysLabel = when (lang) {
+                        AppLanguage.ARABIC -> "تطبيق الأيام"
+                        AppLanguage.FRENCH -> "Appliquer les jours"
+                        AppLanguage.ENGLISH -> "Apply Days"
+                    }
+                    Button(
+                        onClick = {
+                            val updatedConfig = config.copy(
+                                enabled = true,
+                                defaultDepotId = selectedDepotId ?: config.defaultDepotId
+                            )
+                            onApplyDays(updatedConfig)
+                            val activeDaysNames = MealAutoBookConfig.WEEK_DAYS_ORDER
+                                .filter { it in updatedConfig.enabledDaysOfWeek }
+                                .mapNotNull { dayLabels[it] }
+                                .joinToString("، ")
+                            val nextMs = MealAutoBookPlanner.nextTriggerTimeMillis(
+                                updatedConfig.hour,
+                                updatedConfig.minute
+                            )
+                            val nextTimeStr = "${MealAutoBookPlanner.formatTimestampAlgeria(nextMs)} GMT+1"
+                            appliedBannerText = if (isArabic) {
+                                if (activeDaysNames.isNotBlank()) {
+                                    "تم تطبيق الأيام ($activeDaysNames) • الموعد القادم: $nextTimeStr"
+                                } else {
+                                    "تم حفظ الإعدادات • لم يتم تفعيل أي يوم بعد"
+                                }
+                            } else {
+                                "Applied ($activeDaysNames) • Next: $nextTimeStr"
+                            }
+                        },
+                        enabled = !isRunning,
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = palette.green,
+                            contentColor = Color.White
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(50.dp)
+                            .testTag("autobook_apply_days_button")
+                    ) {
+                        if (isRunning) {
+                            CircularProgressIndicator(
+                                color = Color.White,
+                                strokeWidth = 2.dp,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                        } else {
+                            Icon(
+                                imageVector = Icons.Rounded.Check,
+                                contentDescription = null,
+                                modifier = Modifier.size(19.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                        }
+                        Text(
+                            text = applyDaysLabel,
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
+                            maxLines = 1
+                        )
+                    }
+
+                    // Smooth animated confirmation banner after tapping "تطبيق الأيام"
+                    AnimatedVisibility(visible = !appliedBannerText.isNullOrBlank()) {
+                        Surface(
+                            color = palette.validatedBg,
+                            shape = RoundedCornerShape(14.dp),
+                            border = BorderStroke(1.dp, palette.validatedFg.copy(alpha = 0.35f)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("autobook_applied_confirmation_banner")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Check,
+                                    contentDescription = null,
+                                    tint = palette.validatedFg,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = appliedBannerText.orEmpty(),
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = palette.validatedFg
+                                )
+                            }
+                        }
+                    }
+
+                    // Concise persisted status summary: last_attempt, last_result, last_booked_dates
                     val shownSummary = feedbackMessage ?: config.lastRunSummary
-                    if (!shownSummary.isNullOrBlank()) {
+                    val hasStatusData = !shownSummary.isNullOrBlank() ||
+                        config.lastRunTimestampMs > 0L ||
+                        config.lastBookedDates.isNotEmpty()
+                    if (hasStatusData) {
                         val isErr = feedbackMessage != null && feedbackIsError
                         val fg = if (isErr) palette.danger else palette.validatedFg
                         val bg = if (isErr) palette.dangerSoft else palette.validatedBg
                         Surface(
                             color = bg,
                             shape = RoundedCornerShape(14.dp),
+                            border = BorderStroke(1.dp, fg.copy(alpha = 0.2f)),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("autobook_status_banner")
                         ) {
-                            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(
-                                    text = shownSummary,
-                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                    color = fg
-                                )
+                            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                if (!shownSummary.isNullOrBlank()) {
+                                    Text(
+                                        text = if (isArabic) "آخر نتيجة: $shownSummary" else shownSummary,
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = fg
+                                    )
+                                }
                                 val lastTimeText = when {
                                     config.lastRunTimestampMs > 0L ->
                                         "${MealAutoBookPlanner.formatTimestampAlgeria(config.lastRunTimestampMs)} GMT+1"
@@ -738,9 +842,16 @@ fun MealAutoBookSection(
                                 }
                                 if (!lastTimeText.isNullOrBlank()) {
                                     Text(
-                                        text = "$lastRunPrefix: ${BidiText.ltr(lastTimeText)}",
+                                        text = "${if (isArabic) "آخر محاولة" else lastRunPrefix}: ${BidiText.ltr(lastTimeText)}",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = palette.muted
+                                    )
+                                }
+                                if (config.lastBookedDates.isNotEmpty()) {
+                                    Text(
+                                        text = "${if (isArabic) "آخر تواريخ محجوزة" else "Last booked"}: ${BidiText.ltr(config.lastBookedDates.joinToString(", "))}",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                        color = palette.ink
                                     )
                                 }
                             }

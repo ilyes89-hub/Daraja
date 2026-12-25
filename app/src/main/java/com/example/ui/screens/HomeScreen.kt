@@ -23,6 +23,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.Badge
 import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.DirectionsBus
 import androidx.compose.material.icons.rounded.EventBusy
 import androidx.compose.material.icons.rounded.EventNote
@@ -439,6 +440,54 @@ fun HomeScreen(
                             AppLanguage.ARABIC -> "عرض كل السنوات الجامعية وتصدير PDF رسمي"
                             AppLanguage.FRENCH -> "Historique des années & export PDF"
                             AppLanguage.ENGLISH -> "Browse all years & export A4 PDF"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = palette.muted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
+            // School / Enrollment Certificate PDF entry card
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(palette.surface.copy(alpha = 1f))
+                    .border(BorderStroke(1.dp, palette.border), RoundedCornerShape(20.dp))
+                    .clickable { onOpenSubScreen(DarajaSubScreen.ENROLLMENT_CERTIFICATE) }
+                    .padding(horizontal = 16.dp, vertical = 14.dp)
+                    .testTag("home_quick_enrollment_certificate"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                com.example.ui.components.Daraja3DIconBadge(
+                    icon = Icons.Rounded.Description,
+                    topColor = androidx.compose.ui.graphics.Color(0xFFFB7185),
+                    bottomColor = androidx.compose.ui.graphics.Color(0xFFBE2F4A),
+                    size = 42.dp,
+                    cornerRadius = 14.dp,
+                    iconSize = 21.dp,
+                    elevation = 5.dp
+                )
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = when (lang) {
+                            AppLanguage.ARABIC -> "شهادة التسجيل / شهادة مدرسية PDF"
+                            AppLanguage.FRENCH -> "Certificat de scolarité PDF"
+                            AppLanguage.ENGLISH -> "Enrollment Certificate PDF"
+                        },
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                        color = palette.ink,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = when (lang) {
+                            AppLanguage.ARABIC -> "معاينة وتنزيل شهادة التسجيل بصيغة A4"
+                            AppLanguage.FRENCH -> "Aperçu & téléchargement PDF A4"
+                            AppLanguage.ENGLISH -> "Preview & download A4 certificate PDF"
                         },
                         style = MaterialTheme.typography.labelSmall,
                         color = palette.muted,

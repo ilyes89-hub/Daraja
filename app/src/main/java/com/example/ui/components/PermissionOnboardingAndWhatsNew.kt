@@ -133,6 +133,44 @@ object DarajaPermissionHelper {
         }.getOrDefault(true)
     }
 
+    fun isExactAlarmAllowed(context: Context): Boolean {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            runCatching {
+                val am = context.getSystemService(Context.ALARM_SERVICE) as? android.app.AlarmManager
+                am?.canScheduleExactAlarms() ?: true
+            }.getOrDefault(true)
+        } else {
+            true
+        }
+    }
+
+    fun openExactAlarmSettings(context: Context) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            runCatching {
+                context.startActivity(
+                    Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
+                        data = Uri.parse("package:${context.packageName}")
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                )
+            }.onFailure {
+                openAppDetailsSettings(context)
+            }
+        }
+    }
+
+    fun openNotificationSettings(context: Context) {
+        runCatching {
+            val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+        }.onFailure {
+            openAppDetailsSettings(context)
+        }
+    }
+
     fun isOnboardingDismissed(context: Context): Boolean =
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .getBoolean(KEY_DISMISSED, false)
@@ -165,18 +203,10 @@ object DarajaPermissionHelper {
     }
 
     fun openNotificationOrBatterySettings(context: Context) {
-        if (!isNotificationGranted(context)) {
-            runCatching {
-                val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
-                    putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                }
-                context.startActivity(intent)
-            }.onFailure {
-                openAppDetailsSettings(context)
-            }
-        } else {
-            openBatteryOptimizationSettings(context)
+        when {
+            !isNotificationGranted(context) -> openNotificationSettings(context)
+            !isExactAlarmAllowed(context) -> openExactAlarmSettings(context)
+            else -> openBatteryOptimizationSettings(context)
         }
     }
 
@@ -285,16 +315,21 @@ fun Soft3DIconBadge(
 @Composable
 fun PermissionOnboardingBottomSheet(
     notificationsGranted: Boolean,
+    exactAlarmAllowed: Boolean = true,
     batteryUnrestricted: Boolean,
+    onRequestNotifications: () -> Unit = {},
+    onRequestExactAlarm: () -> Unit = {},
+    onRequestBattery: () -> Unit = {},
     onGrantNow: () -> Unit,
     onLater: () -> Unit
 ) {
     val palette = LocalDarajaPalette.current
+    val allGranted = notificationsGranted && exactAlarmAllowed && batteryUnrestricted
 
     ModalBottomSheet(
         onDismissRequest = onLater,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = MaterialTheme.colorScheme.surface
+        containerColor = palette.surface.copy(alpha = 1f)
     ) {
         Column(
             modifier = Modifier
@@ -317,7 +352,7 @@ fun PermissionOnboardingBottomSheet(
             )
 
             Text(
-                text = "لتصلك تنبيهات النقاط الجديدة، تذكيرات الحصص، ونتائج الحجز التلقائي في وقتها حتى عند إغلاق التطبيق.",
+                text = "لتصلك تنبيهات النقاط الجديدة، مواعيد الامتحانات، ونتائج الحجز التلقائي في وقتها حتى عند إغلاق التطبيق.",
                 style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
                 color = palette.muted
             )
@@ -327,21 +362,37 @@ fun PermissionOnboardingBottomSheet(
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(18.dp))
                     .background(palette.surface2)
-                    .padding(14.dp),
+                    .border(1.dp, palette.border.copy(alpha = 0.5f), RoundedCornerShape(18.dp))
+                    .padding(12.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 PermissionStatusCheckRow(
                     label = "صلاحية الإشعارات",
-                    granted = notificationsGranted
+                    subtitle = "تنبيهات النقاط والوجبات والتحديثات",
+                    granted = notificationsGranted,
+                    onClick = if (!notificationsGranted) onRequestNotifications else null,
+                    testTag = "onboarding_perm_notifications"
                 )
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    PermissionStatusCheckRow(
+                        label = "المنبهات الدقيقة",
+                        subtitle = "تشغيل الحجز التلقائي والتذكيرات في وقتها",
+                        granted = exactAlarmAllowed,
+                        onClick = if (!exactAlarmAllowed) onRequestExactAlarm else null,
+                        testTag = "onboarding_perm_exact_alarm"
+                    )
+                }
                 PermissionStatusCheckRow(
-                    label = "العمل في الخلفية (بدون قيود البطارية)",
-                    granted = batteryUnrestricted
+                    label = "العمل في الخلفية (البطارية)",
+                    subtitle = "استمرار المزامنة بدون قيود النظام",
+                    granted = batteryUnrestricted,
+                    onClick = if (!batteryUnrestricted) onRequestBattery else null,
+                    testTag = "onboarding_perm_battery"
                 )
             }
 
             Button(
-                onClick = onGrantNow,
+                onClick = if (allGranted) onLater else onGrantNow,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(52.dp)
@@ -353,23 +404,25 @@ fun PermissionOnboardingBottomSheet(
                 )
             ) {
                 Text(
-                    text = "منح الصلاحية الآن",
+                    text = if (allGranted) "تم تفعيل الكل ✓ متابعة" else "تفعيل الصلاحيات الآن",
                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold)
                 )
             }
 
-            TextButton(
-                onClick = onLater,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp)
-                    .testTag("onboarding_permissions_later")
-            ) {
-                Text(
-                    text = "لاحقاً",
-                    color = palette.muted,
-                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
-                )
+            if (!allGranted) {
+                TextButton(
+                    onClick = onLater,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("onboarding_permissions_later")
+                ) {
+                    Text(
+                        text = "لاحقاً",
+                        color = palette.muted,
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
+                    )
+                }
             }
         }
     }
@@ -378,11 +431,19 @@ fun PermissionOnboardingBottomSheet(
 @Composable
 private fun PermissionStatusCheckRow(
     label: String,
-    granted: Boolean
+    subtitle: String? = null,
+    granted: Boolean,
+    onClick: (() -> Unit)? = null,
+    testTag: String? = null
 ) {
     val palette = LocalDarajaPalette.current
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(horizontal = 6.dp, vertical = 6.dp)
+            .then(if (testTag != null) Modifier.testTag(testTag) else Modifier),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
@@ -392,21 +453,29 @@ private fun PermissionStatusCheckRow(
             tint = if (granted) palette.validatedFg else palette.pendingFg,
             modifier = Modifier.size(22.dp)
         )
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-            color = palette.ink,
-            modifier = Modifier.weight(1f)
-        )
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                color = palette.ink
+            )
+            if (!subtitle.isNullOrBlank()) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = palette.muted
+                )
+            }
+        }
         Surface(
             shape = RoundedCornerShape(999.dp),
             color = if (granted) palette.validatedBg else palette.pendingBg
         ) {
             Text(
-                text = if (granted) "مفعّل" else "غير مفعّل",
+                text = if (granted) "مفعّل" else "تفعيل",
                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                 color = if (granted) palette.validatedFg else palette.pendingFg,
-                modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
             )
         }
     }

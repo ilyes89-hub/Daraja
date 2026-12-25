@@ -81,8 +81,7 @@ object PeriodicGradeCheckScheduler {
         val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return false
         val network = cm.activeNetwork ?: return false
         val caps = cm.getNetworkCapabilities(network) ?: return false
-        return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
-            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+        return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
     }
 
     internal suspend fun runBackgroundCheck(context: Context) {
@@ -186,6 +185,7 @@ class PeriodicGradeCheckBootReceiver : BroadcastReceiver() {
         val appContext = context.applicationContext
         // Reschedule ALL active background alarms reliably after reboot / time change
         runCatching { PeriodicGradeCheckScheduler.scheduleNext(appContext) }
+        runCatching { HourlySyncScheduler.scheduleNext(appContext) }
         runCatching { com.example.timetable.ClassReminderScheduler.scheduleAll(appContext) }
         runCatching {
             val cache = EncryptedAcademicCache(appContext)

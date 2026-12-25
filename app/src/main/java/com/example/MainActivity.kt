@@ -132,8 +132,10 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
 
         openUpdatesFromIntent = intent?.getBooleanExtra(AppUpdateCheckScheduler.EXTRA_OPEN_UPDATES, false) == true
+        runCatching { com.example.notifications.NotificationSoundManager.ensureAllChannels(this) }
         runCatching { AppUpdateCheckScheduler.ensureUpdatesChannel(this) }
         runCatching { AppUpdateCheckScheduler.scheduleNext(this) }
+        runCatching { com.example.notifications.HourlySyncScheduler.scheduleNext(this) }
 
         // Catch any uncaught main-thread exceptions and route them into the visible Global ErrorBoundary
         val previousHandler = Thread.getDefaultUncaughtExceptionHandler()
@@ -280,6 +282,9 @@ fun DarajaRootApp(
     var batteryUnrestricted by remember {
         mutableStateOf(DarajaPermissionHelper.isBatteryUnrestricted(context))
     }
+    var exactAlarmAllowed by remember {
+        mutableStateOf(DarajaPermissionHelper.isExactAlarmAllowed(context))
+    }
     var showPermissionOnboarding by rememberSaveable { mutableStateOf(false) }
     var pendingBatteryAfterNotif by rememberSaveable { mutableStateOf(false) }
 
@@ -288,17 +293,21 @@ fun DarajaRootApp(
     ) {
         val nowNotif = DarajaPermissionHelper.isNotificationGranted(context)
         val nowBattery = DarajaPermissionHelper.isBatteryUnrestricted(context)
+        val nowExact = DarajaPermissionHelper.isExactAlarmAllowed(context)
         notifGranted = nowNotif
         batteryUnrestricted = nowBattery
+        exactAlarmAllowed = nowExact
         if (pendingBatteryAfterNotif) {
             pendingBatteryAfterNotif = false
-            if (!nowBattery) {
-                DarajaPermissionHelper.openBatteryOptimizationSettings(context)
-            } else if (nowNotif) {
-                showPermissionOnboarding = false
-                DarajaPermissionHelper.setOnboardingDismissed(context, true)
+            when {
+                !nowExact -> DarajaPermissionHelper.openExactAlarmSettings(context)
+                !nowBattery -> DarajaPermissionHelper.openBatteryOptimizationSettings(context)
+                nowNotif -> {
+                    showPermissionOnboarding = false
+                    DarajaPermissionHelper.setOnboardingDismissed(context, true)
+                }
             }
-        } else if (nowNotif && nowBattery) {
+        } else if (nowNotif && nowBattery && nowExact) {
             showPermissionOnboarding = false
             DarajaPermissionHelper.setOnboardingDismissed(context, true)
         }
@@ -309,9 +318,11 @@ fun DarajaRootApp(
             if (event == Lifecycle.Event.ON_RESUME) {
                 val nowNotif = DarajaPermissionHelper.isNotificationGranted(context)
                 val nowBattery = DarajaPermissionHelper.isBatteryUnrestricted(context)
+                val nowExact = DarajaPermissionHelper.isExactAlarmAllowed(context)
                 notifGranted = nowNotif
                 batteryUnrestricted = nowBattery
-                if (showPermissionOnboarding && nowNotif && nowBattery) {
+                exactAlarmAllowed = nowExact
+                if (showPermissionOnboarding && nowNotif && nowBattery && nowExact) {
                     showPermissionOnboarding = false
                     DarajaPermissionHelper.setOnboardingDismissed(context, true)
                 }
@@ -336,11 +347,15 @@ fun DarajaRootApp(
             !showEminhaPortal &&
             !DarajaPermissionHelper.isOnboardingDismissed(context)
         ) {
+            // Polite 2-second delay after entering main screen before showing onboarding sheet
+            delay(2000L)
             val nowNotif = DarajaPermissionHelper.isNotificationGranted(context)
             val nowBattery = DarajaPermissionHelper.isBatteryUnrestricted(context)
+            val nowExact = DarajaPermissionHelper.isExactAlarmAllowed(context)
             notifGranted = nowNotif
             batteryUnrestricted = nowBattery
-            if (!nowNotif || !nowBattery) {
+            exactAlarmAllowed = nowExact
+            if (!nowNotif || !nowBattery || !nowExact) {
                 showPermissionOnboarding = true
             } else {
                 DarajaPermissionHelper.setOnboardingDismissed(context, true)
@@ -537,6 +552,7 @@ fun DarajaRootApp(
                                         onCancelMeal = viewModel::cancelMealReservation,
                                         onClearFeedback = viewModel::clearMealFeedback,
                                         onUpdateAutoBookConfig = viewModel::updateMealAutoBookConfig,
+                                        onApplyAutoBookDays = viewModel::applyAutoBookDaysAndCheckNow,
                                         onRunAutoBookNow = viewModel::runAutoBookMealsNow
                                     )
                                 }
@@ -559,6 +575,15 @@ fun DarajaRootApp(
                                         uiState = uiState,
                                         onSelectEnrollment = viewModel::selectEnrollment,
                                         onRefresh = { viewModel.refreshAllOfficialData(false) },
+                                        onOpenCertificate = { viewModel.openSubScreen(DarajaSubScreen.ENROLLMENT_CERTIFICATE) },
+                                        onBack = viewModel::closeSubScreen
+                                    )
+                                }
+
+                                DarajaSubScreen.ENROLLMENT_CERTIFICATE -> {
+                                    com.example.ui.screens.EnrollmentCertificateScreen(
+                                        uiState = uiState,
+                                        onSelectEnrollment = viewModel::selectEnrollment,
                                         onBack = viewModel::closeSubScreen
                                     )
                                 }
@@ -661,6 +686,16 @@ fun DarajaRootApp(
                                             onToggleNotifications = viewModel::setNotificationsEnabled,
                                             onCheckGradesNow = viewModel::triggerManualGradeCheck,
                                             onOpenSubScreen = viewModel::openSubScreen,
+                                            onOpenPermissionsOnboarding = {
+                                                notifGranted = DarajaPermissionHelper.isNotificationGranted(context)
+                                                exactAlarmAllowed = DarajaPermissionHelper.isExactAlarmAllowed(context)
+                                                batteryUnrestricted = DarajaPermissionHelper.isBatteryUnrestricted(context)
+                                                showPermissionOnboarding = true
+                                            },
+                                            onOpenTimetable = {
+                                                viewModel.closeSubScreen()
+                                                selectedTab = DarajaTab.TIMETABLE
+                                            },
                                             onWipeAndLogout = viewModel::wipeAllDataAndLogout
                                         )
                                     }
@@ -793,7 +828,7 @@ fun DarajaRootApp(
             )
         }
 
-        // First-Login Notifications & Background Permission Onboarding Sheet
+        // Delayed, Polite Notifications, Exact Alarms & Battery Permission Onboarding Sheet
         if (showPermissionOnboarding &&
             !showSplash &&
             uiState.isLoggedIn &&
@@ -802,16 +837,35 @@ fun DarajaRootApp(
         ) {
             PermissionOnboardingBottomSheet(
                 notificationsGranted = notifGranted,
+                exactAlarmAllowed = exactAlarmAllowed,
                 batteryUnrestricted = batteryUnrestricted,
+                onRequestNotifications = {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    } else {
+                        DarajaPermissionHelper.openNotificationSettings(context)
+                    }
+                },
+                onRequestExactAlarm = {
+                    DarajaPermissionHelper.openExactAlarmSettings(context)
+                },
+                onRequestBattery = {
+                    DarajaPermissionHelper.openBatteryOptimizationSettings(context)
+                },
                 onGrantNow = {
                     val nowNotif = DarajaPermissionHelper.isNotificationGranted(context)
+                    val nowExact = DarajaPermissionHelper.isExactAlarmAllowed(context)
                     val nowBattery = DarajaPermissionHelper.isBatteryUnrestricted(context)
                     notifGranted = nowNotif
+                    exactAlarmAllowed = nowExact
                     batteryUnrestricted = nowBattery
                     when {
                         Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !nowNotif -> {
                             pendingBatteryAfterNotif = true
                             notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        }
+                        !nowExact -> {
+                            DarajaPermissionHelper.openExactAlarmSettings(context)
                         }
                         !nowBattery -> {
                             DarajaPermissionHelper.openBatteryOptimizationSettings(context)

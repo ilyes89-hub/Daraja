@@ -78,6 +78,7 @@ enum class DarajaSubScreen {
     ACADEMIC_DEBTS,
     ACADEMIC_DISCHARGE,
     ABSENCES,
+    ENROLLMENT_CERTIFICATE,
     SERVER_CONTRACT_AUDIT
 }
 
@@ -1425,6 +1426,7 @@ class DarajaViewModel(application: Application) : AndroidViewModel(application) 
             lastAutoBookDate = persisted.lastAutoBookDate ?: config.lastAutoBookDate,
             lastRunSummary = persisted.lastRunSummary ?: config.lastRunSummary,
             lastRunTimestampMs = maxOf(persisted.lastRunTimestampMs, config.lastRunTimestampMs),
+            lastBookedDates = if (persisted.lastBookedDates.isNotEmpty()) persisted.lastBookedDates else config.lastBookedDates,
             retryDateIso = if (config.enabled) persisted.retryDateIso else null,
             retryCountToday = if (config.enabled) persisted.retryCountToday else 0,
             runLog = if (persisted.runLog.isNotEmpty()) persisted.runLog else config.runLog
@@ -1436,6 +1438,94 @@ class DarajaViewModel(application: Application) : AndroidViewModel(application) 
             MealAutoBookScheduler.cancel(getApplication())
         }
         _uiState.update { it.copy(mealAutoBookConfig = merged) }
+    }
+
+    /**
+     * Persists enabled weekdays + chosen booking time, schedules AlarmManager,
+     * and runs a smart immediate check for currently eligible upcoming dates (today + 1..3)
+     * without double-booking already reserved meals.
+     */
+    fun applyAutoBookDaysAndCheckNow(config: MealAutoBookConfig) {
+        val persisted = MealAutoBookConfig.fromJson(encryptedCache.getMealAutoBookConfigJson())
+        val merged = config.copy(
+            enabled = true,
+            lastAutoBookDate = persisted.lastAutoBookDate ?: config.lastAutoBookDate,
+            lastRunSummary = persisted.lastRunSummary ?: config.lastRunSummary,
+            lastRunTimestampMs = maxOf(persisted.lastRunTimestampMs, config.lastRunTimestampMs),
+            lastBookedDates = if (persisted.lastBookedDates.isNotEmpty()) persisted.lastBookedDates else config.lastBookedDates,
+            retryDateIso = null,
+            retryCountToday = 0,
+            runLog = if (persisted.runLog.isNotEmpty()) persisted.runLog else config.runLog
+        )
+        encryptedCache.saveMealAutoBookConfigJson(merged.toJson())
+        MealAutoBookScheduler.scheduleNext(getApplication(), merged)
+        _uiState.update { it.copy(mealAutoBookConfig = merged) }
+
+        if (_uiState.value.isAutoBookRunning) return
+        val ctx = resolveOnouContext()
+        viewModelScope.launch(safeExceptionHandler) {
+            _uiState.update {
+                it.copy(
+                    isAutoBookRunning = true,
+                    autoBookFeedbackMessage = null,
+                    autoBookFeedbackIsError = false
+                )
+            }
+            val outcome = MealAutoBookExecutor.execute(
+                context = getApplication(),
+                encryptedCache = encryptedCache,
+                apiClient = apiClient,
+                wilayaOverride = ctx?.second,
+                residenceOverride = ctx?.third,
+                forceManual = false,
+                ignoreDailyGuard = true,
+                trigger = MealAutoBookExecutor.TRIGGER_AUTO
+            )
+            val refreshedCfg = MealAutoBookConfig.fromJson(encryptedCache.getMealAutoBookConfigJson())
+            when (outcome) {
+                is MealAutoBookOutcome.Booked -> {
+                    _uiState.update {
+                        it.copy(
+                            isAutoBookRunning = false,
+                            mealAutoBookConfig = refreshedCfg,
+                            autoBookFeedbackMessage = outcome.summaryText,
+                            autoBookFeedbackIsError = false
+                        )
+                    }
+                    loadMealsData()
+                }
+                is MealAutoBookOutcome.NothingToBook -> {
+                    _uiState.update {
+                        it.copy(
+                            isAutoBookRunning = false,
+                            mealAutoBookConfig = refreshedCfg,
+                            autoBookFeedbackMessage = outcome.summaryText,
+                            autoBookFeedbackIsError = false
+                        )
+                    }
+                }
+                is MealAutoBookOutcome.SkippedAlreadyRanToday -> {
+                    _uiState.update {
+                        it.copy(
+                            isAutoBookRunning = false,
+                            mealAutoBookConfig = refreshedCfg,
+                            autoBookFeedbackMessage = "تم حفظ الأيام وجدولة الحجز التلقائي بنجاح",
+                            autoBookFeedbackIsError = false
+                        )
+                    }
+                }
+                is MealAutoBookOutcome.Failed -> {
+                    _uiState.update {
+                        it.copy(
+                            isAutoBookRunning = false,
+                            mealAutoBookConfig = refreshedCfg,
+                            autoBookFeedbackMessage = outcome.errorMessage,
+                            autoBookFeedbackIsError = true
+                        )
+                    }
+                }
+            }
+        }
     }
 
     fun runAutoBookMealsNow() {

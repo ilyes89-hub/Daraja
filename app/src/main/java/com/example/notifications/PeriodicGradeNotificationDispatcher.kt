@@ -22,7 +22,14 @@ class PeriodicGradeNotificationDispatcher(private val context: Context) {
     }
 
     private fun createChannelIfNeeded(): String {
-        return NotificationSoundManager.ensureActiveChannel(context)
+        val sound = NotificationSoundManager.getSelectedSound(context)
+        return NotificationSoundManager.ensureChannel(
+            context = context,
+            channelId = NotificationSoundManager.CHANNEL_GRADES,
+            nameAr = "النقاط والدرجات الجديدة",
+            descriptionAr = "إشعارات نشر أو تحديث نقاط المواد من PROGRES",
+            sound = sound
+        )
     }
 
     fun dispatchNotifications(
@@ -40,8 +47,14 @@ class PeriodicGradeNotificationDispatcher(private val context: Context) {
 
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
             ?: return
-        val activeChannelId = NotificationSoundManager.ensureActiveChannel(context)
         val activeSound = NotificationSoundManager.getSelectedSound(context)
+        val gradesChannelId = NotificationSoundManager.ensureChannel(
+            context = context,
+            channelId = NotificationSoundManager.CHANNEL_GRADES,
+            nameAr = "النقاط والدرجات الجديدة",
+            descriptionAr = "إشعارات نشر أو تحديث نقاط المواد من PROGRES",
+            sound = activeSound
+        )
 
         diffs.forEachIndexed { index, diff ->
             val subject = if (langCode == "ar") diff.subjectLabelAr else diff.subjectLabelFr
@@ -56,10 +69,11 @@ class PeriodicGradeNotificationDispatcher(private val context: Context) {
                 "$subject: ${diff.previousRawValue} → ${diff.newRawValue} / 20"
             }
 
-            val notification = NotificationCompat.Builder(context, activeChannelId)
+            val notification = NotificationCompat.Builder(context, gradesChannelId)
                 .setSmallIcon(R.drawable.ic_stat_daraja)
                 .setContentTitle(title)
                 .setContentText(body)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(body))
                 .setSound(NotificationSoundManager.soundUriFor(context, activeSound))
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setAutoCancel(true)

@@ -33,13 +33,13 @@ jobs:
           elif [ "$REF_TYPE" = "tag" ] && [ -n "$REF_NAME" ]; then
             RAW_TAG="$REF_NAME"
           else
-            RAW_TAG=$(git describe --tags --abbrev=0 --match "v*" 2>/dev/null || echo "v1.2.3")
+            RAW_TAG=$(git describe --tags --abbrev=0 --match "v*" 2>/dev/null || echo "v1.2.4")
           fi
 
           CLEAN_VER=$(printf '%s' "$RAW_TAG" | sed -E 's/^[vV]//' | tr -d '[:space:]')
           if [ -z "$CLEAN_VER" ]; then
-            RAW_TAG="v1.2.3"
-            CLEAN_VER="1.2.3"
+            RAW_TAG="v1.2.4"
+            CLEAN_VER="1.2.4"
           fi
 
           IFS='.' read -r MAJOR MINOR PATCH <<< "$CLEAN_VER"

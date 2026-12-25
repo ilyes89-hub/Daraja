@@ -57,6 +57,7 @@ object MealAutoBookExecutor {
         wilayaOverride: String? = null,
         residenceOverride: String? = null,
         forceManual: Boolean = false,
+        ignoreDailyGuard: Boolean = false,
         trigger: String = if (forceManual) TRIGGER_MANUAL else TRIGGER_AUTO,
         nowMillis: Long = System.currentTimeMillis()
     ): MealAutoBookOutcome = withContext(Dispatchers.IO) {
@@ -68,7 +69,7 @@ object MealAutoBookExecutor {
             return@withContext MealAutoBookOutcome.NothingToBook("Auto-booking disabled")
         }
 
-        if (!forceManual && config.lastAutoBookDate == todayIso) {
+        if (!forceManual && !ignoreDailyGuard && config.lastAutoBookDate == todayIso) {
             return@withContext MealAutoBookOutcome.SkippedAlreadyRanToday(todayIso)
         }
 
@@ -96,8 +97,40 @@ object MealAutoBookExecutor {
         }
 
         val (savedWilaya, savedResidence) = encryptedCache.getOnouContext()
-        val wilaya = wilayaOverride?.takeIf { it.isNotBlank() } ?: savedWilaya
-        val residence = residenceOverride?.takeIf { it.isNotBlank() } ?: savedResidence
+        var wilaya = wilayaOverride?.takeIf { it.isNotBlank() } ?: savedWilaya
+        var residence = residenceOverride?.takeIf { it.isNotBlank() } ?: savedResidence
+        if (wilaya.isNullOrBlank() && residence.isNullOrBlank()) {
+            // Fallback: inspect cached PROGRES enrollments / wilaya / accommodation records
+            val enrollments = encryptedCache.getCachedResponse(com.example.api.ProgresEndpoints.studentEnrollments(uuid))
+                ?.rawJson?.let { runCatching { com.example.api.ProgresSchemaValidator.parseEnrollments(it) }.getOrNull() }
+                .orEmpty()
+            val savedYearId = encryptedCache.getSelectedYearId()
+            val activeDia = enrollments.sortedByDescending { it.anneeAcademiqueId }
+                .firstOrNull { it.anneeAcademiqueId == savedYearId }?.id
+                ?: enrollments.maxByOrNull { it.anneeAcademiqueId }?.id
+            if (activeDia != null) {
+                val cachedWilaya = encryptedCache.getCachedResponse(com.example.api.ProgresEndpoints.wilayaInscription(activeDia))
+                    ?.rawJson?.let { runCatching { com.example.api.ProgresSchemaValidator.parseWilayaInscription(it) }.getOrNull() }
+                if (!cachedWilaya?.wilayaCode.isNullOrBlank()) {
+                    wilaya = cachedWilaya?.wilayaCode
+                }
+            }
+            val cachedAcc = encryptedCache.getCachedResponse(com.example.api.ProgresEndpoints.accommodationRequests(uuid))
+                ?.rawJson?.let { runCatching { com.example.api.ProgresSchemaValidator.parseAccommodations(it) }.getOrNull() }
+                .orEmpty()
+                .firstOrNull()
+            if (wilaya.isNullOrBlank()) {
+                wilaya = cachedAcc?.wilayaCode?.takeIf { it.isNotBlank() }
+                    ?: cachedAcc?.wilayaId?.takeIf { it.isNotBlank() }
+            }
+            if (residence.isNullOrBlank()) {
+                residence = cachedAcc?.idResidance?.takeIf { it.isNotBlank() }
+                    ?: cachedAcc?.residenceCode?.takeIf { it.isNotBlank() }
+            }
+            if (!wilaya.isNullOrBlank() || !residence.isNullOrBlank()) {
+                encryptedCache.saveOnouContext(wilaya, residence)
+            }
+        }
         if (wilaya.isNullOrBlank() && residence.isNullOrBlank()) {
             val msg = localizedText(
                 lang,
@@ -340,7 +373,8 @@ object MealAutoBookExecutor {
                 nowMillis = nowMillis,
                 trigger = trigger,
                 status = STATUS_BOOKED,
-                resetRetry = true
+                resetRetry = true,
+                newBookedDates = sortedDates
             )
             showNotification(context, lang, summary, isError = false)
             MealAutoBookOutcome.Booked(
@@ -509,7 +543,8 @@ object MealAutoBookExecutor {
         status: String,
         resetRetry: Boolean,
         retryDateIso: String? = null,
-        retryCountToday: Int = 0
+        retryCountToday: Int = 0,
+        newBookedDates: List<String>? = null
     ) {
         val entry = MealAutoBookLogEntry(
             timestampMs = nowMillis,
@@ -521,6 +556,7 @@ object MealAutoBookExecutor {
             lastAutoBookDate = newLastDate ?: current.lastAutoBookDate,
             lastRunSummary = summary,
             lastRunTimestampMs = nowMillis,
+            lastBookedDates = newBookedDates?.takeIf { it.isNotEmpty() } ?: current.lastBookedDates,
             retryDateIso = if (resetRetry) null else retryDateIso,
             retryCountToday = if (resetRetry) 0 else retryCountToday
         ).withLogEntry(entry)
@@ -550,7 +586,13 @@ object MealAutoBookExecutor {
             val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
                 ?: return
             val activeSound = com.example.notifications.NotificationSoundManager.getSelectedSound(context)
-            val activeChannelId = com.example.notifications.NotificationSoundManager.ensureActiveChannel(context, activeSound)
+            val mealsChannelId = com.example.notifications.NotificationSoundManager.ensureChannel(
+                context = context,
+                channelId = com.example.notifications.NotificationSoundManager.CHANNEL_MEALS,
+                nameAr = "حجز الوجبات التلقائي (ONOU)",
+                descriptionAr = "نتائج وتنبيهات الحجز التلقائي للوجبات الجامعية",
+                sound = activeSound
+            )
             val title = if (isError) {
                 localizedText(
                     langCode,
@@ -566,7 +608,7 @@ object MealAutoBookExecutor {
                     "ONOU Meal Auto-Booking"
                 )
             }
-            val notification = NotificationCompat.Builder(context, activeChannelId)
+            val notification = NotificationCompat.Builder(context, mealsChannelId)
                 .setSmallIcon(R.drawable.ic_stat_daraja)
                 .setContentTitle(title)
                 .setContentText(body)

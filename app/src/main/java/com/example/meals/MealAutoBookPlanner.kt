@@ -63,6 +63,7 @@ data class MealAutoBookConfig(
     val lastAutoBookDate: String? = null,
     val lastRunSummary: String? = null,
     val lastRunTimestampMs: Long = 0L,
+    val lastBookedDates: List<String> = emptyList(),
     val retryDateIso: String? = null,
     val retryCountToday: Int = 0,
     val runLog: List<MealAutoBookLogEntry> = emptyList()
@@ -102,6 +103,9 @@ data class MealAutoBookConfig(
             logArr.put(entry.toJson())
         }
 
+        val bookedDatesArr = JSONArray()
+        lastBookedDates.distinct().sorted().forEach { bookedDatesArr.put(it) }
+
         return JSONObject().apply {
             put("enabled", enabled)
             put("hour", hour.coerceIn(0, 23))
@@ -112,6 +116,7 @@ data class MealAutoBookConfig(
             if (!lastAutoBookDate.isNullOrBlank()) put("lastAutoBookDate", lastAutoBookDate)
             if (!lastRunSummary.isNullOrBlank()) put("lastRunSummary", lastRunSummary)
             put("lastRunTimestampMs", lastRunTimestampMs)
+            put("lastBookedDates", bookedDatesArr)
             if (!retryDateIso.isNullOrBlank()) put("retryDateIso", retryDateIso)
             put("retryCountToday", retryCountToday.coerceAtLeast(0))
             put("runLog", logArr)
@@ -202,6 +207,15 @@ data class MealAutoBookConfig(
                     }
                 }
 
+                val bookedDatesList = mutableListOf<String>()
+                val bdArr = obj.optJSONArray("lastBookedDates")
+                if (bdArr != null) {
+                    for (i in 0 until bdArr.length()) {
+                        val d = bdArr.optString(i, "").trim()
+                        if (d.isNotBlank()) bookedDatesList.add(d)
+                    }
+                }
+
                 MealAutoBookConfig(
                     enabled = obj.optBoolean("enabled", false),
                     hour = obj.optInt("hour", DEFAULT_HOUR).coerceIn(0, 23),
@@ -212,6 +226,7 @@ data class MealAutoBookConfig(
                     lastAutoBookDate = obj.optString("lastAutoBookDate").takeIf { it.isNotBlank() },
                     lastRunSummary = obj.optString("lastRunSummary").takeIf { it.isNotBlank() },
                     lastRunTimestampMs = obj.optLong("lastRunTimestampMs", 0L),
+                    lastBookedDates = bookedDatesList.distinct().sorted(),
                     retryDateIso = obj.optString("retryDateIso").takeIf { it.isNotBlank() },
                     retryCountToday = obj.optInt("retryCountToday", 0).coerceAtLeast(0),
                     runLog = logEntries.take(MAX_LOG_ENTRIES)

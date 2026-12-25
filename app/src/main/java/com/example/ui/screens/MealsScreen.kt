@@ -97,6 +97,7 @@ fun MealsScreen(
     onCancelMeal: (String) -> Unit,
     onClearFeedback: () -> Unit,
     onUpdateAutoBookConfig: (MealAutoBookConfig) -> Unit = {},
+    onApplyAutoBookDays: (MealAutoBookConfig) -> Unit = onUpdateAutoBookConfig,
     onRunAutoBookNow: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -393,64 +394,110 @@ fun MealsScreen(
             }
         }
 
-        // Clean 2-segment Switcher: Book New Meal | My Tickets & History
+        // Two prominent side-by-side cards: الحجز اليدوي | الحجز التلقائي
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(18.dp))
-                .background(palette.surface2)
-                .border(1.dp, palette.border, RoundedCornerShape(18.dp))
-                .padding(4.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            val tabItems = listOf(
-                0 to Triple(
-                    Icons.Rounded.Restaurant,
-                    when (lang) {
-                        AppLanguage.ARABIC -> "حجز وجبة"
-                        AppLanguage.FRENCH -> "Réserver"
-                        AppLanguage.ENGLISH -> "Book Meal"
-                    },
-                    "meal_tab_0"
+            val isManualSelected = activeSection == 0
+            val isAutoSelected = activeSection == 1
+
+            Surface(
+                shape = RoundedCornerShape(22.dp),
+                color = if (isManualSelected) palette.greenSoft else palette.surface.copy(alpha = 1f),
+                border = BorderStroke(
+                    width = if (isManualSelected) 2.dp else 1.dp,
+                    color = if (isManualSelected) palette.green else palette.border
                 ),
-                1 to Triple(
-                    Icons.Rounded.History,
-                    when (lang) {
-                        AppLanguage.ARABIC -> "التذاكر والسجل ($upcomingCount)"
-                        AppLanguage.FRENCH -> "Tickets ($upcomingCount)"
-                        AppLanguage.ENGLISH -> "Tickets ($upcomingCount)"
-                    },
-                    "meal_tab_3"
-                )
-            )
-            tabItems.forEach { (idx, data) ->
-                val (icon, label, tag) = data
-                val active = activeSection == idx
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center,
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(48.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(if (active) palette.green else Color.Transparent)
-                        .clickable { activeSection = idx }
-                        .padding(horizontal = 8.dp)
-                        .testTag(tag)
+                modifier = Modifier
+                    .weight(1f)
+                    .clickable { activeSection = 0 }
+                    .testTag("meals_mode_manual_card")
+            ) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 14.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        tint = if (active) Color.White else palette.muted,
-                        modifier = Modifier.size(18.dp)
+                    com.example.ui.components.Daraja3DIconBadge(
+                        icon = Icons.Rounded.Restaurant,
+                        topColor = Color(0xFFFFA94D),
+                        bottomColor = Color(0xFFD96B16),
+                        size = 44.dp,
+                        cornerRadius = 14.dp,
+                        iconSize = 22.dp,
+                        elevation = 6.dp
                     )
-                    Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = label,
-                        style = MaterialTheme.typography.labelLarge.copy(
-                            fontWeight = if (active) FontWeight.Bold else FontWeight.SemiBold
-                        ),
-                        color = if (active) Color.White else palette.muted,
+                        text = when (lang) {
+                            AppLanguage.ARABIC -> "الحجز اليدوي"
+                            AppLanguage.FRENCH -> "Réservation manuelle"
+                            AppLanguage.ENGLISH -> "Manual Booking"
+                        },
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
+                        color = if (isManualSelected) palette.green else palette.ink,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = when (lang) {
+                            AppLanguage.ARABIC -> "اختر الأيام والوجبات"
+                            AppLanguage.FRENCH -> "J+1 à J+3"
+                            AppLanguage.ENGLISH -> "Pick days & meals"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = palette.muted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
+            Surface(
+                shape = RoundedCornerShape(22.dp),
+                color = if (isAutoSelected) palette.greenSoft else palette.surface.copy(alpha = 1f),
+                border = BorderStroke(
+                    width = if (isAutoSelected) 2.dp else 1.dp,
+                    color = if (isAutoSelected) palette.green else palette.border
+                ),
+                modifier = Modifier
+                    .weight(1f)
+                    .clickable { activeSection = 1 }
+                    .testTag("meals_mode_auto_card")
+            ) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 14.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    com.example.ui.components.Daraja3DIconBadge(
+                        icon = Icons.Rounded.AutoAwesome,
+                        topColor = Color(0xFF34C77B),
+                        bottomColor = Color(0xFF157A4B),
+                        size = 44.dp,
+                        cornerRadius = 14.dp,
+                        iconSize = 22.dp,
+                        elevation = 6.dp
+                    )
+                    Text(
+                        text = when (lang) {
+                            AppLanguage.ARABIC -> "الحجز التلقائي"
+                            AppLanguage.FRENCH -> "Réservation auto"
+                            AppLanguage.ENGLISH -> "Auto-Booking"
+                        },
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
+                        color = if (isAutoSelected) palette.green else palette.ink,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = if (uiState.mealAutoBookConfig.enabled) {
+                            if (isArabic) "مفعّل • ${uiState.mealAutoBookConfig.enabledDaysOfWeek.size} أيام" else "Active • ${uiState.mealAutoBookConfig.enabledDaysOfWeek.size}d"
+                        } else {
+                            if (isArabic) "جدولة أسبوعية تلقائية" else "Weekly schedule"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (uiState.mealAutoBookConfig.enabled) palette.validatedFg else palette.muted,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -458,6 +505,22 @@ fun MealsScreen(
             }
         }
 
+        // Dedicated view: Auto-Booking
+        if (activeSection == 1) {
+            MealAutoBookSection(
+                config = uiState.mealAutoBookConfig,
+                depots = uiState.onouDepots,
+                isRunning = uiState.isAutoBookRunning,
+                feedbackMessage = uiState.autoBookFeedbackMessage,
+                feedbackIsError = uiState.autoBookFeedbackIsError,
+                onUpdateConfig = onUpdateAutoBookConfig,
+                onApplyDays = onApplyAutoBookDays,
+                onRunNow = onRunAutoBookNow,
+                alwaysExpanded = true
+            )
+        }
+
+        // Dedicated view: Manual Booking
         if (activeSection == 0) {
             if (!hasWilayaOrResidence) {
                 AuroraStateIllustration(
@@ -800,17 +863,6 @@ fun MealsScreen(
                     }
                 }
             }
-
-            // Smart Weekly Auto-Booking Card (Collapsible & Grouped)
-            MealAutoBookSection(
-                config = uiState.mealAutoBookConfig,
-                depots = uiState.onouDepots,
-                isRunning = uiState.isAutoBookRunning,
-                feedbackMessage = uiState.autoBookFeedbackMessage,
-                feedbackIsError = uiState.autoBookFeedbackIsError,
-                onUpdateConfig = onUpdateAutoBookConfig,
-                onRunNow = onRunAutoBookNow
-            )
         }
 
         // Ticket Cards Section (Always shown at bottom in Book tab too, full list in Tickets tab)
