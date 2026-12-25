@@ -20,13 +20,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AccountBalanceWallet
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Badge
 import androidx.compose.material.icons.rounded.CalendarMonth
-import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.DirectionsBus
-import androidx.compose.material.icons.rounded.EventBusy
 import androidx.compose.material.icons.rounded.EventNote
+import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Restaurant
 import androidx.compose.material.icons.rounded.School
@@ -289,214 +288,102 @@ fun HomeScreen(
                 )
             }
 
-            // Sleek Absences & Exclusions Entry Card with Coral/Amber Soft-3D Badge
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(22.dp))
-                    .background(palette.surface)
-                    .border(BorderStroke(1.25.dp, Color(0xFFF97316).copy(alpha = 0.28f)), RoundedCornerShape(22.dp))
-                    .clickable { onOpenSubScreen(DarajaSubScreen.ABSENCES) }
-                    .padding(horizontal = 16.dp, vertical = 14.dp)
-                    .testTag("home_quick_absences"),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Daraja3DIconBadge(
-                    icon = Icons.Rounded.EventBusy,
-                    topColor = Color(0xFFF97316),
-                    bottomColor = Color(0xFFDC2626),
-                    size = 46.dp,
-                    cornerRadius = 15.dp,
-                    iconSize = 23.dp,
-                    elevation = 7.dp
-                )
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        text = when (lang) {
-                            AppLanguage.ARABIC -> "الغيابات والإقصاءات"
-                            AppLanguage.FRENCH -> "Absences & Exclusions"
-                            AppLanguage.ENGLISH -> "Absences & Exclusions"
-                        },
-                        style = MaterialTheme.typography.titleSmall.copy(
-                            fontWeight = FontWeight.ExtraBold,
-                            fontSize = 15.5.sp
-                        ),
-                        color = palette.ink,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = when (lang) {
-                            AppLanguage.ARABIC -> "متابعة الغيابات المبرّرة وغير المبرّرة وحالة الإقصاء"
-                            AppLanguage.FRENCH -> "Suivi officiel des absences & exclusions"
-                            AppLanguage.ENGLISH -> "Track justified, unjustified & exclusions live"
-                        },
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
-                        color = palette.muted,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-
-            // Prominent Scholarship / Eminha Assistant Entry Card
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(22.dp))
-                    .background(palette.greenSoft)
-                    .border(BorderStroke(1.25.dp, palette.green.copy(alpha = 0.28f)), RoundedCornerShape(22.dp))
-                    .clickable { onOpenSubScreen(DarajaSubScreen.SCHOLARSHIP) }
-                    .padding(horizontal = 16.dp, vertical = 14.dp)
-                    .testTag("home_quick_scholarship"),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .size(46.dp)
-                        .clip(RoundedCornerShape(15.dp))
-                        .background(palette.green)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.AccountBalanceWallet,
-                        contentDescription = null,
-                        tint = androidx.compose.ui.graphics.Color.White,
-                        modifier = Modifier.size(23.dp)
-                    )
-                }
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        text = when (lang) {
-                            AppLanguage.ARABIC -> "مساعد المنحة"
-                            AppLanguage.FRENCH -> "Assistant Bourse (Eminha)"
-                            AppLanguage.ENGLISH -> "Scholarship Assistant"
-                        },
-                        style = MaterialTheme.typography.titleSmall.copy(
-                            fontWeight = FontWeight.ExtraBold,
-                            fontSize = 15.5.sp
-                        ),
-                        color = palette.ink,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = when (lang) {
-                            AppLanguage.ARABIC -> "تحديد الملفات المطلوبة وتحويل الصور إلى PDF لمنحتي"
-                            AppLanguage.FRENCH -> "Liste personnalisée & conversion PDF Eminha"
-                            AppLanguage.ENGLISH -> "Checklist & photo-to-PDF for Eminha"
-                        },
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
-                        color = palette.muted,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-
-            // Sleek My Registrations & PDF Transcript bar
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(palette.surface)
-                    .border(BorderStroke(1.dp, palette.border), RoundedCornerShape(20.dp))
-                    .clickable { onOpenSubScreen(DarajaSubScreen.REGISTRATIONS) }
-                    .padding(horizontal = 16.dp, vertical = 14.dp)
-                    .testTag("home_quick_registrations"),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .size(42.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(palette.greenSoft)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.School,
-                        contentDescription = null,
-                        tint = palette.green,
-                        modifier = Modifier.size(22.dp)
-                    )
-                }
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        text = when (lang) {
-                            AppLanguage.ARABIC -> "تسجيلاتي وكشف النقاط PDF"
-                            AppLanguage.FRENCH -> "Mes inscriptions & Relevé PDF"
-                            AppLanguage.ENGLISH -> "My Registrations & PDF Transcript"
-                        },
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                        color = palette.ink,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = when (lang) {
-                            AppLanguage.ARABIC -> "عرض كل السنوات الجامعية وتصدير PDF رسمي"
-                            AppLanguage.FRENCH -> "Historique des années & export PDF"
-                            AppLanguage.ENGLISH -> "Browse all years & export A4 PDF"
-                        },
-                        style = MaterialTheme.typography.labelSmall,
-                        color = palette.muted,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-
-            // School / Enrollment Certificate PDF entry card
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(palette.surface.copy(alpha = 1f))
-                    .border(BorderStroke(1.dp, palette.border), RoundedCornerShape(20.dp))
-                    .clickable { onOpenSubScreen(DarajaSubScreen.ENROLLMENT_CERTIFICATE) }
-                    .padding(horizontal = 16.dp, vertical = 14.dp)
-                    .testTag("home_quick_enrollment_certificate"),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                com.example.ui.components.Daraja3DIconBadge(
-                    icon = Icons.Rounded.Description,
-                    topColor = androidx.compose.ui.graphics.Color(0xFFFB7185),
-                    bottomColor = androidx.compose.ui.graphics.Color(0xFFBE2F4A),
-                    size = 42.dp,
-                    cornerRadius = 14.dp,
-                    iconSize = 21.dp,
-                    elevation = 5.dp
-                )
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        text = when (lang) {
-                            AppLanguage.ARABIC -> "شهادة التسجيل / شهادة مدرسية PDF"
-                            AppLanguage.FRENCH -> "Certificat de scolarité PDF"
-                            AppLanguage.ENGLISH -> "Enrollment Certificate PDF"
-                        },
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                        color = palette.ink,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = when (lang) {
-                            AppLanguage.ARABIC -> "معاينة وتنزيل شهادة التسجيل بصيغة A4"
-                            AppLanguage.FRENCH -> "Aperçu & téléchargement PDF A4"
-                            AppLanguage.ENGLISH -> "Preview & download A4 certificate PDF"
-                        },
-                        style = MaterialTheme.typography.labelSmall,
-                        color = palette.muted,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
+            // Single "Other Services" entry card replacing the 4 stacked cards
+            OtherServicesEntryCard(
+                title = when (lang) {
+                    AppLanguage.ARABIC -> "خدمات أخرى"
+                    AppLanguage.FRENCH -> "Autres services"
+                    AppLanguage.ENGLISH -> "Other Services"
+                },
+                subtitle = when (lang) {
+                    AppLanguage.ARABIC -> "الغيابات، مساعد المنحة، تسجيلاتي، وشهادة التسجيل"
+                    AppLanguage.FRENCH -> "Absences, bourse, inscriptions & certificat"
+                    AppLanguage.ENGLISH -> "Absences, scholarship, registrations & certificate"
+                },
+                onClick = { onOpenSubScreen(DarajaSubScreen.OTHER_SERVICES) }
+            )
         }
+    }
+}
+
+@Composable
+private fun OtherServicesEntryCard(
+    title: String,
+    subtitle: String,
+    onClick: () -> Unit
+) {
+    val palette = LocalDarajaPalette.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+
+    val scale by animateFloatAsState(
+        targetValue = if (isPressed) 0.97f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "other_services_entry_scale"
+    )
+
+    val shape = RoundedCornerShape(22.dp)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .scale(scale)
+            .clip(shape)
+            .background(palette.surface)
+            .border(BorderStroke(1.25.dp, palette.green.copy(alpha = 0.24f)), shape)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = androidx.compose.material3.ripple(color = palette.green.copy(alpha = 0.14f)),
+                onClick = onClick
+            )
+            .padding(horizontal = 16.dp, vertical = 16.dp)
+            .testTag("home_quick_other_services"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Daraja3DIconBadge(
+            icon = Icons.Rounded.GridView,
+            topColor = palette.greenLight,
+            bottomColor = palette.greenDark,
+            size = 48.dp,
+            cornerRadius = 16.dp,
+            iconSize = 24.dp,
+            elevation = 7.dp
+        )
+
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall.copy(
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 15.5.sp
+                ),
+                color = palette.ink,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontWeight = FontWeight.Medium
+                ),
+                color = palette.muted,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+
+        Icon(
+            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+            contentDescription = null,
+            tint = palette.muted,
+            modifier = Modifier.size(22.dp)
+        )
     }
 }
 

@@ -1,0 +1,310 @@
+package com.example.ui.screens
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.AccountBalanceWallet
+import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.EventBusy
+import androidx.compose.material.icons.rounded.School
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.i18n.AppLanguage
+import com.example.ui.components.Daraja3DIconBadge
+import com.example.ui.theme.LocalAppLanguage
+import com.example.ui.theme.LocalDarajaPalette
+import com.example.ui.theme.LocalDarajaStrings
+import com.example.viewmodel.DarajaSubScreen
+
+/**
+ * Other Services ("خدمات أخرى") screen holding the 4 secondary university service cards
+ * moved off the Home screen for a cleaner, calmer dashboard layout.
+ */
+@Composable
+fun OtherServicesScreen(
+    onOpenSubScreen: (DarajaSubScreen) -> Unit,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    BackHandler(onBack = onBack)
+
+    val palette = LocalDarajaPalette.current
+    val strings = LocalDarajaStrings.current
+    val lang = LocalAppLanguage.current
+
+    val screenTitle = when (lang) {
+        AppLanguage.ARABIC -> "خدمات أخرى"
+        AppLanguage.FRENCH -> "Autres services"
+        AppLanguage.ENGLISH -> "Other Services"
+    }
+
+    val screenSubtitle = when (lang) {
+        AppLanguage.ARABIC -> "الغيابات، المنحة، كشف النقاط، وشهادة التسجيل"
+        AppLanguage.FRENCH -> "Absences, bourse, relevés et certificat"
+        AppLanguage.ENGLISH -> "Absences, scholarship, transcripts & certificate"
+    }
+
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(18.dp)
+    ) {
+        // Clean RTL-aware Top Bar with back button and title
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            IconButton(
+                onClick = onBack,
+                modifier = Modifier.testTag("other_services_back_button")
+            ) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(42.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(palette.surface)
+                        .border(BorderStroke(1.dp, palette.border), RoundedCornerShape(14.dp))
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                        contentDescription = strings.backButtonLabel,
+                        tint = palette.ink,
+                        modifier = Modifier.size(21.dp)
+                    )
+                }
+            }
+
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    text = screenTitle,
+                    style = MaterialTheme.typography.headlineSmall.copy(
+                        fontWeight = FontWeight.ExtraBold
+                    ),
+                    color = palette.ink,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = screenSubtitle,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontWeight = FontWeight.Medium
+                    ),
+                    color = palette.muted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+
+        // The 4 moved service cards with generous spacing & colorful soft-3D icon badges
+        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            // 1. Absences & Exclusions
+            OtherServiceItemCard(
+                icon = Icons.Rounded.EventBusy,
+                badgeTopColor = Color(0xFFF97316),
+                badgeBottomColor = Color(0xFFDC2626),
+                borderColor = Color(0xFFF97316).copy(alpha = 0.28f),
+                title = when (lang) {
+                    AppLanguage.ARABIC -> "الغيابات والإقصاءات"
+                    AppLanguage.FRENCH -> "Absences & Exclusions"
+                    AppLanguage.ENGLISH -> "Absences & Exclusions"
+                },
+                subtitle = when (lang) {
+                    AppLanguage.ARABIC -> "متابعة الغيابات المبرّرة وغير المبرّرة وحالة الإقصاء"
+                    AppLanguage.FRENCH -> "Suivi officiel des absences & exclusions"
+                    AppLanguage.ENGLISH -> "Track justified, unjustified & exclusions live"
+                },
+                testTag = "home_quick_absences",
+                onClick = { onOpenSubScreen(DarajaSubScreen.ABSENCES) }
+            )
+
+            // 2. Scholarship Assistant (E-MINHA)
+            OtherServiceItemCard(
+                icon = Icons.Rounded.AccountBalanceWallet,
+                badgeTopColor = palette.greenLight,
+                badgeBottomColor = palette.greenDark,
+                borderColor = palette.green.copy(alpha = 0.28f),
+                backgroundColor = palette.greenSoft,
+                title = when (lang) {
+                    AppLanguage.ARABIC -> "مساعد المنحة"
+                    AppLanguage.FRENCH -> "Assistant Bourse (Eminha)"
+                    AppLanguage.ENGLISH -> "Scholarship Assistant"
+                },
+                subtitle = when (lang) {
+                    AppLanguage.ARABIC -> "تحديد الملفات المطلوبة وتحويل الصور إلى PDF لمنحتي"
+                    AppLanguage.FRENCH -> "Liste personnalisée & conversion PDF Eminha"
+                    AppLanguage.ENGLISH -> "Checklist & photo-to-PDF for Eminha"
+                },
+                testTag = "home_quick_scholarship",
+                onClick = { onOpenSubScreen(DarajaSubScreen.SCHOLARSHIP) }
+            )
+
+            // 3. My Registrations & PDF Transcript
+            OtherServiceItemCard(
+                icon = Icons.Rounded.School,
+                badgeTopColor = Color(0xFF38BDF8),
+                badgeBottomColor = Color(0xFF0284C7),
+                borderColor = Color(0xFF0284C7).copy(alpha = 0.24f),
+                title = when (lang) {
+                    AppLanguage.ARABIC -> "تسجيلاتي وكشف النقاط PDF"
+                    AppLanguage.FRENCH -> "Mes inscriptions & Relevé PDF"
+                    AppLanguage.ENGLISH -> "My Registrations & PDF Transcript"
+                },
+                subtitle = when (lang) {
+                    AppLanguage.ARABIC -> "عرض كل السنوات الجامعية وتصدير PDF رسمي"
+                    AppLanguage.FRENCH -> "Historique des années & export PDF"
+                    AppLanguage.ENGLISH -> "Browse all years & export A4 PDF"
+                },
+                testTag = "home_quick_registrations",
+                onClick = { onOpenSubScreen(DarajaSubScreen.REGISTRATIONS) }
+            )
+
+            // 4. School / Enrollment Certificate PDF
+            OtherServiceItemCard(
+                icon = Icons.Rounded.Description,
+                badgeTopColor = Color(0xFFFB7185),
+                badgeBottomColor = Color(0xFFBE2F4A),
+                borderColor = Color(0xFFFB7185).copy(alpha = 0.26f),
+                title = when (lang) {
+                    AppLanguage.ARABIC -> "شهادة التسجيل / شهادة مدرسية PDF"
+                    AppLanguage.FRENCH -> "Certificat de scolarité PDF"
+                    AppLanguage.ENGLISH -> "Enrollment Certificate PDF"
+                },
+                subtitle = when (lang) {
+                    AppLanguage.ARABIC -> "معاينة وتنزيل شهادة التسجيل بصيغة A4"
+                    AppLanguage.FRENCH -> "Aperçu & téléchargement PDF A4"
+                    AppLanguage.ENGLISH -> "Preview & download A4 certificate PDF"
+                },
+                testTag = "home_quick_enrollment_certificate",
+                onClick = { onOpenSubScreen(DarajaSubScreen.ENROLLMENT_CERTIFICATE) }
+            )
+        }
+    }
+}
+
+@Composable
+private fun OtherServiceItemCard(
+    icon: ImageVector,
+    badgeTopColor: Color,
+    badgeBottomColor: Color,
+    borderColor: Color,
+    title: String,
+    subtitle: String,
+    testTag: String,
+    onClick: () -> Unit,
+    backgroundColor: Color? = null
+) {
+    val palette = LocalDarajaPalette.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+
+    val scale by animateFloatAsState(
+        targetValue = if (isPressed) 0.97f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
+        label = "other_service_card_scale"
+    )
+
+    val shape = RoundedCornerShape(22.dp)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .scale(scale)
+            .clip(shape)
+            .background(backgroundColor ?: palette.surface)
+            .border(BorderStroke(1.25.dp, borderColor), shape)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = androidx.compose.material3.ripple(color = palette.green.copy(alpha = 0.14f)),
+                onClick = onClick
+            )
+            .padding(horizontal = 16.dp, vertical = 16.dp)
+            .testTag(testTag),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Daraja3DIconBadge(
+            icon = icon,
+            topColor = badgeTopColor,
+            bottomColor = badgeBottomColor,
+            size = 48.dp,
+            cornerRadius = 16.dp,
+            iconSize = 24.dp,
+            elevation = 7.dp
+        )
+
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall.copy(
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 15.5.sp
+                ),
+                color = palette.ink,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontWeight = FontWeight.Medium
+                ),
+                color = palette.muted,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+
+        Icon(
+            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+            contentDescription = null,
+            tint = palette.muted,
+            modifier = Modifier.size(22.dp)
+        )
+    }
+}

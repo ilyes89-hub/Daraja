@@ -670,6 +670,13 @@ fun DarajaRootApp(
                                     )
                                 }
 
+                                DarajaSubScreen.OTHER_SERVICES -> {
+                                    com.example.ui.screens.OtherServicesScreen(
+                                        onOpenSubScreen = viewModel::openSubScreen,
+                                        onBack = viewModel::closeSubScreen
+                                    )
+                                }
+
                                 DarajaSubScreen.SERVER_CONTRACT_AUDIT -> {
                                     ServerContractAuditSubScreen(
                                         onBack = viewModel::closeSubScreen
