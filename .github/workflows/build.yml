@@ -22,26 +22,31 @@ jobs:
 
       - name: Resolve versionName and versionCode
         id: version
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
         run: |
-          if [ "${{ github.event_name }}" = "release" ]; then
-            RAW_TAG="${{ github.event.release.tag_name }}"
-          elif [ "${{ github.ref_type }}" = "tag" ]; then
-            RAW_TAG="${{ github.ref_name }}"
+          if [ "$EVENT_NAME" = "release" ] && [ -n "$RELEASE_TAG" ]; then
+            RAW_TAG="$RELEASE_TAG"
+          elif [ "$REF_TYPE" = "tag" ] && [ -n "$REF_NAME" ]; then
+            RAW_TAG="$REF_NAME"
           else
             RAW_TAG=$(git describe --tags --abbrev=0 --match "v*" 2>/dev/null || echo "v1.2.2")
           fi
 
-          CLEAN_VER=$(echo "$RAW_TAG" | sed -E 's/^[vV]//' | tr -d '[:space:]')
+          CLEAN_VER=$(printf '%s' "$RAW_TAG" | sed -E 's/^[vV]//' | tr -d '[:space:]')
           if [ -z "$CLEAN_VER" ]; then
             RAW_TAG="v1.2.2"
             CLEAN_VER="1.2.2"
           fi
 
           IFS='.' read -r MAJOR MINOR PATCH <<< "$CLEAN_VER"
-          MAJOR=$(echo "${MAJOR:-0}" | grep -oE '^[0-9]+' || echo 0)
-          MINOR=$(echo "${MINOR:-0}" | grep -oE '^[0-9]+' || echo 0)
-          PATCH=$(echo "${PATCH:-0}" | grep -oE '^[0-9]+' || echo 0)
-          VER_CODE=$(( MAJOR * 10000 + MINOR * 100 + PATCH ))
+          MAJOR=$(printf '%s' "${MAJOR:-0}" | grep -oE '^[0-9]+' || echo 0)
+          MINOR=$(printf '%s' "${MINOR:-0}" | grep -oE '^[0-9]+' || echo 0)
+          PATCH=$(printf '%s' "${PATCH:-0}" | grep -oE '^[0-9]+' || echo 0)
+          VER_CODE=$(( 10#$MAJOR * 10000 + 10#$MINOR * 100 + 10#$PATCH ))
 
           echo "Building Daraja APK -> raw_tag=$RAW_TAG | versionName=$CLEAN_VER | versionCode=$VER_CODE"
           echo "raw_tag=$RAW_TAG" >> "$GITHUB_OUTPUT"
@@ -70,16 +75,26 @@ jobs:
         run: chmod +x gradlew
 
       - name: Build Debug APK (Version-Stamped)
+        env:
+          VERSION_NAME: ${{ steps.version.outputs.version_name }}
+          VERSION_CODE: ${{ steps.version.outputs.version_code }}
         run: |
-          echo "Stamping APK with versionName=${{ steps.version.outputs.version_name }} and versionCode=${{ steps.version.outputs.version_code }}"
+          echo "Stamping APK with versionName=$VERSION_NAME and versionCode=$VERSION_CODE"
           ./gradlew assembleDebug --no-daemon \
-            -PappVersionName="${{ steps.version.outputs.version_name }}" \
-            -PappVersionCode="${{ steps.version.outputs.version_code }}"
+            -PappVersionName="$VERSION_NAME" \
+            -PappVersionCode="$VERSION_CODE"
 
       - name: Name stamped APK
+        env:
+          VERSION_NAME: ${{ steps.version.outputs.version_name }}
         run: |
           mkdir -p dist
-          cp app/build/outputs/apk/debug/*.apk "dist/Daraja-${{ steps.version.outputs.version_name }}.apk"
+          APK_PATH=$(find app/build/outputs/apk/debug -maxdepth 1 -name '*.apk' | head -n 1)
+          if [ -z "$APK_PATH" ]; then
+            echo "No APK found in app/build/outputs/apk/debug" >&2
+            exit 1
+          fi
+          cp "$APK_PATH" "dist/Daraja-$VERSION_NAME.apk"
           ls -lh dist/
 
       - name: Upload APK Artifact
