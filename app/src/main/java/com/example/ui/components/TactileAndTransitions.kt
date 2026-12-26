@@ -212,6 +212,58 @@ fun Modifier.darajaTactileScale(
 }
 
 /**
+ * Complete tactile click modifier:
+ * - Spring press physics (`scale = 0.965f`, `translationY = 2.dp`)
+ * - Real Android haptic feedback (`HapticFeedbackType.TextHandleMove`) + soft click sound (`SoundEffectConstants.CLICK`)
+ * - Automatically gated by `LocalTactileFeedbackEnabled` ("الصوت والاهتزاز اللمسي" in Settings)
+ */
+fun Modifier.darajaTactile(
+    enabled: Boolean = true,
+    pressedScale: Float = 0.965f,
+    pressedOffsetY: Dp = 2.dp,
+    playSound: Boolean = true,
+    rippleColor: Color = Color.Unspecified,
+    onClick: (() -> Unit)? = null
+): Modifier = composed {
+    val interactionSource = remember { MutableInteractionSource() }
+    val palette = LocalDarajaPalette.current
+    val tactileEnabled = LocalTactileFeedbackEnabled.current
+    val haptics = LocalHapticFeedback.current
+    val view = LocalView.current
+    val resolvedRipple = if (rippleColor != Color.Unspecified) rippleColor else palette.green.copy(alpha = 0.14f)
+
+    this
+        .darajaTactileScale(
+            interactionSource = interactionSource,
+            pressedScale = pressedScale,
+            pressedOffsetY = pressedOffsetY
+        )
+        .let { base ->
+            if (onClick != null) {
+                base.clickable(
+                    enabled = enabled,
+                    interactionSource = interactionSource,
+                    indication = androidx.compose.material3.ripple(color = resolvedRipple)
+                ) {
+                    if (tactileEnabled) {
+                        runCatching {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        }
+                        if (playSound) {
+                            runCatching {
+                                view.playSoundEffect(SoundEffectConstants.CLICK)
+                            }
+                        }
+                    }
+                    onClick()
+                }
+            } else {
+                base
+            }
+        }
+}
+
+/**
  * Circular theme reveal wave state triggered from the exact tap coordinates of the theme toggle.
  */
 @Immutable
@@ -229,7 +281,7 @@ val LocalThemeWaveTrigger = staticCompositionLocalOf<(origin: Offset, switchingT
  * Renders the silky 950ms circular reveal wave + glowing emerald halo ring expanding from the tap point.
  */
 @Composable
-fun ThemeWaveOverlay(
+fun CircularThemeWave(
     event: ThemeWaveEvent?,
     onFinished: (Long) -> Unit,
     modifier: Modifier = Modifier
@@ -246,42 +298,49 @@ fun ThemeWaveOverlay(
     }
 
     val waveColor = if (event.switchingToDark) Color(0xFF0A1611) else Color(0xFFF4F9F6)
-    val haloColor = if (event.switchingToDark) Color(0xFF10B981) else Color(0xFFA7F3D0)
+    val haloColor = if (event.switchingToDark) Color(0xFF34D399) else Color(0xFF10B981)
 
     Canvas(modifier = modifier.fillMaxSize()) {
         val p = progress.value
         val maxRadius = hypot(
             maxOf(event.originInRoot.x, size.width - event.originInRoot.x),
             maxOf(event.originInRoot.y, size.height - event.originInRoot.y)
-        ) * 1.15f
+        ) * 1.18f
         val radius = maxRadius * p
-        val fadeOutAlpha = (1f - ((p - 0.55f) / 0.45f).coerceIn(0f, 1f))
+        val fadeOutAlpha = (1f - ((p - 0.50f) / 0.50f).coerceIn(0f, 1f))
 
-        // Translucent expanding wash
+        // Translucent expanding reveal wash
         drawCircle(
-            color = waveColor.copy(alpha = 0.28f * fadeOutAlpha),
+            color = waveColor.copy(alpha = 0.34f * fadeOutAlpha),
             radius = radius,
             center = event.originInRoot
         )
 
-        // Glowing leading halo ring
-        val ringAlpha = (1f - p).coerceIn(0f, 1f) * 0.72f
+        // Glowing leading emerald/white halo ring
+        val ringAlpha = (1f - p).coerceIn(0f, 1f) * 0.85f
         if (ringAlpha > 0.01f) {
             drawCircle(
-                color = haloColor.copy(alpha = ringAlpha),
+                color = haloColor.copy(alpha = ringAlpha * 0.85f),
                 radius = radius,
                 center = event.originInRoot,
-                style = Stroke(width = (32.dp.toPx() * (1f - p * 0.65f)).coerceAtLeast(4f))
+                style = Stroke(width = (36.dp.toPx() * (1f - p * 0.68f)).coerceAtLeast(4f))
             )
             drawCircle(
-                color = Color.White.copy(alpha = ringAlpha * 0.45f),
-                radius = (radius - 6.dp.toPx()).coerceAtLeast(1f),
+                color = Color.White.copy(alpha = ringAlpha * 0.65f),
+                radius = (radius - 5.dp.toPx()).coerceAtLeast(1f),
                 center = event.originInRoot,
-                style = Stroke(width = 2.dp.toPx())
+                style = Stroke(width = 2.5.dp.toPx())
             )
         }
     }
 }
+
+@Composable
+fun ThemeWaveOverlay(
+    event: ThemeWaveEvent?,
+    onFinished: (Long) -> Unit,
+    modifier: Modifier = Modifier
+) = CircularThemeWave(event = event, onFinished = onFinished, modifier = modifier)
 
 /**
  * Animated circular theme toggle button with 550ms spring overshoot pop-spin
@@ -303,9 +362,9 @@ fun ThemeToggleSpinButton(
 
     val rotation by animateFloatAsState(
         targetValue = spinCount * 360f,
-        animationSpec = spring(
-            dampingRatio = 0.52f,
-            stiffness = 260f
+        animationSpec = tween(
+            durationMillis = 550,
+            easing = CubicBezierEasing(0.34f, 1.56f, 0.64f, 1f)
         ),
         label = "theme_icon_spin"
     )

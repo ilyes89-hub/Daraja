@@ -402,20 +402,20 @@ fun MealsScreen(
             val isManualSelected = activeSection == 0
             val isAutoSelected = activeSection == 1
 
-            Surface(
-                shape = RoundedCornerShape(22.dp),
-                color = if (isManualSelected) palette.greenSoft else palette.surface.copy(alpha = 1f),
-                border = BorderStroke(
-                    width = if (isManualSelected) 2.dp else 1.dp,
-                    color = if (isManualSelected) palette.green else palette.border
-                ),
+            com.example.ui.components.DarajaGlassCard(
+                cornerRadius = 22.dp,
+                contentPadding = 0.dp,
+                backgroundColorOverride = if (isManualSelected) palette.greenSoft else palette.surface,
+                borderColorOverride = if (isManualSelected) palette.green else palette.border,
+                onClick = { activeSection = 0 },
                 modifier = Modifier
                     .weight(1f)
-                    .clickable { activeSection = 0 }
                     .testTag("meals_mode_manual_card")
             ) {
                 Column(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 14.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
@@ -453,20 +453,20 @@ fun MealsScreen(
                 }
             }
 
-            Surface(
-                shape = RoundedCornerShape(22.dp),
-                color = if (isAutoSelected) palette.greenSoft else palette.surface.copy(alpha = 1f),
-                border = BorderStroke(
-                    width = if (isAutoSelected) 2.dp else 1.dp,
-                    color = if (isAutoSelected) palette.green else palette.border
-                ),
+            com.example.ui.components.DarajaGlassCard(
+                cornerRadius = 22.dp,
+                contentPadding = 0.dp,
+                backgroundColorOverride = if (isAutoSelected) palette.greenSoft else palette.surface,
+                borderColorOverride = if (isAutoSelected) palette.green else palette.border,
+                onClick = { activeSection = 1 },
                 modifier = Modifier
                     .weight(1f)
-                    .clickable { activeSection = 1 }
                     .testTag("meals_mode_auto_card")
             ) {
                 Column(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 14.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {

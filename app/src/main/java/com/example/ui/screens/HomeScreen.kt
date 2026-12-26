@@ -1,13 +1,11 @@
 package com.example.ui.screens
 
-import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -30,18 +28,18 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Restaurant
 import androidx.compose.material.icons.rounded.School
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -51,16 +49,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.animation.core.Animatable
-import androidx.compose.runtime.LaunchedEffect
 import com.example.api.Enrollment
 import com.example.i18n.AppLanguage
 import com.example.i18n.BidiText
-import com.example.ui.components.Daraja3DIconBadge
+import com.example.ui.components.DarajaGlassCard
 import com.example.ui.components.DarajaSpatialEasing
 import com.example.ui.components.DarajaTab
-import com.example.ui.components.darajaTactileScale
-import com.example.ui.components.rememberDarajaTactileController
+import com.example.ui.components.darajaTactile
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.LocalDarajaPalette
 import com.example.ui.theme.LocalDarajaStrings
@@ -69,12 +64,11 @@ import com.example.viewmodel.DarajaUiState
 import kotlinx.coroutines.delay
 
 /**
- * Streamlined Minimal Home Dashboard:
- * Displays ONLY:
- * - Short welcome greeting ("مرحباً بك في درجة") with student's short name if available + refresh button
- *   (compact top header "درجة | Daraja" + connection badge sits right above in MainActivity)
- * - Clean 2-column grid of the 6 essential service shortcuts (Results, Exams, Timetable,
- *   Student Card, Transport, Meals/Catering). All detailed metrics/lists stay inside their screens.
+ * Pearl-Mint / Obsidian-Emerald Home Dashboard matching the HTML prototype:
+ * - Short welcome greeting + student short name + tactile frosted refresh button
+ * - Live GPA summary glass banner bound strictly to PROGRES `uiState.annualSummary`
+ * - Clean 2x3 grid with exact 54x54.dp (18.dp radius) soft-3D neumorphic icon tiles
+ * - Single "خدمات أخرى" glass card below the 2x3 grid
  */
 @Composable
 fun HomeScreen(
@@ -92,6 +86,7 @@ fun HomeScreen(
 
     val basic = uiState.basicInfo
     val detailed = uiState.detailedInfo
+    val annual = uiState.annualSummary
 
     val greetingTitle = when (lang) {
         AppLanguage.ARABIC -> "مرحباً بك في درجة"
@@ -105,6 +100,32 @@ fun HomeScreen(
             detailed != null -> if (isArabic) detailed.individuPrenomArabe else detailed.individuPrenomLatin
             else -> ""
         }.trim()
+    }
+
+    val liveGpaText = annual?.moyenne?.rawText?.takeIf { it.isNotBlank() } ?: "—"
+    val liveCreditsText = annual?.creditAcquis?.rawText?.takeIf { it.isNotBlank() } ?: "—"
+    val liveDecisionText = if (isArabic) {
+        annual?.typeDecisionLibelleAr?.takeIf { it.isNotBlank() }
+            ?: annual?.typeDecisionLibelleFr?.takeIf { it.isNotBlank() }
+    } else {
+        annual?.typeDecisionLibelleFr?.takeIf { it.isNotBlank() }
+            ?: annual?.typeDecisionLibelleAr?.takeIf { it.isNotBlank() }
+    }
+
+    val gpaTitle = when (lang) {
+        AppLanguage.ARABIC -> "المعدل السنوي • الرصيد $liveCreditsText"
+        AppLanguage.FRENCH -> "Moyenne annuelle • Crédits $liveCreditsText"
+        AppLanguage.ENGLISH -> "Annual GPA • Credits $liveCreditsText"
+    }
+    val gpaSubtitle = liveDecisionText ?: when (lang) {
+        AppLanguage.ARABIC -> "اضغط لعرض كشوف النقاط التفصيلية"
+        AppLanguage.FRENCH -> "Appuyez pour voir vos relevés"
+        AppLanguage.ENGLISH -> "Tap to view full transcripts"
+    }
+    val detailsLabel = when (lang) {
+        AppLanguage.ARABIC -> "التفاصيل"
+        AppLanguage.FRENCH -> "Détails"
+        AppLanguage.ENGLISH -> "Details"
     }
 
     val serviceGradesTitle = when (lang) {
@@ -171,7 +192,7 @@ fun HomeScreen(
 
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(20.dp)
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         // Minimal Greeting Header
         Row(
@@ -183,13 +204,13 @@ fun HomeScreen(
         ) {
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+                verticalArrangement = Arrangement.spacedBy(3.dp)
             ) {
                 Text(
                     text = greetingTitle,
                     style = MaterialTheme.typography.headlineMedium.copy(
-                        fontSize = 26.sp,
-                        lineHeight = 34.sp,
+                        fontSize = 25.sp,
+                        lineHeight = 32.sp,
                         fontWeight = FontWeight.ExtraBold
                     ),
                     color = palette.ink
@@ -198,7 +219,7 @@ fun HomeScreen(
                     Text(
                         text = BidiText.auto(shortStudentName),
                         style = MaterialTheme.typography.titleMedium.copy(
-                            fontSize = 17.sp,
+                            fontSize = 16.sp,
                             fontWeight = FontWeight.SemiBold
                         ),
                         color = palette.muted,
@@ -208,35 +229,132 @@ fun HomeScreen(
                 }
             }
 
-            IconButton(
-                onClick = onRefresh,
-                modifier = Modifier.testTag("refresh_progres_button")
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(46.dp)
+                    .shadow(
+                        elevation = if (palette.isDark) 8.dp else 5.dp,
+                        shape = RoundedCornerShape(16.dp),
+                        ambientColor = palette.greenGlow.copy(alpha = 0.16f)
+                    )
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(palette.glassCardStrong)
+                    .border(BorderStroke(1.dp, palette.border), RoundedCornerShape(16.dp))
+                    .darajaTactile(onClick = onRefresh)
+                    .testTag("refresh_progres_button")
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Refresh,
+                    contentDescription = strings.refreshData,
+                    tint = palette.green,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
+        }
+
+        // Live GPA Summary Glass Banner (strictly bound to official PROGRES annualSummary)
+        val bannerBloom = remember { Animatable(0f) }
+        LaunchedEffect(Unit) {
+            bannerBloom.animateTo(1f, tween(durationMillis = 420, easing = DarajaSpatialEasing))
+        }
+        DarajaGlassCard(
+            cornerRadius = 24.dp,
+            contentPadding = 14.dp,
+            elevation = 8.dp,
+            onClick = { onNavigateTab(DarajaTab.GRADES) },
+            modifier = Modifier
+                .fillMaxWidth()
+                .graphicsLayer {
+                    alpha = bannerBloom.value
+                    translationY = (1f - bannerBloom.value) * 20f
+                }
+                .testTag("home_gpa_summary_banner")
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .size(44.dp)
+                        .size(width = 66.dp, height = 50.dp)
                         .shadow(
-                            elevation = if (palette.isDark) 8.dp else 4.dp,
+                            elevation = 6.dp,
                             shape = RoundedCornerShape(16.dp),
-                            ambientColor = palette.greenGlow.copy(alpha = 0.14f)
+                            ambientColor = palette.greenGlow.copy(alpha = 0.35f)
                         )
                         .clip(RoundedCornerShape(16.dp))
-                        .background(palette.surface2)
-                        .border(BorderStroke(1.dp, palette.border), RoundedCornerShape(16.dp))
+                        .background(
+                            Brush.linearGradient(
+                                colors = listOf(palette.greenLight, palette.greenDark)
+                            )
+                        )
+                        .border(
+                            1.dp,
+                            Color.White.copy(alpha = 0.40f),
+                            RoundedCornerShape(16.dp)
+                        )
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Refresh,
-                        contentDescription = strings.refreshData,
-                        tint = palette.green,
-                        modifier = Modifier.size(22.dp)
+                    Text(
+                        text = BidiText.ltr(liveGpaText),
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 18.sp
+                        ),
+                        color = Color.White,
+                        maxLines = 1
+                    )
+                }
+
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    Text(
+                        text = gpaTitle,
+                        style = MaterialTheme.typography.titleSmall.copy(
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 14.sp
+                        ),
+                        color = palette.ink,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = BidiText.auto(gpaSubtitle),
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontWeight = FontWeight.Medium
+                        ),
+                        color = palette.muted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(palette.greenSoft)
+                        .border(1.dp, palette.green.copy(alpha = 0.24f), RoundedCornerShape(999.dp))
+                        .padding(horizontal = 12.dp, vertical = 7.dp)
+                ) {
+                    Text(
+                        text = detailsLabel,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontWeight = FontWeight.Bold
+                        ),
+                        color = palette.green,
+                        maxLines = 1
                     )
                 }
             }
         }
 
         // Clean 2-column grid of the 6 essential university service shortcuts
-        // with uniform 54×54.dp (18.dp radius) soft-3D neumorphic icon tiles
+        // with exact 54x54.dp (18.dp radius) soft-3D neumorphic icon tiles
         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -244,8 +362,8 @@ fun HomeScreen(
             ) {
                 DarajaServiceCard(
                     icon = Icons.Rounded.School,
-                    badgeTopColor = Color(0xFF34D399),
-                    badgeBottomColor = Color(0xFF047857),
+                    iconTint = if (palette.isDark) Color(0xFF6EE7B7) else Color(0xFF047857),
+                    accentGlow = Color(0xFF10B981),
                     title = serviceGradesTitle,
                     subtitle = serviceGradesSub,
                     staggerIndex = 0,
@@ -255,8 +373,8 @@ fun HomeScreen(
                 )
                 DarajaServiceCard(
                     icon = Icons.Rounded.EventNote,
-                    badgeTopColor = Color(0xFFA78BFA),
-                    badgeBottomColor = Color(0xFF6D28D9),
+                    iconTint = if (palette.isDark) Color(0xFFC4B5FD) else Color(0xFF6D28D9),
+                    accentGlow = Color(0xFF8B5CF6),
                     title = serviceExamsTitle,
                     subtitle = serviceExamsSub,
                     staggerIndex = 1,
@@ -271,8 +389,8 @@ fun HomeScreen(
             ) {
                 DarajaServiceCard(
                     icon = Icons.Rounded.CalendarMonth,
-                    badgeTopColor = Color(0xFF38BDF8),
-                    badgeBottomColor = Color(0xFF0369A1),
+                    iconTint = if (palette.isDark) Color(0xFF7DD3FC) else Color(0xFF0369A1),
+                    accentGlow = Color(0xFF0EA5E9),
                     title = serviceTimetableTitle,
                     subtitle = serviceTimetableSub,
                     staggerIndex = 2,
@@ -282,8 +400,8 @@ fun HomeScreen(
                 )
                 DarajaServiceCard(
                     icon = Icons.Rounded.Badge,
-                    badgeTopColor = palette.greenLight,
-                    badgeBottomColor = palette.greenDark,
+                    iconTint = palette.green,
+                    accentGlow = palette.greenLight,
                     title = serviceCardTitle,
                     subtitle = serviceCardSub,
                     staggerIndex = 3,
@@ -298,8 +416,8 @@ fun HomeScreen(
             ) {
                 DarajaServiceCard(
                     icon = Icons.Rounded.DirectionsBus,
-                    badgeTopColor = Color(0xFF2DD4BF),
-                    badgeBottomColor = Color(0xFF0F766E),
+                    iconTint = if (palette.isDark) Color(0xFF5EEAD4) else Color(0xFF0F766E),
+                    accentGlow = Color(0xFF14B8A6),
                     title = serviceTransportTitle,
                     subtitle = serviceTransportSub,
                     staggerIndex = 4,
@@ -309,8 +427,8 @@ fun HomeScreen(
                 )
                 DarajaServiceCard(
                     icon = Icons.Rounded.Restaurant,
-                    badgeTopColor = Color(0xFFFBBF24),
-                    badgeBottomColor = Color(0xFFB45309),
+                    iconTint = if (palette.isDark) Color(0xFFFCD34D) else Color(0xFFB45309),
+                    accentGlow = Color(0xFFF59E0B),
                     title = serviceMealsTitle,
                     subtitle = serviceMealsSub,
                     staggerIndex = 5,
@@ -339,6 +457,95 @@ fun HomeScreen(
     }
 }
 
+/**
+ * Exact 54x54.dp (18.dp radius) soft-3D neumorphic icon tile matching `.icon-3d-tile` from the prototype:
+ * - Light: linear-gradient(145deg, White@0.95f -> #E2F3EB@0.72f) + crisp white inner highlight + layered shadow
+ * - Dark: linear-gradient(145deg, #1C3C30@0.90f -> #0C1A14@0.90f) + emerald sheen border + deep shadow
+ */
+@Composable
+private fun Neumorphic3DIconTile(
+    icon: ImageVector,
+    iconTint: Color,
+    accentGlow: Color,
+    modifier: Modifier = Modifier
+) {
+    val palette = LocalDarajaPalette.current
+    val shape = RoundedCornerShape(18.dp)
+
+    val tileBrush = if (palette.isDark) {
+        Brush.linearGradient(
+            colors = listOf(
+                Color(0xFF1C3C30).copy(alpha = 0.90f),
+                Color(0xFF0C1A14).copy(alpha = 0.92f)
+            ),
+            start = Offset(0f, 0f),
+            end = Offset(120f, 120f)
+        )
+    } else {
+        Brush.linearGradient(
+            colors = listOf(
+                Color.White.copy(alpha = 0.96f),
+                Color(0xFFE2F3EB).copy(alpha = 0.78f)
+            ),
+            start = Offset(0f, 0f),
+            end = Offset(120f, 120f)
+        )
+    }
+
+    val borderBrush = if (palette.isDark) {
+        Brush.verticalGradient(
+            colors = listOf(
+                accentGlow.copy(alpha = 0.34f),
+                Color.White.copy(alpha = 0.06f)
+            )
+        )
+    } else {
+        Brush.verticalGradient(
+            colors = listOf(
+                Color.White,
+                Color(0xFFCDE5DA).copy(alpha = 0.65f)
+            )
+        )
+    }
+
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .size(54.dp)
+            .shadow(
+                elevation = if (palette.isDark) 10.dp else 7.dp,
+                shape = shape,
+                ambientColor = accentGlow.copy(alpha = if (palette.isDark) 0.24f else 0.22f),
+                spotColor = Color.Black.copy(alpha = if (palette.isDark) 0.45f else 0.12f)
+            )
+            .clip(shape)
+            .background(tileBrush)
+            .border(BorderStroke(1.2.dp, borderBrush), shape)
+    ) {
+        // Soft top-white inner gloss sheen
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .height(24.dp)
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            Color.White.copy(alpha = if (palette.isDark) 0.10f else 0.72f),
+                            Color.Transparent
+                        )
+                    )
+                )
+        )
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = iconTint,
+            modifier = Modifier.size(26.dp)
+        )
+    }
+}
+
 @Composable
 private fun OtherServicesEntryCard(
     title: String,
@@ -347,94 +554,76 @@ private fun OtherServicesEntryCard(
     onClick: () -> Unit
 ) {
     val palette = LocalDarajaPalette.current
-    val tactile = rememberDarajaTactileController()
-    val interactionSource = remember { MutableInteractionSource() }
     val bloom = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
         delay(staggerIndex * 40L)
         bloom.animateTo(1f, tween(durationMillis = 420, easing = DarajaSpatialEasing))
     }
 
-    val shape = RoundedCornerShape(24.dp)
-    Row(
+    DarajaGlassCard(
+        cornerRadius = 24.dp,
+        contentPadding = 16.dp,
+        borderColorOverride = palette.green.copy(alpha = 0.24f),
+        onClick = onClick,
         modifier = Modifier
             .fillMaxWidth()
             .graphicsLayer {
                 alpha = bloom.value
                 translationY = (1f - bloom.value) * 24f
             }
-            .darajaTactileScale(interactionSource, pressedScale = 0.965f, pressedOffsetY = 2.dp)
-            .shadow(
-                elevation = if (palette.isDark) 10.dp else 6.dp,
-                shape = shape,
-                ambientColor = palette.greenGlow.copy(alpha = 0.14f),
-                spotColor = Color.Black.copy(alpha = if (palette.isDark) 0.34f else 0.08f)
-            )
-            .clip(shape)
-            .background(palette.surface)
-            .border(BorderStroke(1.2.dp, palette.green.copy(alpha = 0.24f)), shape)
-            .clickable(
-                interactionSource = interactionSource,
-                indication = androidx.compose.material3.ripple(color = palette.green.copy(alpha = 0.14f)),
-                onClick = {
-                    tactile.tap()
-                    onClick()
-                }
-            )
-            .padding(horizontal = 16.dp, vertical = 16.dp)
-            .testTag("home_quick_other_services"),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(14.dp)
+            .testTag("home_quick_other_services")
     ) {
-        Daraja3DIconBadge(
-            icon = Icons.Rounded.GridView,
-            topColor = palette.greenLight,
-            bottomColor = palette.greenDark,
-            size = 54.dp,
-            cornerRadius = 18.dp,
-            iconSize = 26.dp,
-            elevation = 8.dp
-        )
-
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(3.dp)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleSmall.copy(
-                    fontWeight = FontWeight.ExtraBold,
-                    fontSize = 15.5.sp
-                ),
-                color = palette.ink,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+            Neumorphic3DIconTile(
+                icon = Icons.Rounded.GridView,
+                iconTint = palette.green,
+                accentGlow = palette.greenLight
             )
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.labelSmall.copy(
-                    fontWeight = FontWeight.Medium
-                ),
-                color = palette.muted,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
+
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall.copy(
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 15.5.sp
+                    ),
+                    color = palette.ink,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontWeight = FontWeight.Medium
+                    ),
+                    color = palette.muted,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            Icon(
+                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                contentDescription = null,
+                tint = palette.muted,
+                modifier = Modifier.size(22.dp)
             )
         }
-
-        Icon(
-            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-            contentDescription = null,
-            tint = palette.muted,
-            modifier = Modifier.size(22.dp)
-        )
     }
 }
 
 @Composable
 private fun DarajaServiceCard(
     icon: ImageVector,
-    badgeTopColor: Color,
-    badgeBottomColor: Color,
+    iconTint: Color,
+    accentGlow: Color,
     title: String,
     subtitle: String,
     staggerIndex: Int,
@@ -443,7 +632,6 @@ private fun DarajaServiceCard(
     modifier: Modifier = Modifier
 ) {
     val palette = LocalDarajaPalette.current
-    val tactile = rememberDarajaTactileController()
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
     val bloom = remember { Animatable(0f) }
@@ -458,31 +646,15 @@ private fun DarajaServiceCard(
         label = "service_card_bar_alpha"
     )
 
-    val shape = RoundedCornerShape(24.dp)
-    Box(
+    DarajaGlassCard(
+        cornerRadius = 24.dp,
+        contentPadding = 0.dp,
+        onClick = onClick,
         modifier = modifier
             .graphicsLayer {
                 alpha = bloom.value
                 translationY = (1f - bloom.value) * 24f
             }
-            .darajaTactileScale(interactionSource, pressedScale = 0.965f, pressedOffsetY = 2.dp)
-            .shadow(
-                elevation = if (palette.isDark) 10.dp else 6.dp,
-                shape = shape,
-                ambientColor = palette.greenGlow.copy(alpha = 0.14f),
-                spotColor = Color.Black.copy(alpha = if (palette.isDark) 0.34f else 0.08f)
-            )
-            .clip(shape)
-            .background(palette.surface)
-            .border(BorderStroke(1.dp, palette.border), shape)
-            .clickable(
-                interactionSource = interactionSource,
-                indication = androidx.compose.material3.ripple(color = palette.green.copy(alpha = 0.16f)),
-                onClick = {
-                    tactile.tap()
-                    onClick()
-                }
-            )
             .testTag(testTag)
     ) {
         Box(
@@ -492,7 +664,7 @@ private fun DarajaServiceCard(
                 .alpha(accentBarAlpha)
                 .background(
                     Brush.horizontalGradient(
-                        colors = listOf(badgeTopColor, badgeBottomColor)
+                        colors = listOf(accentGlow, palette.green)
                     )
                 )
         )
@@ -503,14 +675,10 @@ private fun DarajaServiceCard(
                 .padding(horizontal = 16.dp, vertical = 18.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Daraja3DIconBadge(
+            Neumorphic3DIconTile(
                 icon = icon,
-                topColor = badgeTopColor,
-                bottomColor = badgeBottomColor,
-                size = 54.dp,
-                cornerRadius = 18.dp,
-                iconSize = 26.dp,
-                elevation = 8.dp
+                iconTint = iconTint,
+                accentGlow = accentGlow
             )
 
             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -537,3 +705,4 @@ private fun DarajaServiceCard(
         }
     }
 }
+

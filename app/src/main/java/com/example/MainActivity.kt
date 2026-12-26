@@ -77,11 +77,11 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.i18n.AppLanguage
 import com.example.ui.components.AnimatedInAppUpdateBanner
-import com.example.ui.components.AuroraBackground
+import com.example.ui.components.CircularThemeWave
+import com.example.ui.components.DarajaAmbientBackground
 import com.example.ui.components.DarajaLanguageTransitionOverlay
 import com.example.ui.components.DarajaPermissionHelper
 import com.example.ui.components.DarajaSlowNetworkLoader
-import com.example.ui.components.DarajaSplashScreen
 import com.example.ui.components.DarajaTab
 import com.example.ui.components.DarajaTopHeaderBar
 import com.example.ui.components.FloatingGlassBottomNav
@@ -92,7 +92,6 @@ import com.example.ui.components.PermissionOnboardingBottomSheet
 import com.example.ui.components.SpatialScreenTransition
 import com.example.ui.components.TactilePreferences
 import com.example.ui.components.ThemeWaveEvent
-import com.example.ui.components.ThemeWaveOverlay
 import com.example.ui.components.UpdateSuccessDialog
 import com.example.ui.components.WhatsNewBottomSheet
 import com.example.updates.AppUpdateCheckScheduler
@@ -104,11 +103,11 @@ import kotlinx.coroutines.delay
 import com.example.ui.screens.AcademicDebtsSubScreen
 import com.example.ui.screens.AcademicDischargeSubScreen
 import com.example.ui.screens.AppLockOverlayScreen
+import com.example.ui.screens.EntryOverlay
 import com.example.ui.screens.EstimatedAverageSubScreen
 import com.example.ui.screens.ExamsScreen
 import com.example.ui.screens.GradesScreen
 import com.example.ui.screens.HomeScreen
-import com.example.ui.screens.LoginScreen
 import com.example.ui.screens.MealsScreen
 import com.example.ui.screens.ServerContractAuditSubScreen
 import com.example.ui.screens.SettingsScreen
@@ -275,6 +274,7 @@ fun DarajaRootApp(
 ) {
     var selectedTab by rememberSaveable { mutableStateOf(DarajaTab.HOME) }
     var showSplash by rememberSaveable { mutableStateOf(true) }
+    var replayingEntryOverlay by rememberSaveable { mutableStateOf(false) }
     var showAutoSlowLoader by remember { mutableStateOf(false) }
     var isAutoLoaderOffline by remember { mutableStateOf(false) }
     var dismissedLoaderForCurrentRequest by remember { mutableStateOf(false) }
@@ -489,13 +489,9 @@ fun DarajaRootApp(
         LocalTactileFeedbackEnabled provides tactileFeedbackEnabled,
         LocalThemeWaveTrigger provides handleThemeWaveTrigger
     ) {
-    AuroraBackground {
+    DarajaAmbientBackground {
         val boundaryError = uiState.globalErrorBoundaryMessage
         when {
-            showSplash && boundaryError == null -> {
-                DarajaSplashScreen(onFinished = { showSplash = false })
-            }
-
             boundaryError != null -> {
                 GlobalErrorBoundaryScreen(
                     diagnosticMessage = boundaryError,
@@ -506,6 +502,52 @@ fun DarajaRootApp(
                         }
                     },
                     onSignOutAndReset = viewModel::wipeAllDataAndLogout
+                )
+            }
+
+            replayingEntryOverlay -> {
+                EntryOverlay(
+                    uiState = uiState,
+                    onLogin = { u, p ->
+                        replayingEntryOverlay = false
+                        viewModel.login(u, p)
+                    },
+                    onSelectLanguage = handleSelectLanguage,
+                    onToggleTheme = viewModel::setDarkTheme,
+                    onOpenContractAudit = {
+                        replayingEntryOverlay = false
+                        viewModel.openSubScreen(DarajaSubScreen.SERVER_CONTRACT_AUDIT)
+                    },
+                    startInLoginMode = false,
+                    onSplashComplete = {},
+                    isReplayMode = uiState.isLoggedIn,
+                    onExitReplay = { replayingEntryOverlay = false }
+                )
+            }
+
+            showSplash && !uiState.isLoggedIn -> {
+                EntryOverlay(
+                    uiState = uiState,
+                    onLogin = viewModel::login,
+                    onSelectLanguage = handleSelectLanguage,
+                    onToggleTheme = viewModel::setDarkTheme,
+                    onOpenContractAudit = {
+                        showSplash = false
+                        viewModel.openSubScreen(DarajaSubScreen.SERVER_CONTRACT_AUDIT)
+                    },
+                    startInLoginMode = false,
+                    onSplashComplete = { showSplash = false }
+                )
+            }
+
+            showSplash -> {
+                EntryOverlay(
+                    uiState = uiState,
+                    onLogin = viewModel::login,
+                    onSelectLanguage = handleSelectLanguage,
+                    onToggleTheme = viewModel::setDarkTheme,
+                    startInLoginMode = false,
+                    onSplashComplete = { showSplash = false }
                 )
             }
 
@@ -537,14 +579,16 @@ fun DarajaRootApp(
             }
 
             !uiState.isLoggedIn -> {
-                LoginScreen(
+                EntryOverlay(
                     uiState = uiState,
                     onLogin = viewModel::login,
                     onSelectLanguage = handleSelectLanguage,
                     onToggleTheme = viewModel::setDarkTheme,
                     onOpenContractAudit = {
                         viewModel.openSubScreen(DarajaSubScreen.SERVER_CONTRACT_AUDIT)
-                    }
+                    },
+                    startInLoginMode = true,
+                    onSplashComplete = { showSplash = false }
                 )
             }
 
@@ -780,6 +824,7 @@ fun DarajaRootApp(
                                             },
                                             tactileFeedbackEnabled = tactileFeedbackEnabled,
                                             onToggleTactileFeedback = handleToggleTactileFeedback,
+                                            onReplaySplash = { replayingEntryOverlay = true },
                                             onWipeAndLogout = viewModel::wipeAllDataAndLogout
                                         )
                                     }
@@ -1031,7 +1076,7 @@ fun DarajaRootApp(
         }
 
         // Circular Theme Reveal Wave (950ms silky radial wash from exact tap coordinates)
-        ThemeWaveOverlay(
+        CircularThemeWave(
             event = activeThemeWave,
             onFinished = { finishedId ->
                 if (activeThemeWave?.id == finishedId) {

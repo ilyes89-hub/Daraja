@@ -43,6 +43,7 @@ import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.VolumeUp
@@ -136,6 +137,7 @@ fun SettingsScreen(
     onOpenTimetable: () -> Unit = {},
     tactileFeedbackEnabled: Boolean = true,
     onToggleTactileFeedback: (Boolean) -> Unit = {},
+    onReplaySplash: () -> Unit = {},
     onWipeAndLogout: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -1080,6 +1082,66 @@ fun SettingsScreen(
                         modifier = Modifier.size(22.dp)
                     )
                 }
+
+                HorizontalDivider(thickness = 1.dp, color = palette.border)
+
+                // إعادة شاشة البداية (Replay Splash -> Login Morph)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .clickable {
+                            tactile.tap()
+                            onReplaySplash()
+                        }
+                        .padding(vertical = 4.dp)
+                        .testTag("settings_replay_splash_row"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        com.example.ui.components.Daraja3DIconBadge(
+                            icon = Icons.Rounded.Refresh,
+                            topColor = palette.greenLight,
+                            bottomColor = palette.greenDark,
+                            size = 42.dp,
+                            cornerRadius = 14.dp,
+                            iconSize = 21.dp,
+                            elevation = 5.dp
+                        )
+                        Column {
+                            Text(
+                                text = when (lang) {
+                                    AppLanguage.ARABIC -> "↻ إعادة شاشة البداية"
+                                    AppLanguage.FRENCH -> "↻ Rejouer l'animation d'accueil"
+                                    AppLanguage.ENGLISH -> "↻ Replay Splash Animation"
+                                },
+                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                                color = palette.ink
+                            )
+                            Text(
+                                text = when (lang) {
+                                    AppLanguage.ARABIC -> "معاينة حركة تحوّل الشعار إلى تسجيل الدخول"
+                                    AppLanguage.FRENCH -> "Aperçu du morphing Splash → Connexion"
+                                    AppLanguage.ENGLISH -> "Preview Splash → Login morph transition"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = palette.muted
+                            )
+                        }
+                    }
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
+                        contentDescription = null,
+                        tint = palette.muted,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
             }
         }
 
@@ -1920,7 +1982,7 @@ private fun DarajaPillToggle(
     val thumbOffset by animateDpAsState(
         targetValue = if (checked) 22.dp else 0.dp,
         animationSpec = spring(
-            dampingRatio = 0.62f,
+            dampingRatio = Spring.DampingRatioMediumBouncy,
             stiffness = Spring.StiffnessMedium
         ),
         label = "pill_thumb_offset"

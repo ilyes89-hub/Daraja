@@ -12,10 +12,10 @@ import com.example.i18n.AppLanguage
 import com.example.i18n.AppTranslations
 
 private val DarkDarajaColorScheme = darkColorScheme(
-    primary = Color(0xFF10B981),
-    onPrimary = Color(0xFFECFDF5),
-    secondary = Color(0xFF34D399),
-    onSecondary = Color(0xFF0A1611),
+    primary = Color(0xFF34D399),
+    onPrimary = Color(0xFF0A1611),
+    secondary = Color(0xFF10B981),
+    onSecondary = Color(0xFFECFDF5),
     tertiary = DarkDarajaPalette.skyFg,
     onTertiary = Color(0xFF032336),
     background = DarkDarajaPalette.bgBase,
@@ -24,7 +24,7 @@ private val DarkDarajaColorScheme = darkColorScheme(
     onSurface = DarkDarajaPalette.ink,
     surfaceVariant = Color(0xFF12261D),
     onSurfaceVariant = DarkDarajaPalette.muted,
-    outline = Color(0xFF1F3B2E),
+    outline = Color(0xFF34D399).copy(alpha = 0.22f),
     error = DarkDarajaPalette.roseFg,
     onError = Color(0xFF2D0A0C)
 )
@@ -63,12 +63,12 @@ fun DarajaAuroraTheme(
     val palette = buildDarajaPalette(isDark = darkTheme, accent = accentPalette)
     val colorScheme = if (darkTheme) {
         DarkDarajaColorScheme.copy(
-            primary = palette.deepGreenStart,
-            secondary = palette.green,
+            primary = palette.green,
+            secondary = palette.greenDark,
             background = palette.bgBase,
             surface = palette.surface.copy(alpha = 1f),
             surfaceVariant = palette.surface2.copy(alpha = 1f),
-            outline = palette.border.copy(alpha = 0.28f)
+            outline = palette.border
         )
     } else {
         LightDarajaColorScheme.copy(
@@ -76,7 +76,7 @@ fun DarajaAuroraTheme(
             secondary = palette.greenLight,
             background = palette.bgBase,
             surfaceVariant = palette.bgTint,
-            outline = palette.border.copy(alpha = 0.28f)
+            outline = palette.border
         )
     }
     val strings = AppTranslations.forLanguage(language)

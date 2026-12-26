@@ -111,11 +111,11 @@ fun rememberReducedMotion(): Boolean {
 }
 
 /**
- * Daraja Pearl-Mint (Light) / Obsidian-Emerald (Dark) frosted glass background
- * with 3 soft ambient radial gradient orbs.
+ * Daraja Pearl-Mint (Light) / Obsidian-Emerald (Dark) ambient background
+ * drawing 3 soft radial gradient orbs (emerald, sky blue, deep green) behind all screens.
  */
 @Composable
-fun AuroraBackground(
+fun DarajaAmbientBackground(
     modifier: Modifier = Modifier,
     content: @Composable BoxScope.() -> Unit
 ) {
@@ -132,36 +132,36 @@ fun AuroraBackground(
             val minDim = size.minDimension
 
             if (palette.isDark) {
-                // Orb 1: top-end emerald #34D399 @ 18%
+                // Orb 1: top-end emerald #34D399 @ 19%
                 val c1 = Offset(w * 0.88f, h * 0.08f)
-                val r1 = minDim * 0.88f
+                val r1 = minDim * 0.92f
                 drawCircle(
                     brush = Brush.radialGradient(
-                        colors = listOf(Color(0xFF34D399).copy(alpha = 0.18f), Color.Transparent),
+                        colors = listOf(Color(0xFF34D399).copy(alpha = 0.19f), Color.Transparent),
                         center = c1,
                         radius = r1
                     ),
                     radius = r1,
                     center = c1
                 )
-                // Orb 2: mid-start #10B981 @ 11%
-                val c2 = Offset(w * 0.08f, h * 0.48f)
-                val r2 = minDim * 0.82f
+                // Orb 2: mid-start sky blue #0EA5E9 @ 10%
+                val c2 = Offset(w * 0.08f, h * 0.44f)
+                val r2 = minDim * 0.85f
                 drawCircle(
                     brush = Brush.radialGradient(
-                        colors = listOf(Color(0xFF10B981).copy(alpha = 0.11f), Color.Transparent),
+                        colors = listOf(Color(0xFF0EA5E9).copy(alpha = 0.10f), Color.Transparent),
                         center = c2,
                         radius = r2
                     ),
                     radius = r2,
                     center = c2
                 )
-                // Orb 3: bottom-end sky #0EA5E9 @ 9%
-                val c3 = Offset(w * 0.82f, h * 0.88f)
-                val r3 = minDim * 0.78f
+                // Orb 3: bottom-end deep green #10B981 @ 14%
+                val c3 = Offset(w * 0.84f, h * 0.88f)
+                val r3 = minDim * 0.82f
                 drawCircle(
                     brush = Brush.radialGradient(
-                        colors = listOf(Color(0xFF0EA5E9).copy(alpha = 0.09f), Color.Transparent),
+                        colors = listOf(Color(0xFF10B981).copy(alpha = 0.14f), Color.Transparent),
                         center = c3,
                         radius = r3
                     ),
@@ -169,36 +169,36 @@ fun AuroraBackground(
                     center = c3
                 )
             } else {
-                // Orb 1: top-end emerald #10B981 @ 22%
+                // Orb 1: top-end emerald #10B981 @ 24%
                 val c1 = Offset(w * 0.88f, h * 0.07f)
-                val r1 = minDim * 0.90f
+                val r1 = minDim * 0.94f
                 drawCircle(
                     brush = Brush.radialGradient(
-                        colors = listOf(Color(0xFF10B981).copy(alpha = 0.22f), Color.Transparent),
+                        colors = listOf(Color(0xFF10B981).copy(alpha = 0.24f), Color.Transparent),
                         center = c1,
                         radius = r1
                     ),
                     radius = r1,
                     center = c1
                 )
-                // Orb 2: mid-start sky #0EA5E9 @ 12%
+                // Orb 2: mid-start sky blue #0EA5E9 @ 13%
                 val c2 = Offset(w * 0.06f, h * 0.42f)
-                val r2 = minDim * 0.82f
+                val r2 = minDim * 0.86f
                 drawCircle(
                     brush = Brush.radialGradient(
-                        colors = listOf(Color(0xFF0EA5E9).copy(alpha = 0.12f), Color.Transparent),
+                        colors = listOf(Color(0xFF0EA5E9).copy(alpha = 0.13f), Color.Transparent),
                         center = c2,
                         radius = r2
                     ),
                     radius = r2,
                     center = c2
                 )
-                // Orb 3: bottom-end deep #0D5C3D @ 10%
+                // Orb 3: bottom-end deep green #0D5C3D @ 11%
                 val c3 = Offset(w * 0.84f, h * 0.86f)
-                val r3 = minDim * 0.78f
+                val r3 = minDim * 0.80f
                 drawCircle(
                     brush = Brush.radialGradient(
-                        colors = listOf(Color(0xFF0D5C3D).copy(alpha = 0.10f), Color.Transparent),
+                        colors = listOf(Color(0xFF0D5C3D).copy(alpha = 0.11f), Color.Transparent),
                         center = c3,
                         radius = r3
                     ),
@@ -211,12 +211,66 @@ fun AuroraBackground(
     }
 }
 
+@Composable
+fun AuroraBackground(
+    modifier: Modifier = Modifier,
+    content: @Composable BoxScope.() -> Unit
+) = DarajaAmbientBackground(modifier = modifier, content = content)
+
 /**
- * Frosted Daraja Glass Card:
- * - Default 24.dp radius matching Pearl-Mint / Obsidian-Emerald design system
- * - Crisp glass highlight border (White @ 96% Light / #34D399 @ 22% Dark)
- * - Tactile press physics (0.965f scale + 2.dp Y dip + soft haptic/click when clickable)
+ * Shared frosted Daraja Glass Card:
+ * - RoundedCornerShape(24.dp), glassBg fill, 1.dp glassBorder stroke, 8.dp soft elevation shadow
+ * - Optional tactile press physics (0.965f scale + 2.dp Y dip + real haptic/click sound)
  */
+@Composable
+fun DarajaGlassCard(
+    modifier: Modifier = Modifier,
+    glowColor: Color? = null,
+    cornerRadius: Dp = 24.dp,
+    contentPadding: Dp = 16.dp,
+    elevation: Dp = 8.dp,
+    backgroundColorOverride: Color? = null,
+    backgroundBrush: Brush? = null,
+    borderColorOverride: Color? = null,
+    onClick: (() -> Unit)? = null,
+    content: @Composable BoxScope.() -> Unit
+) {
+    val palette = com.example.ui.theme.LocalDarajaPalette.current
+    val shape = RoundedCornerShape(cornerRadius)
+    val surfaceColor = backgroundColorOverride ?: palette.surface
+    val borderColor = borderColorOverride ?: glowColor ?: palette.border
+
+    val visualCard = modifier
+        .shadow(
+            elevation = if (palette.isDark) (elevation + 2.dp) else elevation,
+            shape = shape,
+            ambientColor = palette.greenGlow.copy(alpha = if (palette.isDark) 0.18f else 0.14f),
+            spotColor = Color.Black.copy(alpha = if (palette.isDark) 0.38f else 0.09f)
+        )
+        .clip(shape)
+        .let { m ->
+            if (backgroundBrush != null) m.background(backgroundBrush)
+            else m.background(surfaceColor)
+        }
+        .border(BorderStroke(1.dp, borderColor), shape = shape)
+
+    val interactiveCard = if (onClick != null) {
+        visualCard.darajaTactile(
+            pressedScale = 0.965f,
+            pressedOffsetY = 2.dp,
+            rippleColor = palette.green.copy(alpha = 0.14f),
+            onClick = onClick
+        )
+    } else {
+        visualCard
+    }
+
+    Box(
+        modifier = interactiveCard.padding(contentPadding),
+        content = content
+    )
+}
+
 @Composable
 fun GlassCard(
     modifier: Modifier = Modifier,
@@ -228,50 +282,17 @@ fun GlassCard(
     borderColorOverride: Color? = null,
     onClick: (() -> Unit)? = null,
     content: @Composable BoxScope.() -> Unit
-) {
-    val palette = com.example.ui.theme.LocalDarajaPalette.current
-    val tactile = rememberDarajaTactileController()
-    val interactionSource = remember { MutableInteractionSource() }
-
-    val shape = RoundedCornerShape(cornerRadius)
-    val surfaceColor = backgroundColorOverride ?: palette.surface
-    val borderColor = borderColorOverride ?: glowColor ?: palette.border
-
-    val baseMod = modifier
-        .let { m ->
-            if (onClick != null) m.darajaTactileScale(interactionSource, pressedScale = 0.965f, pressedOffsetY = 2.dp)
-            else m
-        }
-        .shadow(
-            elevation = if (palette.isDark) 10.dp else 6.dp,
-            shape = shape,
-            ambientColor = palette.greenGlow.copy(alpha = if (palette.isDark) 0.14f else 0.12f),
-            spotColor = Color.Black.copy(alpha = if (palette.isDark) 0.34f else 0.08f)
-        )
-        .clip(shape)
-        .let { m ->
-            if (backgroundBrush != null) m.background(backgroundBrush)
-            else m.background(surfaceColor)
-        }
-        .border(BorderStroke(1.dp, borderColor), shape = shape)
-        .let { m ->
-            if (onClick != null) {
-                m.clickable(
-                    interactionSource = interactionSource,
-                    indication = androidx.compose.material3.ripple(color = palette.green.copy(alpha = 0.14f)),
-                    onClick = {
-                        tactile.tap()
-                        onClick()
-                    }
-                )
-            } else m
-        }
-
-    Box(
-        modifier = baseMod.padding(contentPadding),
-        content = content
-    )
-}
+) = DarajaGlassCard(
+    modifier = modifier,
+    glowColor = glowColor,
+    cornerRadius = cornerRadius,
+    contentPadding = contentPadding,
+    backgroundColorOverride = backgroundColorOverride,
+    backgroundBrush = backgroundBrush,
+    borderColorOverride = borderColorOverride,
+    onClick = onClick,
+    content = content
+)
 
 /**
  * Tinted squircle icon badge (44.dp × 44.dp, 16.dp radius, 22.dp rounded icon).

@@ -333,7 +333,7 @@ fun FloatingGlassBottomNav(
                                     interactionSource = interactionSource,
                                     indication = null
                                 ) {
-                                    tactile.lightTick()
+                                    tactile.tap()
                                     onSelectTab(tab)
                                 }
                                 .testTag(tab.testTagId)
