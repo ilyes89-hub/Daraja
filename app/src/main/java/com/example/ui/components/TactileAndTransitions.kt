@@ -17,7 +17,9 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
@@ -75,9 +77,12 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
@@ -219,7 +224,7 @@ fun Modifier.darajaTactileScale(
  */
 fun Modifier.darajaTactile(
     enabled: Boolean = true,
-    pressedScale: Float = 0.965f,
+    pressedScale: Float = 0.96f,
     pressedOffsetY: Dp = 2.dp,
     playSound: Boolean = true,
     rippleColor: Color = Color.Unspecified,
@@ -612,7 +617,9 @@ fun GlassLanguageDropdownButton(
 }
 
 /**
- * Spatial transition wrapper: gentle fade + vertical rise (18.dp -> 0.dp) + slight scale bloom (0.96f -> 1f).
+ * Spatial transition wrapper:
+ * coordinated 260ms fadeIn/fadeOut + RTL-aware subtle horizontal slide (±18.dp) + gentle scale (0.965f -> 1f)
+ * using CubicBezierEasing(0.22f, 1f, 0.36f, 1f).
  */
 @Composable
 fun <T> SpatialScreenTransition(
@@ -621,25 +628,34 @@ fun <T> SpatialScreenTransition(
     contentKey: (T) -> Any? = { it },
     content: @Composable (T) -> Unit
 ) {
+    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val slidePx = with(LocalDensity.current) { 18.dp.roundToPx() }
+    val enterOffsetX = if (isRtl) -slidePx else slidePx
+    val exitOffsetX = if (isRtl) slidePx else -slidePx
+
     AnimatedContent(
         targetState = targetState,
         modifier = modifier,
         contentKey = contentKey,
         transitionSpec = {
-            (fadeIn(animationSpec = tween(durationMillis = 360, easing = DarajaSpatialEasing)) +
-                slideInVertically(
-                    animationSpec = tween(durationMillis = 420, easing = DarajaSpatialEasing),
-                    initialOffsetY = { (it * 0.045f).toInt().coerceIn(18, 48) }
+            (fadeIn(animationSpec = tween(durationMillis = 260, easing = DarajaSpatialEasing)) +
+                slideInHorizontally(
+                    animationSpec = tween(durationMillis = 320, easing = DarajaSpatialEasing),
+                    initialOffsetX = { enterOffsetX }
                 ) +
                 scaleIn(
                     initialScale = 0.965f,
-                    animationSpec = tween(durationMillis = 420, easing = DarajaSpatialEasing)
+                    animationSpec = tween(durationMillis = 320, easing = DarajaSpatialEasing)
                 ))
                 .togetherWith(
-                    fadeOut(animationSpec = tween(durationMillis = 180, easing = DarajaSpatialEasing)) +
+                    fadeOut(animationSpec = tween(durationMillis = 260, easing = DarajaSpatialEasing)) +
+                        slideOutHorizontally(
+                            animationSpec = tween(durationMillis = 260, easing = DarajaSpatialEasing),
+                            targetOffsetX = { exitOffsetX / 2 }
+                        ) +
                         scaleOut(
                             targetScale = 0.985f,
-                            animationSpec = tween(durationMillis = 180, easing = DarajaSpatialEasing)
+                            animationSpec = tween(durationMillis = 260, easing = DarajaSpatialEasing)
                         )
                 )
         },

@@ -112,7 +112,7 @@ fun rememberReducedMotion(): Boolean {
 
 /**
  * Daraja Pearl-Mint (Light) / Obsidian-Emerald (Dark) ambient background
- * drawing 3 soft radial gradient orbs (emerald, sky blue, deep green) behind all screens.
+ * drawing 3 slow drifting, breathing emerald/mint/sky radial gradient orbs on a single GPU Canvas.
  */
 @Composable
 fun DarajaAmbientBackground(
@@ -120,6 +120,18 @@ fun DarajaAmbientBackground(
     content: @Composable BoxScope.() -> Unit
 ) {
     val palette = com.example.ui.theme.LocalDarajaPalette.current
+    val reducedMotion = rememberReducedMotion()
+    val infinite = rememberInfiniteTransition(label = "ambient_orbs_drift")
+    val drift by infinite.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 12_000, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "ambient_orb_phase"
+    )
+    val phase = if (reducedMotion) 0.5f else drift
 
     Box(
         modifier = modifier
@@ -130,38 +142,39 @@ fun DarajaAmbientBackground(
             val w = size.width
             val h = size.height
             val minDim = size.minDimension
+            val breath = 0.94f + 0.12f * phase
 
             if (palette.isDark) {
-                // Orb 1: top-end emerald #34D399 @ 19%
-                val c1 = Offset(w * 0.88f, h * 0.08f)
-                val r1 = minDim * 0.92f
+                // Orb 1: top-end emerald #34D399 @ 18% drifting gently
+                val c1 = Offset(w * (0.86f - 0.06f * phase), h * (0.07f + 0.05f * phase))
+                val r1 = minDim * 0.90f * breath
                 drawCircle(
                     brush = Brush.radialGradient(
-                        colors = listOf(Color(0xFF34D399).copy(alpha = 0.19f), Color.Transparent),
+                        colors = listOf(Color(0xFF34D399).copy(alpha = 0.18f), Color.Transparent),
                         center = c1,
                         radius = r1
                     ),
                     radius = r1,
                     center = c1
                 )
-                // Orb 2: mid-start sky blue #0EA5E9 @ 10%
-                val c2 = Offset(w * 0.08f, h * 0.44f)
-                val r2 = minDim * 0.85f
+                // Orb 2: mid-start deep mint #10B981 @ 11%
+                val c2 = Offset(w * (0.08f + 0.07f * phase), h * (0.45f - 0.05f * phase))
+                val r2 = minDim * 0.86f * (1.06f - 0.10f * phase)
                 drawCircle(
                     brush = Brush.radialGradient(
-                        colors = listOf(Color(0xFF0EA5E9).copy(alpha = 0.10f), Color.Transparent),
+                        colors = listOf(Color(0xFF10B981).copy(alpha = 0.11f), Color.Transparent),
                         center = c2,
                         radius = r2
                     ),
                     radius = r2,
                     center = c2
                 )
-                // Orb 3: bottom-end deep green #10B981 @ 14%
-                val c3 = Offset(w * 0.84f, h * 0.88f)
-                val r3 = minDim * 0.82f
+                // Orb 3: bottom-end sky #0EA5E9 @ 9%
+                val c3 = Offset(w * (0.84f - 0.05f * phase), h * (0.88f - 0.04f * phase))
+                val r3 = minDim * 0.82f * breath
                 drawCircle(
                     brush = Brush.radialGradient(
-                        colors = listOf(Color(0xFF10B981).copy(alpha = 0.14f), Color.Transparent),
+                        colors = listOf(Color(0xFF0EA5E9).copy(alpha = 0.09f), Color.Transparent),
                         center = c3,
                         radius = r3
                     ),
@@ -169,36 +182,36 @@ fun DarajaAmbientBackground(
                     center = c3
                 )
             } else {
-                // Orb 1: top-end emerald #10B981 @ 24%
-                val c1 = Offset(w * 0.88f, h * 0.07f)
-                val r1 = minDim * 0.94f
+                // Orb 1: top-end emerald #10B981 @ 22% drifting gently
+                val c1 = Offset(w * (0.88f - 0.06f * phase), h * (0.06f + 0.05f * phase))
+                val r1 = minDim * 0.94f * breath
                 drawCircle(
                     brush = Brush.radialGradient(
-                        colors = listOf(Color(0xFF10B981).copy(alpha = 0.24f), Color.Transparent),
+                        colors = listOf(Color(0xFF10B981).copy(alpha = 0.22f), Color.Transparent),
                         center = c1,
                         radius = r1
                     ),
                     radius = r1,
                     center = c1
                 )
-                // Orb 2: mid-start sky blue #0EA5E9 @ 13%
-                val c2 = Offset(w * 0.06f, h * 0.42f)
-                val r2 = minDim * 0.86f
+                // Orb 2: mid-start sky #0EA5E9 @ 12%
+                val c2 = Offset(w * (0.06f + 0.07f * phase), h * (0.42f - 0.05f * phase))
+                val r2 = minDim * 0.86f * (1.06f - 0.10f * phase)
                 drawCircle(
                     brush = Brush.radialGradient(
-                        colors = listOf(Color(0xFF0EA5E9).copy(alpha = 0.13f), Color.Transparent),
+                        colors = listOf(Color(0xFF0EA5E9).copy(alpha = 0.12f), Color.Transparent),
                         center = c2,
                         radius = r2
                     ),
                     radius = r2,
                     center = c2
                 )
-                // Orb 3: bottom-end deep green #0D5C3D @ 11%
-                val c3 = Offset(w * 0.84f, h * 0.86f)
-                val r3 = minDim * 0.80f
+                // Orb 3: bottom-end deep green #0D5C3D @ 10%
+                val c3 = Offset(w * (0.84f - 0.05f * phase), h * (0.86f - 0.04f * phase))
+                val r3 = minDim * 0.80f * breath
                 drawCircle(
                     brush = Brush.radialGradient(
-                        colors = listOf(Color(0xFF0D5C3D).copy(alpha = 0.11f), Color.Transparent),
+                        colors = listOf(Color(0xFF0D5C3D).copy(alpha = 0.10f), Color.Transparent),
                         center = c3,
                         radius = r3
                     ),
@@ -219,8 +232,9 @@ fun AuroraBackground(
 
 /**
  * Shared frosted Daraja Glass Card:
- * - RoundedCornerShape(24.dp), glassBg fill, 1.dp glassBorder stroke, 8.dp soft elevation shadow
- * - Optional tactile press physics (0.965f scale + 2.dp Y dip + real haptic/click sound)
+ * - RoundedCornerShape(24.dp), translucent glass fill, 1.dp directional border (brighter top-left)
+ * - Soft emerald-tinted shadow elevation + subtle top inner specular sheen
+ * - Optional universal press physics (`darajaTactile` 0.96f spring bounce + haptics/sound)
  */
 @Composable
 fun DarajaGlassCard(
@@ -238,25 +252,46 @@ fun DarajaGlassCard(
     val palette = com.example.ui.theme.LocalDarajaPalette.current
     val shape = RoundedCornerShape(cornerRadius)
     val surfaceColor = backgroundColorOverride ?: palette.surface
-    val borderColor = borderColorOverride ?: glowColor ?: palette.border
+    val resolvedBorderBrush = when {
+        borderColorOverride != null -> Brush.linearGradient(
+            colors = listOf(borderColorOverride, borderColorOverride.copy(alpha = borderColorOverride.alpha * 0.55f))
+        )
+        glowColor != null -> Brush.linearGradient(
+            colors = listOf(glowColor, glowColor.copy(alpha = glowColor.alpha * 0.45f))
+        )
+        palette.isDark -> Brush.linearGradient(
+            colors = listOf(
+                Color(0xFF34D399).copy(alpha = 0.30f),
+                Color(0xFF34D399).copy(alpha = 0.14f),
+                Color.White.copy(alpha = 0.05f)
+            )
+        )
+        else -> Brush.linearGradient(
+            colors = listOf(
+                Color.White.copy(alpha = 0.98f),
+                Color.White.copy(alpha = 0.84f),
+                Color(0xFF0D5C3D).copy(alpha = 0.08f)
+            )
+        )
+    }
 
     val visualCard = modifier
         .shadow(
             elevation = if (palette.isDark) (elevation + 2.dp) else elevation,
             shape = shape,
-            ambientColor = palette.greenGlow.copy(alpha = if (palette.isDark) 0.18f else 0.14f),
-            spotColor = Color.Black.copy(alpha = if (palette.isDark) 0.38f else 0.09f)
+            ambientColor = palette.greenGlow.copy(alpha = if (palette.isDark) 0.22f else 0.16f),
+            spotColor = if (palette.isDark) Color.Black.copy(alpha = 0.44f) else Color(0xFF093624).copy(alpha = 0.11f)
         )
         .clip(shape)
         .let { m ->
             if (backgroundBrush != null) m.background(backgroundBrush)
             else m.background(surfaceColor)
         }
-        .border(BorderStroke(1.dp, borderColor), shape = shape)
+        .border(BorderStroke(1.dp, resolvedBorderBrush), shape = shape)
 
     val interactiveCard = if (onClick != null) {
         visualCard.darajaTactile(
-            pressedScale = 0.965f,
+            pressedScale = 0.96f,
             pressedOffsetY = 2.dp,
             rippleColor = palette.green.copy(alpha = 0.14f),
             onClick = onClick
@@ -265,10 +300,27 @@ fun DarajaGlassCard(
         visualCard
     }
 
-    Box(
-        modifier = interactiveCard.padding(contentPadding),
-        content = content
-    )
+    Box(modifier = interactiveCard) {
+        // Subtle top inner specular sheen matching prototype inset highlight
+        Box(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .height(22.dp)
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            Color.White.copy(alpha = if (palette.isDark) 0.07f else 0.55f),
+                            Color.Transparent
+                        )
+                    )
+                )
+        )
+        Box(
+            modifier = Modifier.padding(contentPadding),
+            content = content
+        )
+    }
 }
 
 @Composable

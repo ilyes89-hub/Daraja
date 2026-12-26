@@ -133,20 +133,18 @@ fun FloatingGlassBottomNav(
         label = "daraja_nav_offset"
     )
 
-    // Liquid morph stretch on tab change (scaleX 1.12, scaleY 0.92 -> settle)
+    // Liquid morph stretch on tab change (peaks 1.12x / 0.92y at 240ms mid-flight of the 480ms glide -> spring settle)
     val morphX = remember { Animatable(1f) }
     val morphY = remember { Animatable(1f) }
     LaunchedEffect(selectedTab) {
         if (reducedMotion) return@LaunchedEffect
         launch {
-            morphX.animateTo(1.12f, tween(160, easing = DarajaSpatialEasing))
-            morphX.animateTo(0.98f, tween(140, easing = DarajaSpatialEasing))
-            morphX.animateTo(1f, spring(dampingRatio = 0.68f, stiffness = Spring.StiffnessMedium))
+            morphX.animateTo(1.12f, tween(240, easing = DarajaSpatialEasing))
+            morphX.animateTo(1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium))
         }
         launch {
-            morphY.animateTo(0.92f, tween(160, easing = DarajaSpatialEasing))
-            morphY.animateTo(1.03f, tween(140, easing = DarajaSpatialEasing))
-            morphY.animateTo(1f, spring(dampingRatio = 0.68f, stiffness = Spring.StiffnessMedium))
+            morphY.animateTo(0.92f, tween(240, easing = DarajaSpatialEasing))
+            morphY.animateTo(1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium))
         }
     }
 

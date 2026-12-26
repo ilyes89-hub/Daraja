@@ -991,16 +991,16 @@ fun DarajaLanguageTransitionOverlay(
                     .clip(CircleShape)
                     .background(Color(0xFF10B981).copy(alpha = if (palette.isDark) 0.24f else 0.22f))
             )
-            Surface(
-                color = palette.surface2,
-                shape = RoundedCornerShape(30.dp),
-                border = BorderStroke(1.2.dp, palette.border),
-                shadowElevation = 20.dp
+            DarajaGlassCard(
+                cornerRadius = 30.dp,
+                contentPadding = 30.dp,
+                elevation = 18.dp,
+                backgroundColorOverride = palette.glassCardStrong
             ) {
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(14.dp),
-                    modifier = Modifier.padding(horizontal = 38.dp, vertical = 30.dp)
+                    modifier = Modifier.padding(horizontal = 12.dp)
                 ) {
                     DarajaLogoMark(
                         size = 76.dp,

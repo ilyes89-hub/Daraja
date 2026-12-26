@@ -103,7 +103,7 @@ import kotlinx.coroutines.delay
 import com.example.ui.screens.AcademicDebtsSubScreen
 import com.example.ui.screens.AcademicDischargeSubScreen
 import com.example.ui.screens.AppLockOverlayScreen
-import com.example.ui.screens.EntryOverlay
+import com.example.ui.screens.EntryMorphOverlay
 import com.example.ui.screens.EstimatedAverageSubScreen
 import com.example.ui.screens.ExamsScreen
 import com.example.ui.screens.GradesScreen
@@ -491,6 +491,12 @@ fun DarajaRootApp(
     ) {
     DarajaAmbientBackground {
         val boundaryError = uiState.globalErrorBoundaryMessage
+        val showEntryMorph = boundaryError == null &&
+            !(uiState.activeSubScreen == DarajaSubScreen.SERVER_CONTRACT_AUDIT && !uiState.isLoggedIn) &&
+            (replayingEntryOverlay || showSplash || !uiState.isLoggedIn)
+        val launchStartInLoginMode = rememberSaveable(uiState.isLoggedIn) {
+            !showSplash && !uiState.isLoggedIn
+        }
         when {
             boundaryError != null -> {
                 GlobalErrorBoundaryScreen(
@@ -505,64 +511,7 @@ fun DarajaRootApp(
                 )
             }
 
-            replayingEntryOverlay -> {
-                EntryOverlay(
-                    uiState = uiState,
-                    onLogin = { u, p ->
-                        replayingEntryOverlay = false
-                        viewModel.login(u, p)
-                    },
-                    onSelectLanguage = handleSelectLanguage,
-                    onToggleTheme = viewModel::setDarkTheme,
-                    onOpenContractAudit = {
-                        replayingEntryOverlay = false
-                        viewModel.openSubScreen(DarajaSubScreen.SERVER_CONTRACT_AUDIT)
-                    },
-                    startInLoginMode = false,
-                    onSplashComplete = {},
-                    isReplayMode = uiState.isLoggedIn,
-                    onExitReplay = { replayingEntryOverlay = false }
-                )
-            }
-
-            showSplash && !uiState.isLoggedIn -> {
-                EntryOverlay(
-                    uiState = uiState,
-                    onLogin = viewModel::login,
-                    onSelectLanguage = handleSelectLanguage,
-                    onToggleTheme = viewModel::setDarkTheme,
-                    onOpenContractAudit = {
-                        showSplash = false
-                        viewModel.openSubScreen(DarajaSubScreen.SERVER_CONTRACT_AUDIT)
-                    },
-                    startInLoginMode = false,
-                    onSplashComplete = { showSplash = false }
-                )
-            }
-
-            showSplash -> {
-                EntryOverlay(
-                    uiState = uiState,
-                    onLogin = viewModel::login,
-                    onSelectLanguage = handleSelectLanguage,
-                    onToggleTheme = viewModel::setDarkTheme,
-                    startInLoginMode = false,
-                    onSplashComplete = { showSplash = false }
-                )
-            }
-
-            uiState.isAppLocked -> {
-                AppLockOverlayScreen(
-                    isBiometricEnabled = uiState.isBiometricLockEnabled,
-                    isPinConfigured = uiState.isPinConfigured,
-                    onBiometricSuccess = viewModel::unlockWithBiometricSuccess,
-                    onAwaitingSystemBiometric = viewModel::setAwaitingSystemBiometric,
-                    onUnlockWithPin = viewModel::unlockWithPin,
-                    onFallbackToPasswordLogin = viewModel::fallbackToPasswordLogin
-                )
-            }
-
-            uiState.activeSubScreen == DarajaSubScreen.SERVER_CONTRACT_AUDIT -> {
+            uiState.activeSubScreen == DarajaSubScreen.SERVER_CONTRACT_AUDIT && !uiState.isLoggedIn -> {
                 Box(
                     contentAlignment = Alignment.TopCenter,
                     modifier = Modifier
@@ -578,18 +527,20 @@ fun DarajaRootApp(
                 }
             }
 
-            !uiState.isLoggedIn -> {
-                EntryOverlay(
-                    uiState = uiState,
-                    onLogin = viewModel::login,
-                    onSelectLanguage = handleSelectLanguage,
-                    onToggleTheme = viewModel::setDarkTheme,
-                    onOpenContractAudit = {
-                        viewModel.openSubScreen(DarajaSubScreen.SERVER_CONTRACT_AUDIT)
-                    },
-                    startInLoginMode = true,
-                    onSplashComplete = { showSplash = false }
+            uiState.isAppLocked && !showSplash && !replayingEntryOverlay -> {
+                AppLockOverlayScreen(
+                    isBiometricEnabled = uiState.isBiometricLockEnabled,
+                    isPinConfigured = uiState.isPinConfigured,
+                    onBiometricSuccess = viewModel::unlockWithBiometricSuccess,
+                    onAwaitingSystemBiometric = viewModel::setAwaitingSystemBiometric,
+                    onUnlockWithPin = viewModel::unlockWithPin,
+                    onFallbackToPasswordLogin = viewModel::fallbackToPasswordLogin
                 )
+            }
+
+            !uiState.isLoggedIn -> {
+                // Unauthenticated content is hosted solely inside the persistent EntryMorphOverlay below.
+                Box(modifier = Modifier.fillMaxSize())
             }
 
             else -> {
@@ -869,21 +820,46 @@ fun DarajaRootApp(
             }
         }
 
+        // ONE persistent shared-logo Splash -> Login Morph Overlay (stays mounted across Splash -> Morph -> Login)
+        if (showEntryMorph) {
+            EntryMorphOverlay(
+                uiState = uiState,
+                shouldShowLoginAfterSplash = !uiState.isLoggedIn,
+                startInLoginMode = launchStartInLoginMode,
+                isReplayMode = replayingEntryOverlay && uiState.isLoggedIn,
+                onLogin = { u, p ->
+                    replayingEntryOverlay = false
+                    showSplash = false
+                    viewModel.login(u, p)
+                },
+                onSelectLanguage = handleSelectLanguage,
+                onToggleTheme = viewModel::setDarkTheme,
+                onSplashDismissed = { showSplash = false },
+                onExitReplay = { replayingEntryOverlay = false },
+                modifier = Modifier
+                    .fillMaxSize()
+                    .zIndex(50f)
+            )
+        }
+
         // Global Language-Switch Transition Overlay (AR / FR / EN)
         DarajaLanguageTransitionOverlay(
             visible = langOverlayVisible,
-            targetLanguage = langOverlayTarget
+            targetLanguage = langOverlayTarget,
+            modifier = Modifier.zIndex(120f)
         )
 
-        // Automatic Slow-Network / Offline Wave Loader ("موجة الدرجات")
-        DarajaSlowNetworkLoader(
-            visible = showAutoSlowLoader && !showSplash,
-            isOffline = isAutoLoaderOffline,
-            onDismiss = {
-                dismissedLoaderForCurrentRequest = true
-                showAutoSlowLoader = false
-            }
-        )
+        // Automatic Slow-Network / Offline Wave Loader
+        Box(modifier = Modifier.zIndex(110f)) {
+            DarajaSlowNetworkLoader(
+                visible = showAutoSlowLoader && !showSplash,
+                isOffline = isAutoLoaderOffline,
+                onDismiss = {
+                    dismissedLoaderForCurrentRequest = true
+                    showAutoSlowLoader = false
+                }
+            )
+        }
 
         // First-Login Biometric Lock Opt-In Dialog
         if (uiState.showBiometricOptInDialog && !showSplash && uiState.isLoggedIn) {
