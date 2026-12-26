@@ -380,6 +380,15 @@ data class FavoriteBusLine(
     val endStation: String?
 )
 
+data class LiveBusPosition(
+    val busId: String,
+    val lineId: String,
+    val lat: Double,
+    val lng: Double,
+    val label: String? = null,
+    val updatedAt: String? = null
+)
+
 // 24. Student Absences & Exclusions (/infos/bac/{uuid}/dias/{diaId}/absences & /infos/dias/{diaId}/exclusions)
 enum class AbsenceStanding {
     NORMAL,

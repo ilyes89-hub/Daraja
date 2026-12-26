@@ -35,20 +35,28 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.LaunchedEffect
 import com.example.i18n.AppLanguage
 import com.example.ui.components.Daraja3DIconBadge
+import com.example.ui.components.DarajaSpatialEasing
+import com.example.ui.components.darajaTactileScale
+import com.example.ui.components.rememberDarajaTactileController
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.LocalDarajaPalette
 import com.example.ui.theme.LocalDarajaStrings
 import com.example.viewmodel.DarajaSubScreen
+import kotlinx.coroutines.delay
 
 /**
  * Other Services ("خدمات أخرى") screen holding the 4 secondary university service cards
@@ -155,6 +163,7 @@ fun OtherServicesScreen(
                     AppLanguage.ENGLISH -> "Track justified, unjustified & exclusions live"
                 },
                 testTag = "home_quick_absences",
+                staggerIndex = 0,
                 onClick = { onOpenSubScreen(DarajaSubScreen.ABSENCES) }
             )
 
@@ -176,6 +185,7 @@ fun OtherServicesScreen(
                     AppLanguage.ENGLISH -> "Checklist & photo-to-PDF for Eminha"
                 },
                 testTag = "home_quick_scholarship",
+                staggerIndex = 1,
                 onClick = { onOpenSubScreen(DarajaSubScreen.SCHOLARSHIP) }
             )
 
@@ -196,6 +206,7 @@ fun OtherServicesScreen(
                     AppLanguage.ENGLISH -> "Browse all years & export A4 PDF"
                 },
                 testTag = "home_quick_registrations",
+                staggerIndex = 2,
                 onClick = { onOpenSubScreen(DarajaSubScreen.REGISTRATIONS) }
             )
 
@@ -216,6 +227,7 @@ fun OtherServicesScreen(
                     AppLanguage.ENGLISH -> "Preview & download A4 certificate PDF"
                 },
                 testTag = "home_quick_enrollment_certificate",
+                staggerIndex = 3,
                 onClick = { onOpenSubScreen(DarajaSubScreen.ENROLLMENT_CERTIFICATE) }
             )
         }
@@ -231,34 +243,44 @@ private fun OtherServiceItemCard(
     title: String,
     subtitle: String,
     testTag: String,
+    staggerIndex: Int,
     onClick: () -> Unit,
     backgroundColor: Color? = null
 ) {
     val palette = LocalDarajaPalette.current
+    val tactile = rememberDarajaTactileController()
     val interactionSource = remember { MutableInteractionSource() }
-    val isPressed by interactionSource.collectIsPressedAsState()
+    val bloom = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        delay(staggerIndex * 45L)
+        bloom.animateTo(1f, tween(durationMillis = 420, easing = DarajaSpatialEasing))
+    }
 
-    val scale by animateFloatAsState(
-        targetValue = if (isPressed) 0.97f else 1f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMedium
-        ),
-        label = "other_service_card_scale"
-    )
-
-    val shape = RoundedCornerShape(22.dp)
+    val shape = RoundedCornerShape(24.dp)
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .scale(scale)
+            .graphicsLayer {
+                alpha = bloom.value
+                translationY = (1f - bloom.value) * 24f
+            }
+            .darajaTactileScale(interactionSource, pressedScale = 0.965f, pressedOffsetY = 2.dp)
+            .shadow(
+                elevation = if (palette.isDark) 10.dp else 6.dp,
+                shape = shape,
+                ambientColor = palette.greenGlow.copy(alpha = 0.14f),
+                spotColor = Color.Black.copy(alpha = if (palette.isDark) 0.34f else 0.08f)
+            )
             .clip(shape)
             .background(backgroundColor ?: palette.surface)
-            .border(BorderStroke(1.25.dp, borderColor), shape)
+            .border(BorderStroke(1.2.dp, borderColor), shape)
             .clickable(
                 interactionSource = interactionSource,
                 indication = androidx.compose.material3.ripple(color = palette.green.copy(alpha = 0.14f)),
-                onClick = onClick
+                onClick = {
+                    tactile.tap()
+                    onClick()
+                }
             )
             .padding(horizontal = 16.dp, vertical = 16.dp)
             .testTag(testTag),
@@ -269,10 +291,10 @@ private fun OtherServiceItemCard(
             icon = icon,
             topColor = badgeTopColor,
             bottomColor = badgeBottomColor,
-            size = 48.dp,
-            cornerRadius = 16.dp,
-            iconSize = 24.dp,
-            elevation = 7.dp
+            size = 54.dp,
+            cornerRadius = 18.dp,
+            iconSize = 26.dp,
+            elevation = 8.dp
         )
 
         Column(

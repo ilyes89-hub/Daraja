@@ -240,38 +240,26 @@ fun StudentCardScreen(
         ?: uiState.selectedEnrollment?.numeroInscription
         ?: "—"
 
-    val glassBg = if (palette.isDark) {
-        Color(0xFF0F172A).copy(alpha = 0.78f)
-    } else {
-        Color.White.copy(alpha = 0.80f)
-    }
-    val glassBorder = if (palette.isDark) {
-        Color.White.copy(alpha = 0.12f)
-    } else {
-        Color.White.copy(alpha = 0.92f)
-    }
-    val chipBg = if (palette.isDark) {
-        Color(0xFF1E293B).copy(alpha = 0.85f)
-    } else {
-        Color.White.copy(alpha = 0.78f)
-    }
+    val glassBg = palette.surface
+    val glassBorder = palette.border
+    val chipBg = palette.surface2
     val chipBorder = if (palette.isDark) {
-        Color.White.copy(alpha = 0.14f)
+        palette.green.copy(alpha = 0.24f)
     } else {
-        Color(0xFFE2E8F0)
+        Color(0xFFD3E8DD)
     }
 
     Box(modifier = modifier.fillMaxWidth()) {
-        // Subtle ambient aurora glow orbs behind the stage
+        // Subtle ambient Pearl-Mint / Obsidian-Emerald glow orbs behind the stage
         Canvas(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(420.dp)
-                .alpha(if (palette.isDark) 0.22f else 0.36f)
+                .alpha(if (palette.isDark) 0.20f else 0.30f)
         ) {
             drawCircle(
                 brush = Brush.radialGradient(
-                    colors = listOf(Color(0xFF67E8F9), Color.Transparent),
+                    colors = listOf(Color(0xFF0EA5E9), Color.Transparent),
                     center = Offset(size.width * 0.88f, size.height * 0.16f),
                     radius = size.minDimension * 0.56f
                 ),
@@ -280,7 +268,7 @@ fun StudentCardScreen(
             )
             drawCircle(
                 brush = Brush.radialGradient(
-                    colors = listOf(Color(0xFF6EE7B7), Color.Transparent),
+                    colors = listOf(Color(0xFF10B981), Color.Transparent),
                     center = Offset(size.width * 0.14f, size.height * 0.82f),
                     radius = size.minDimension * 0.62f
                 ),

@@ -209,6 +209,7 @@ data class DarajaUiState(
     val isTransportOffline: Boolean = false,
     val hydratedLinesCount: Int = 0,
     val totalLinesToHydrate: Int = 0,
+    val liveBuses: List<com.example.api.LiveBusPosition> = emptyList(),
 
     // Grade Appeals
     val isAppealSubmitting: Boolean = false,
@@ -1831,6 +1832,38 @@ class DarajaViewModel(application: Application) : AndroidViewModel(application) 
                 }
             }
             _uiState.update { it.copy(isBusLoading = false) }
+        }
+    }
+
+    fun refreshLiveBusPositions() {
+        val state = _uiState.value
+        val targetLines = buildList {
+            state.selectedBusLine?.id?.let { add(it) }
+            state.busSearchResults.map { it.id }.filter { it !in this }.take(3).forEach { add(it) }
+        }.take(4)
+        if (targetLines.isEmpty()) {
+            if (state.liveBuses.isNotEmpty()) {
+                _uiState.update { it.copy(liveBuses = emptyList()) }
+            }
+            return
+        }
+        viewModelScope.launch(safeExceptionHandler) {
+            val isOnline = apiClient.isNetworkAvailable()
+            if (!isOnline) {
+                _uiState.update { it.copy(isTransportOffline = true, liveBuses = emptyList()) }
+                return@launch
+            }
+            val collected = mutableListOf<com.example.api.LiveBusPosition>()
+            for (lineId in targetLines) {
+                collected.addAll(apiClient.getLiveBusPositions(lineId))
+            }
+            val distinct = collected.distinctBy { "${it.lineId}_${it.busId}" }
+            _uiState.update {
+                it.copy(
+                    liveBuses = distinct,
+                    isTransportOffline = false
+                )
+            }
         }
     }
 

@@ -86,6 +86,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -132,6 +134,8 @@ fun SettingsScreen(
     onOpenSubScreen: (DarajaSubScreen) -> Unit = {},
     onOpenPermissionsOnboarding: () -> Unit = {},
     onOpenTimetable: () -> Unit = {},
+    tactileFeedbackEnabled: Boolean = true,
+    onToggleTactileFeedback: (Boolean) -> Unit = {},
     onWipeAndLogout: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -798,12 +802,17 @@ fun SettingsScreen(
                 modifier = Modifier.padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                // الوضع الداكن toggle
+                // الوضع الداكن toggle with circular theme wave origin capture
+                val themeWaveTrigger = com.example.ui.components.LocalThemeWaveTrigger.current
+                var darkToggleOrigin by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
+                val tactile = com.example.ui.components.rememberDarajaTactileController()
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable {
                             val nextDark = !palette.isDark
+                            tactile.tap()
+                            themeWaveTrigger(darkToggleOrigin, nextDark)
                             onToggleTheme(nextDark)
                             onSelectThemeMode(if (nextDark) AppThemeMode.DARK else AppThemeMode.LIGHT)
                         }
@@ -845,9 +854,11 @@ fun SettingsScreen(
                     DarajaPillToggle(
                         checked = palette.isDark,
                         onCheckedChange = { checked ->
+                            themeWaveTrigger(darkToggleOrigin, checked)
                             onToggleTheme(checked)
                             onSelectThemeMode(if (checked) AppThemeMode.DARK else AppThemeMode.LIGHT)
                         },
+                        onCenterPositioned = { darkToggleOrigin = it },
                         testTag = "dark_mode_pill_toggle"
                     )
                 }
@@ -876,7 +887,13 @@ fun SettingsScreen(
                                 .height(48.dp)
                                 .clip(RoundedCornerShape(11.dp))
                                 .background(if (active) palette.green else Color.Transparent)
-                                .clickable { onSelectThemeMode(mode) }
+                                .clickable {
+                                    tactile.tap()
+                                    if (mode == AppThemeMode.DARK || mode == AppThemeMode.LIGHT) {
+                                        themeWaveTrigger(darkToggleOrigin, mode == AppThemeMode.DARK)
+                                    }
+                                    onSelectThemeMode(mode)
+                                }
                                 .testTag("theme_mode_${mode.code}")
                         ) {
                             Text(
@@ -884,7 +901,11 @@ fun SettingsScreen(
                                 style = MaterialTheme.typography.labelLarge.copy(
                                     fontWeight = if (active) FontWeight.Bold else FontWeight.Medium
                                 ),
-                                color = if (active) Color.White else palette.muted,
+                                color = if (active) {
+                                    if (palette.isDark) Color(0xFF061610) else Color.White
+                                } else {
+                                    palette.muted
+                                },
                                 maxLines = 1
                             )
                         }
@@ -893,56 +914,100 @@ fun SettingsScreen(
 
                 HorizontalDivider(thickness = 1.dp, color = palette.border)
 
-                // اللغة
+                // الصوت والاهتزاز اللمسي (Tactile sound & micro-haptics toggle)
                 Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onToggleTactileFeedback(!tactileFeedbackEnabled) }
+                        .padding(vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Language,
-                        contentDescription = null,
-                        tint = palette.green,
-                        modifier = Modifier.size(19.dp)
-                    )
-                    Text(
-                        text = strings.languageSection,
-                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                        color = palette.ink
-                    )
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    AppLanguage.entries.forEach { l ->
-                        val selected = uiState.language == l
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(48.dp)
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(if (selected) palette.green else palette.surface2)
-                                .border(
-                                    1.dp,
-                                    if (selected) palette.green else palette.border,
-                                    RoundedCornerShape(14.dp)
-                                )
-                                .clickable { onSelectLanguage(l) }
-                                .padding(horizontal = 4.dp)
-                                .testTag("settings_lang_${l.code}")
-                        ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        com.example.ui.components.Daraja3DIconBadge(
+                            icon = Icons.Rounded.VolumeUp,
+                            topColor = palette.greenLight,
+                            bottomColor = palette.greenDark,
+                            size = 42.dp,
+                            cornerRadius = 14.dp,
+                            iconSize = 21.dp,
+                            elevation = 5.dp
+                        )
+                        Column {
                             Text(
-                                text = l.nativeLabel,
-                                style = MaterialTheme.typography.labelLarge.copy(
-                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-                                ),
-                                color = if (selected) Color.White else palette.ink,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                                text = when (lang) {
+                                    AppLanguage.ARABIC -> "الصوت والاهتزاز اللمسي"
+                                    AppLanguage.FRENCH -> "Son et retour haptique"
+                                    AppLanguage.ENGLISH -> "Sound & Tactile Haptics"
+                                },
+                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                                color = palette.ink
+                            )
+                            Text(
+                                text = when (lang) {
+                                    AppLanguage.ARABIC -> "نقر خفيف واهتزاز ناعم عند لمس الأزرار"
+                                    AppLanguage.FRENCH -> "Clic doux et vibration subtile au toucher"
+                                    AppLanguage.ENGLISH -> "Soft click & light haptic feel on tap"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = palette.muted
                             )
                         }
                     }
+                    DarajaPillToggle(
+                        checked = tactileFeedbackEnabled,
+                        onCheckedChange = onToggleTactileFeedback,
+                        testTag = "tactile_feedback_pill_toggle"
+                    )
+                }
+
+                HorizontalDivider(thickness = 1.dp, color = palette.border)
+
+                // اللغة — Frosted glass dropdown popover (AR / FR / EN)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        com.example.ui.components.Daraja3DIconBadge(
+                            icon = Icons.Rounded.Language,
+                            topColor = Color(0xFF38BDF8),
+                            bottomColor = Color(0xFF0369A1),
+                            size = 42.dp,
+                            cornerRadius = 14.dp,
+                            iconSize = 21.dp,
+                            elevation = 5.dp
+                        )
+                        Column {
+                            Text(
+                                text = strings.languageSection,
+                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                                color = palette.ink
+                            )
+                            Text(
+                                text = uiState.language.nativeLabel,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = palette.muted
+                            )
+                        }
+                    }
+                    com.example.ui.components.GlassLanguageDropdownButton(
+                        selectedLanguage = uiState.language,
+                        onSelectLanguage = onSelectLanguage,
+                        compact = false,
+                        testTag = "settings_language_dropdown"
+                    )
                 }
 
                 HorizontalDivider(thickness = 1.dp, color = palette.border)
@@ -1168,13 +1233,13 @@ fun SettingsScreen(
         }
 
         // ══════════════════════════════════════════════════════════════════
-        // 5. المطور وحول التطبيق (Developer & About App)
+        // 5. حول التطبيق والدعم (About & Support)
         // ══════════════════════════════════════════════════════════════════
         SettingsGroupTitle(
             text = when (lang) {
-                AppLanguage.ARABIC -> "المطور وحول التطبيق"
-                AppLanguage.FRENCH -> "Développeur et à propos"
-                AppLanguage.ENGLISH -> "Developer & About"
+                AppLanguage.ARABIC -> "حول التطبيق والدعم"
+                AppLanguage.FRENCH -> "À propos et support"
+                AppLanguage.ENGLISH -> "About & Support"
             }
         )
         Surface(
@@ -1187,41 +1252,6 @@ fun SettingsScreen(
                 modifier = Modifier.padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                // إلياس غيطي | Ilyes Ghiti
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp)
-                ) {
-                    com.example.ui.components.Daraja3DIconBadge(
-                        icon = Icons.Rounded.Code,
-                        topColor = Color(0xFF2DD4BF),
-                        bottomColor = Color(0xFF0F766E),
-                        size = 42.dp,
-                        cornerRadius = 14.dp,
-                        iconSize = 21.dp,
-                        elevation = 5.dp
-                    )
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "إلياس غيطي | Ilyes Ghiti",
-                            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.ExtraBold),
-                            color = palette.ink
-                        )
-                        Text(
-                            text = when (lang) {
-                                AppLanguage.ARABIC -> "مطور ومصمم تطبيق درجة"
-                                AppLanguage.FRENCH -> "Développeur & designer de Daraja"
-                                AppLanguage.ENGLISH -> "Creator & designer of Daraja"
-                            },
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                            color = palette.muted
-                        )
-                    }
-                }
-
-                HorizontalDivider(thickness = 1.dp, color = palette.border)
-
                 // البلاغات والاقتراحات
                 Row(
                     modifier = Modifier
@@ -1871,23 +1901,26 @@ private fun SettingsActionRow(
 }
 
 /**
- * Custom animated 46.dp × 26.dp pill toggle with 48.dp minimum interactive target.
+ * Custom animated 48.dp × 26.dp rounded pill toggle with 20.dp white thumb, spring slide,
+ * optional root-center reporter for circular reveal waves, and 48.dp minimum interactive target.
  */
 @Composable
 private fun DarajaPillToggle(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
-    testTag: String
+    testTag: String,
+    onCenterPositioned: ((androidx.compose.ui.geometry.Offset) -> Unit)? = null
 ) {
     val palette = LocalDarajaPalette.current
+    val tactile = com.example.ui.components.rememberDarajaTactileController()
     val trackColor by animateColorAsState(
-        targetValue = if (checked) palette.green else palette.border.copy(alpha = if (palette.isDark) 0.45f else 0.85f),
+        targetValue = if (checked) palette.green else palette.muted.copy(alpha = if (palette.isDark) 0.34f else 0.24f),
         label = "pill_track_color"
     )
     val thumbOffset by animateDpAsState(
-        targetValue = if (checked) 20.dp else 0.dp,
+        targetValue = if (checked) 22.dp else 0.dp,
         animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
+            dampingRatio = 0.62f,
             stiffness = Spring.StiffnessMedium
         ),
         label = "pill_thumb_offset"
@@ -1897,10 +1930,24 @@ private fun DarajaPillToggle(
         contentAlignment = Alignment.Center,
         modifier = Modifier
             .minimumInteractiveComponentSize()
-            .size(width = 46.dp, height = 26.dp)
+            .onGloballyPositioned { coords ->
+                if (onCenterPositioned != null) {
+                    val pos = coords.positionInRoot()
+                    onCenterPositioned(
+                        androidx.compose.ui.geometry.Offset(
+                            pos.x + coords.size.width / 2f,
+                            pos.y + coords.size.height / 2f
+                        )
+                    )
+                }
+            }
+            .size(width = 48.dp, height = 26.dp)
             .clip(RoundedCornerShape(99.dp))
             .background(trackColor)
-            .clickable { onCheckedChange(!checked) }
+            .clickable {
+                tactile.tap()
+                onCheckedChange(!checked)
+            }
             .padding(3.dp)
             .testTag(testTag)
     ) {

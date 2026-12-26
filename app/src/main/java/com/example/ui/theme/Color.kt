@@ -40,17 +40,17 @@ enum class DarajaAccentPalette(
         labelAr = "أخضر درجة",
         labelFr = "Émeraude Daraja",
         labelEn = "Daraja Emerald",
-        lightPrimary = Color(0xFF2E7D52),
-        lightDeep = Color(0xFF1B6B4A),
-        lightHighlight = Color(0xFF3D9665),
-        lightSoft = Color(0xFFE6F2EB),
-        lightBgBase = Color(0xFFF6FBF7),
-        lightBgTint = Color(0xFFECF5EE),
-        darkPrimary = Color(0xFF6FD49B),
-        darkBgBase = Color(0xFF0D1410),
-        darkBgTint = Color(0xFF131E18),
-        darkSurface = Color(0xFF16221C),
-        darkSurface2 = Color(0xFF1D2D25)
+        lightPrimary = Color(0xFF0D5C3D),
+        lightDeep = Color(0xFF09442D),
+        lightHighlight = Color(0xFF10B981),
+        lightSoft = Color(0xFF0D5C3D).copy(alpha = 0.11f),
+        lightBgBase = Color(0xFFF4F9F6),
+        lightBgTint = Color(0xFFE4EFE9),
+        darkPrimary = Color(0xFF34D399),
+        darkBgBase = Color(0xFF0A1611),
+        darkBgTint = Color(0xFF060E0B),
+        darkSurface = Color(0xFF0F1F18),
+        darkSurface2 = Color(0xFF12261D)
     ),
     SKY_BLUE(
         code = "sky_blue",
@@ -263,22 +263,22 @@ fun buildDarajaPalette(
             green = accent.darkPrimary,
             greenDark = accent.lightPrimary,
             greenLight = accent.darkPrimary,
-            greenSoft = accent.lightPrimary.copy(alpha = 0.26f),
-            greenGlow = accent.darkPrimary.copy(alpha = 0.26f),
+            greenSoft = accent.darkPrimary.copy(alpha = 0.16f),
+            greenGlow = accent.darkPrimary.copy(alpha = 0.28f),
             deepGreenStart = accent.lightPrimary,
             deepGreenEnd = accent.lightDeep,
             bgBase = accent.darkBgBase,
             bgTint = accent.darkBgTint,
             bgGradientColors = listOf(accent.darkBgBase, accent.darkBgTint),
-            surface = accent.darkSurface.copy(alpha = 0.84f),
-            surface2 = accent.darkSurface2.copy(alpha = 0.84f),
-            border = accent.darkPrimary.copy(alpha = 0.16f),
-            navBg = accent.darkBgBase.copy(alpha = 0.68f),
-            navBorder = accent.darkPrimary.copy(alpha = 0.24f),
+            surface = accent.darkSurface.copy(alpha = 0.72f),
+            surface2 = accent.darkSurface2.copy(alpha = 0.92f),
+            border = accent.darkPrimary.copy(alpha = 0.22f),
+            navBg = accent.darkSurface.copy(alpha = 0.84f),
+            navBorder = accent.darkPrimary.copy(alpha = 0.26f),
             navInnerRing = accent.darkPrimary.copy(alpha = 0.12f),
-            navIndicator = accent.lightPrimary.copy(alpha = 0.36f),
-            pillStart = accent.lightPrimary.copy(alpha = 0.38f),
-            pillEnd = accent.lightDeep.copy(alpha = 0.48f),
+            navIndicator = accent.lightPrimary.copy(alpha = 0.34f),
+            pillStart = accent.darkPrimary.copy(alpha = 0.22f),
+            pillEnd = accent.lightPrimary.copy(alpha = 0.28f),
             pillBorder = accent.darkPrimary.copy(alpha = 0.42f),
             pillActiveTint = accent.darkPrimary,
             pillPressedTint = accent.darkPrimary,
@@ -290,7 +290,7 @@ fun buildDarajaPalette(
             greenDark = accent.lightDeep,
             greenLight = accent.lightHighlight,
             greenSoft = accent.lightSoft,
-            greenGlow = accent.lightPrimary.copy(alpha = 0.22f),
+            greenGlow = accent.lightHighlight.copy(alpha = 0.24f),
             deepGreenStart = accent.lightDeep,
             deepGreenEnd = accent.lightDeep.copy(
                 red = (accent.lightDeep.red * 0.78f).coerceIn(0f, 1f),
@@ -300,51 +300,51 @@ fun buildDarajaPalette(
             bgBase = accent.lightBgBase,
             bgTint = accent.lightBgTint,
             bgGradientColors = listOf(accent.lightBgBase, accent.lightBgTint),
-            surface = Color.White.copy(alpha = 0.82f),
-            surface2 = accent.lightBgTint.copy(alpha = 0.78f),
-            border = accent.lightPrimary.copy(alpha = 0.13f),
-            navBg = Color.White.copy(alpha = 0.60f),
-            navBorder = Color.White.copy(alpha = 0.82f),
-            navInnerRing = accent.lightPrimary.copy(alpha = 0.14f),
-            navIndicator = accent.lightSoft.copy(alpha = 0.86f),
-            pillStart = Color.White.copy(alpha = 0.90f),
-            pillEnd = accent.lightSoft.copy(alpha = 0.82f),
+            surface = Color.White.copy(alpha = 0.72f),
+            surface2 = Color.White.copy(alpha = 0.90f),
+            border = Color.White.copy(alpha = 0.96f),
+            navBg = Color.White.copy(alpha = 0.80f),
+            navBorder = Color.White.copy(alpha = 0.96f),
+            navInnerRing = accent.lightPrimary.copy(alpha = 0.12f),
+            navIndicator = accent.lightSoft.copy(alpha = 0.90f),
+            pillStart = Color.White.copy(alpha = 0.94f),
+            pillEnd = accent.lightSoft.copy(alpha = 0.90f),
             pillBorder = accent.lightPrimary.copy(alpha = 0.24f),
             pillActiveTint = accent.lightDeep,
-            pillPressedTint = accent.lightDeep,
-            navSheenStart = Color.White.copy(alpha = 0.34f)
+            pillPressedTint = accent.lightPrimary,
+            navSheenStart = Color.White.copy(alpha = 0.42f)
         )
     }
 }
 
 val LightDarajaPalette = DarajaPalette(
     isDark = false,
-    green = Color(0xFF2E7D52),
-    greenDark = Color(0xFF1F5A3A),
-    greenLight = Color(0xFF3D9665),
-    greenSoft = Color(0xFFE6F2EB),
-    greenGlow = Color(0xFF2E7D52).copy(alpha = 0.22f),
-    deepGreenStart = Color(0xFF1B6B4A),
-    deepGreenEnd = Color(0xFF114831),
-    bgBase = Color(0xFFF6FBF7),
-    bgTint = Color(0xFFECF5EE),
+    green = Color(0xFF0D5C3D),
+    greenDark = Color(0xFF09442D),
+    greenLight = Color(0xFF10B981),
+    greenSoft = Color(0xFF0D5C3D).copy(alpha = 0.11f),
+    greenGlow = Color(0xFF10B981).copy(alpha = 0.22f),
+    deepGreenStart = Color(0xFF0F6A4A),
+    deepGreenEnd = Color(0xFF0B5239),
+    bgBase = Color(0xFFF4F9F6),
+    bgTint = Color(0xFFE4EFE9),
     bgGradientColors = listOf(
-        Color(0xFFF6FBF7),
-        Color(0xFFECF5EE)
+        Color(0xFFF4F9F6),
+        Color(0xFFE4EFE9)
     ),
-    surface = Color(0xFFFFFFFF).copy(alpha = 0.78f),
-    surface2 = Color(0xFFECF5EE).copy(alpha = 0.72f),
-    ink = Color(0xFF14221A),
-    muted = Color(0xFF3C5447),
-    border = Color(0xFF2E7D52).copy(alpha = 0.10f),
+    surface = Color.White.copy(alpha = 0.72f),
+    surface2 = Color.White.copy(alpha = 0.90f),
+    ink = Color(0xFF0C241A),
+    muted = Color(0xFF4C6B5E),
+    border = Color.White.copy(alpha = 0.96f),
     danger = Color(0xFFBE123C),
     dangerSoft = Color(0xFFF43F5E).copy(alpha = 0.12f),
     validatedFg = Color(0xFF047857),
     validatedBg = Color(0xFF10B981).copy(alpha = 0.12f),
     pendingFg = Color(0xFFB45309),
     pendingBg = Color(0xFFF59E0B).copy(alpha = 0.12f),
-    unknownFg = Color(0xFF4E6659),
-    unknownBg = Color(0xFF4E6659).copy(alpha = 0.10f),
+    unknownFg = Color(0xFF789488),
+    unknownBg = Color(0xFF789488).copy(alpha = 0.10f),
     coursFg = Color(0xFF047857),
     coursBg = Color(0xFF10B981).copy(alpha = 0.12f),
     tdFg = Color(0xFF0369A1),
@@ -361,46 +361,46 @@ val LightDarajaPalette = DarajaPalette(
     amberBg = Color(0xFFF59E0B).copy(alpha = 0.12f),
     roseFg = Color(0xFFBE123C),
     roseBg = Color(0xFFF43F5E).copy(alpha = 0.12f),
-    navBg = Color(0xFFFFFFFF).copy(alpha = 0.56f),
-    navBorder = Color(0xFFFFFFFF).copy(alpha = 0.78f),
-    navInnerRing = Color(0xFF2E7D52).copy(alpha = 0.12f),
-    navIndicator = Color(0xFFE0F4E8).copy(alpha = 0.78f),
-    pillStart = Color(0xFFFFFFFF).copy(alpha = 0.88f),
-    pillEnd = Color(0xFFE0F4E8).copy(alpha = 0.78f),
-    pillBorder = Color(0xFF2E7D52).copy(alpha = 0.22f),
-    pillActiveTint = Color(0xFF1B6B4A),
-    pillPressedTint = Color(0xFF1B6B4A),
-    navSheenStart = Color(0xFFFFFFFF).copy(alpha = 0.32f)
+    navBg = Color.White.copy(alpha = 0.80f),
+    navBorder = Color.White.copy(alpha = 0.96f),
+    navInnerRing = Color(0xFF0D5C3D).copy(alpha = 0.10f),
+    navIndicator = Color(0xFF0D5C3D).copy(alpha = 0.11f),
+    pillStart = Color.White.copy(alpha = 0.94f),
+    pillEnd = Color(0xFFD6F5E8).copy(alpha = 0.86f),
+    pillBorder = Color(0xFF10B981).copy(alpha = 0.28f),
+    pillActiveTint = Color(0xFF09442D),
+    pillPressedTint = Color(0xFF0D5C3D),
+    navSheenStart = Color.White.copy(alpha = 0.44f)
 )
 
 val DarkDarajaPalette = DarajaPalette(
     isDark = true,
-    green = Color(0xFF6FD49B),
-    greenDark = Color(0xFF2E7D52),
-    greenLight = Color(0xFF82E6AC),
-    greenSoft = Color(0xFF2E7D52).copy(alpha = 0.24f),
-    greenGlow = Color(0xFF6FD49B).copy(alpha = 0.24f),
-    deepGreenStart = Color(0xFF2E7D52),
-    deepGreenEnd = Color(0xFF1B6B4A),
-    bgBase = Color(0xFF0D1410),
-    bgTint = Color(0xFF131E18),
+    green = Color(0xFF34D399),
+    greenDark = Color(0xFF10B981),
+    greenLight = Color(0xFF34D399),
+    greenSoft = Color(0xFF34D399).copy(alpha = 0.16f),
+    greenGlow = Color(0xFF34D399).copy(alpha = 0.26f),
+    deepGreenStart = Color(0xFF0F6A4A),
+    deepGreenEnd = Color(0xFF0B5239),
+    bgBase = Color(0xFF0A1611),
+    bgTint = Color(0xFF060E0B),
     bgGradientColors = listOf(
-        Color(0xFF0D1410),
-        Color(0xFF131E18)
+        Color(0xFF0A1611),
+        Color(0xFF060E0B)
     ),
-    surface = Color(0xFF16221C).copy(alpha = 0.80f),
-    surface2 = Color(0xFF1D2D25).copy(alpha = 0.80f),
-    ink = Color(0xFFECF5EE),
-    muted = Color(0xFFA8C2B3),
-    border = Color(0xFF5FBE8A).copy(alpha = 0.12f),
+    surface = Color(0xFF0F1F18).copy(alpha = 0.72f),
+    surface2 = Color(0xFF12261D).copy(alpha = 0.92f),
+    ink = Color(0xFFECFDF5),
+    muted = Color(0xFF98B8AA),
+    border = Color(0xFF34D399).copy(alpha = 0.22f),
     danger = Color(0xFFFDA4AF),
     dangerSoft = Color(0xFFF43F5E).copy(alpha = 0.16f),
     validatedFg = Color(0xFF6EE7B7),
     validatedBg = Color(0xFF10B981).copy(alpha = 0.16f),
     pendingFg = Color(0xFFFCD34D),
     pendingBg = Color(0xFFF59E0B).copy(alpha = 0.16f),
-    unknownFg = Color(0xFF8FA899),
-    unknownBg = Color(0xFF8FA899).copy(alpha = 0.14f),
+    unknownFg = Color(0xFF668779),
+    unknownBg = Color(0xFF668779).copy(alpha = 0.14f),
     coursFg = Color(0xFF6EE7B7),
     coursBg = Color(0xFF10B981).copy(alpha = 0.16f),
     tdFg = Color(0xFF7DD3FC),
@@ -417,31 +417,31 @@ val DarkDarajaPalette = DarajaPalette(
     amberBg = Color(0xFFF59E0B).copy(alpha = 0.16f),
     roseFg = Color(0xFFFDA4AF),
     roseBg = Color(0xFFF43F5E).copy(alpha = 0.16f),
-    navBg = Color(0xFF101A15).copy(alpha = 0.62f),
-    navBorder = Color(0xFF6FD49B).copy(alpha = 0.22f),
-    navInnerRing = Color(0xFF6FD49B).copy(alpha = 0.10f),
-    navIndicator = Color(0xFF2E7D52).copy(alpha = 0.34f),
-    pillStart = Color(0xFF2E7D52).copy(alpha = 0.34f),
-    pillEnd = Color(0xFF183E2A).copy(alpha = 0.42f),
-    pillBorder = Color(0xFF6FD49B).copy(alpha = 0.40f),
-    pillActiveTint = Color(0xFF82E6AC),
-    pillPressedTint = Color(0xFF9CF0BF),
-    navSheenStart = Color(0xFF6FD49B).copy(alpha = 0.14f)
+    navBg = Color(0xFF0F1F18).copy(alpha = 0.84f),
+    navBorder = Color(0xFF34D399).copy(alpha = 0.24f),
+    navInnerRing = Color(0xFF34D399).copy(alpha = 0.12f),
+    navIndicator = Color(0xFF34D399).copy(alpha = 0.16f),
+    pillStart = Color(0xFF10B981).copy(alpha = 0.30f),
+    pillEnd = Color(0xFF0B5239).copy(alpha = 0.44f),
+    pillBorder = Color(0xFF34D399).copy(alpha = 0.42f),
+    pillActiveTint = Color(0xFF6EE7B7),
+    pillPressedTint = Color(0xFFA7F3D0),
+    navSheenStart = Color(0xFF34D399).copy(alpha = 0.16f)
 )
 
-// Semantic aliases aligned to the Daraja frosted-emerald system
-val MatteBackground = Color(0xFFF6FBF7)
+// Semantic aliases aligned to the Pearl-Mint / Obsidian-Emerald frosted glass system
+val MatteBackground = Color(0xFFF4F9F6)
 val MatteCardSurface = Color(0xFFFFFFFF)
-val MatteCardBorder = Color(0xFFD6EAE0)
-val MatteHeroSurface = Color(0xFF2E7D52)
+val MatteCardBorder = Color(0xFFD3E8DD)
+val MatteHeroSurface = Color(0xFF0D5C3D)
 val MatteHeroText = Color(0xFFFFFFFF)
-val MatteHeroSubtext = Color(0xFFD9F2E4)
-val MatteHeroBadgeBg = Color(0xFF1D5236)
-val MatteTintedSurface = Color(0xFFECF5EE)
+val MatteHeroSubtext = Color(0xFFD1FAE5)
+val MatteHeroBadgeBg = Color(0xFF09442D)
+val MatteTintedSurface = Color(0xFFE4EFE9)
 
-val MatteTextPrimary = Color(0xFF14221A)
-val MatteTextMuted = Color(0xFF3C5447)
-val MattePrimary = Color(0xFF2E7D52)
+val MatteTextPrimary = Color(0xFF0C241A)
+val MatteTextMuted = Color(0xFF4C6B5E)
+val MattePrimary = Color(0xFF0D5C3D)
 val MatteSecondary = Color(0xFFB45309)
 
 val StatusSuccessFg = Color(0xFF047857)
@@ -461,19 +461,19 @@ val BadgeTransportFg = Color(0xFF0369A1)
 val BadgeTransportBg = Color(0xFFE0F2FE)
 val BadgeExamsFg = Color(0xFF7E22CE)
 val BadgeExamsBg = Color(0xFFF3E8FF)
-val BadgeCardFg = Color(0xFF1B6B4A)
-val BadgeCardBg = Color(0xFFE6F2EB)
-val BadgeSettingsFg = Color(0xFF2E7D52)
-val BadgeSettingsBg = Color(0xFFE6F2EB)
+val BadgeCardFg = Color(0xFF09442D)
+val BadgeCardBg = Color(0xFFE2F2EA)
+val BadgeSettingsFg = Color(0xFF0D5C3D)
+val BadgeSettingsBg = Color(0xFFE2F2EA)
 
-val MatteDarkBackground = Color(0xFF0D1410)
-val MatteDarkSurface = Color(0xFF16221C)
-val MatteDarkBorder = Color(0xFF253A30)
-val MatteDarkTinted = Color(0xFF131E18)
-val MatteDarkHero = Color(0xFF2E7D52)
-val MatteDarkTextPrimary = Color(0xFFECF5EE)
-val MatteDarkTextMuted = Color(0xFFA8C2B3)
-val MatteDarkPrimary = Color(0xFF6FD49B)
+val MatteDarkBackground = Color(0xFF0A1611)
+val MatteDarkSurface = Color(0xFF0F1F18)
+val MatteDarkBorder = Color(0xFF1F3B2E)
+val MatteDarkTinted = Color(0xFF060E0B)
+val MatteDarkHero = Color(0xFF0D5C3D)
+val MatteDarkTextPrimary = Color(0xFFECFDF5)
+val MatteDarkTextMuted = Color(0xFF98B8AA)
+val MatteDarkPrimary = Color(0xFF34D399)
 
 // Legacy compatibility aliases
 val MintBgTop = MatteBackground

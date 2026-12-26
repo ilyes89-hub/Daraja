@@ -1044,6 +1044,49 @@ object ProgresSchemaValidator {
         return results.sortedBy { it.time }
     }
 
+    // 25b. Optional MyBus Live Vehicle Positions ({busBase}/buses/{lineId})
+    // Strictly returns only real, finite, Algeria-bounded coordinates — never fabricates data.
+    fun parseLiveBusPositions(rawJson: String, defaultLineId: String): List<LiveBusPosition> = runCatching {
+        val trimmed = rawJson.trim()
+        if (trimmed.isEmpty()) return@runCatching emptyList()
+        val arr = when {
+            trimmed.startsWith("[") -> JSONArray(trimmed)
+            else -> {
+                val root = JSONObject(trimmed)
+                root.optJSONArray("buses")
+                    ?: root.optJSONArray("vehicles")
+                    ?: root.optJSONArray("positions")
+                    ?: root.optJSONArray("live")
+                    ?: root.optJSONArray("data")
+                    ?: JSONArray()
+            }
+        }
+        val list = mutableListOf<LiveBusPosition>()
+        for (i in 0 until arr.length()) {
+            val obj = arr.optJSONObject(i) ?: continue
+            val (lat, lng) = extractCoordsPair(obj)
+            if (lat == null || lng == null || !lat.isFinite() || !lng.isFinite()) continue
+            // Reject (0,0) or coordinates outside Algeria bounds
+            if (lat !in 18.5..38.0 || lng !in -9.0..12.5) continue
+            val busId = flexibleString(obj, "id", "bus_id", "busId", "vehicle_id", "matricule", "_id")
+                ?: "${defaultLineId}_$i"
+            val lineId = flexibleString(obj, "line_id", "lineId") ?: defaultLineId
+            val label = flexibleString(obj, "name", "label", "matricule", "code", "driver", "bus_number")
+            val updatedAt = flexibleString(obj, "updated_at", "updatedAt", "timestamp", "time", "date")
+            list.add(
+                LiveBusPosition(
+                    busId = busId,
+                    lineId = lineId,
+                    lat = lat,
+                    lng = lng,
+                    label = label,
+                    updatedAt = updatedAt
+                )
+            )
+        }
+        list
+    }.getOrDefault(emptyList())
+
     // 26. Student Absences (/infos/bac/{uuid}/dias/{diaId}/absences)
     fun parseAbsenceRecords(rawJson: String): List<AbsenceRecord> {
         return parseAbsencesOrExclusions(rawJson = rawJson, isExclusionFeed = false)

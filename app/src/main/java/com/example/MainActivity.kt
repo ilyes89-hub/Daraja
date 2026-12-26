@@ -51,12 +51,14 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material.icons.rounded.Fingerprint
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -84,7 +86,13 @@ import com.example.ui.components.DarajaTab
 import com.example.ui.components.DarajaTopHeaderBar
 import com.example.ui.components.FloatingGlassBottomNav
 import com.example.ui.components.GlobalErrorBoundaryScreen
+import com.example.ui.components.LocalTactileFeedbackEnabled
+import com.example.ui.components.LocalThemeWaveTrigger
 import com.example.ui.components.PermissionOnboardingBottomSheet
+import com.example.ui.components.SpatialScreenTransition
+import com.example.ui.components.TactilePreferences
+import com.example.ui.components.ThemeWaveEvent
+import com.example.ui.components.ThemeWaveOverlay
 import com.example.ui.components.UpdateSuccessDialog
 import com.example.ui.components.WhatsNewBottomSheet
 import com.example.updates.AppUpdateCheckScheduler
@@ -457,6 +465,30 @@ fun DarajaRootApp(
         }
     }
 
+    var tactileFeedbackEnabled by remember {
+        mutableStateOf(TactilePreferences.isEnabled(context))
+    }
+    var themeWaveSeq by remember { mutableLongStateOf(0L) }
+    var activeThemeWave by remember { mutableStateOf<ThemeWaveEvent?>(null) }
+
+    val handleToggleTactileFeedback: (Boolean) -> Unit = { enabled ->
+        tactileFeedbackEnabled = enabled
+        TactilePreferences.setEnabled(context, enabled)
+    }
+
+    val handleThemeWaveTrigger: (androidx.compose.ui.geometry.Offset, Boolean) -> Unit = { origin, toDark ->
+        themeWaveSeq += 1L
+        activeThemeWave = ThemeWaveEvent(
+            id = themeWaveSeq,
+            originInRoot = origin,
+            switchingToDark = toDark
+        )
+    }
+
+    CompositionLocalProvider(
+        LocalTactileFeedbackEnabled provides tactileFeedbackEnabled,
+        LocalThemeWaveTrigger provides handleThemeWaveTrigger
+    ) {
     AuroraBackground {
         val boundaryError = uiState.globalErrorBoundaryMessage
         when {
@@ -573,7 +605,11 @@ fun DarajaRootApp(
                                 Spacer(modifier = Modifier.height(12.dp))
                             }
 
-                            when (uiState.activeSubScreen) {
+                            SpatialScreenTransition(
+                                targetState = uiState.activeSubScreen to selectedTab,
+                                contentKey = { (sub, tab) -> if (sub != DarajaSubScreen.NONE) "sub_${sub.name}" else "tab_${tab.name}" }
+                            ) { (activeSub, activeTab) ->
+                            when (activeSub) {
                                 DarajaSubScreen.STUDENT_CARD -> {
                                     StudentCardScreen(
                                         uiState = uiState,
@@ -604,7 +640,8 @@ fun DarajaRootApp(
                                         onLocateAndLoadAll = viewModel::locateUserAndLoadAllBusLines,
                                         onLocationPermissionDenied = viewModel::setLocationPermissionDenied,
                                         onSelectLine = viewModel::selectBusLine,
-                                        onToggleFavorite = viewModel::toggleFavoriteBusLine
+                                        onToggleFavorite = viewModel::toggleFavoriteBusLine,
+                                        onRefreshLiveBuses = viewModel::refreshLiveBusPositions
                                     )
                                 }
 
@@ -684,7 +721,7 @@ fun DarajaRootApp(
                                 }
 
                                 DarajaSubScreen.NONE -> {
-                                    when (selectedTab) {
+                                    when (activeTab) {
                                         DarajaTab.HOME -> HomeScreen(
                                             uiState = uiState,
                                             onSelectEnrollment = viewModel::selectEnrollment,
@@ -741,10 +778,13 @@ fun DarajaRootApp(
                                                 viewModel.closeSubScreen()
                                                 selectedTab = DarajaTab.TIMETABLE
                                             },
+                                            tactileFeedbackEnabled = tactileFeedbackEnabled,
+                                            onToggleTactileFeedback = handleToggleTactileFeedback,
                                             onWipeAndLogout = viewModel::wipeAllDataAndLogout
                                         )
                                     }
                                 }
+                            }
                             }
 
                             // Generous bottom padding so nothing is hidden behind the Floating Liquid-Glass Nav
@@ -989,6 +1029,20 @@ fun DarajaRootApp(
                 onDismiss = { showTopLevelUpdatesSheet = false }
             )
         }
+
+        // Circular Theme Reveal Wave (950ms silky radial wash from exact tap coordinates)
+        ThemeWaveOverlay(
+            event = activeThemeWave,
+            onFinished = { finishedId ->
+                if (activeThemeWave?.id == finishedId) {
+                    activeThemeWave = null
+                }
+            },
+            modifier = Modifier
+                .fillMaxSize()
+                .zIndex(200f)
+        )
+    }
     }
 }
 

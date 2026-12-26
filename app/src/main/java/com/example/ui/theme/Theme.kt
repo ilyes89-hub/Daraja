@@ -12,19 +12,19 @@ import com.example.i18n.AppLanguage
 import com.example.i18n.AppTranslations
 
 private val DarkDarajaColorScheme = darkColorScheme(
-    primary = Color(0xFF2E7D52),
-    onPrimary = Color(0xFFECF5EE),
-    secondary = Color(0xFF6FD49B),
-    onSecondary = Color(0xFF0D1410),
+    primary = Color(0xFF10B981),
+    onPrimary = Color(0xFFECFDF5),
+    secondary = Color(0xFF34D399),
+    onSecondary = Color(0xFF0A1611),
     tertiary = DarkDarajaPalette.skyFg,
     onTertiary = Color(0xFF032336),
     background = DarkDarajaPalette.bgBase,
     onBackground = DarkDarajaPalette.ink,
-    surface = Color(0xFF16221C),
+    surface = Color(0xFF0F1F18),
     onSurface = DarkDarajaPalette.ink,
-    surfaceVariant = Color(0xFF1D2D25),
+    surfaceVariant = Color(0xFF12261D),
     onSurfaceVariant = DarkDarajaPalette.muted,
-    outline = Color(0xFF253A30),
+    outline = Color(0xFF1F3B2E),
     error = DarkDarajaPalette.roseFg,
     onError = Color(0xFF2D0A0C)
 )
@@ -42,7 +42,7 @@ private val LightDarajaColorScheme = lightColorScheme(
     onSurface = LightDarajaPalette.ink,
     surfaceVariant = LightDarajaPalette.bgTint,
     onSurfaceVariant = LightDarajaPalette.muted,
-    outline = Color(0xFFD6EAE0),
+    outline = Color(0xFFD3E8DD),
     error = LightDarajaPalette.roseFg,
     onError = Color.White
 )

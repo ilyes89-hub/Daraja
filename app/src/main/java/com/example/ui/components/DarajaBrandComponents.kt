@@ -207,10 +207,10 @@ fun DarajaLogoMark(
             val outerTop = 8f * s
             val outerSize = 104f * s
 
-            // Outer rounded square (#1B6B4A -> #114831)
+            // Outer rounded square (#2BC48A -> #0F6A4A -> #0B5239)
             drawRoundRect(
                 brush = Brush.linearGradient(
-                    colors = listOf(Color(0xFF1B6B4A), Color(0xFF114831)),
+                    colors = listOf(Color(0xFF2BC48A), Color(0xFF0F6A4A), Color(0xFF0B5239)),
                     start = Offset(outerLeft, outerTop),
                     end = Offset(outerLeft + outerSize, outerTop + outerSize)
                 ),
@@ -295,7 +295,7 @@ fun DarajaLogoMark(
                         }
                         drawPath(
                             path = diamond,
-                            color = Color(0xFFA6D9BE),
+                            color = Color(0xFFA7F3D0),
                             alpha = pd.coerceIn(0f, 1f)
                         )
                     }
@@ -583,19 +583,24 @@ fun DarajaSplashScreen(
     val lang = LocalAppLanguage.current
     val reducedMotion = rememberReducedMotion()
     val titleAlpha = remember { Animatable(if (reducedMotion) 1f else 0f) }
+    val ringProgress = remember { Animatable(if (reducedMotion) 1f else 0f) }
     val leavingScale = remember { Animatable(1f) }
     val leavingAlpha = remember { Animatable(1f) }
 
     LaunchedEffect(Unit) {
         launch {
-            delay(320)
-            titleAlpha.animateTo(1f, tween(durationMillis = 440, easing = FastOutSlowInEasing))
+            delay(280)
+            titleAlpha.animateTo(1f, tween(durationMillis = 480, easing = DarajaSpatialEasing))
         }
-        delay(2000)
         launch {
-            leavingScale.animateTo(0.95f, tween(durationMillis = 260))
+            delay(460)
+            ringProgress.animateTo(1f, tween(durationMillis = 1000, easing = DarajaSpatialEasing))
         }
-        leavingAlpha.animateTo(0f, tween(durationMillis = 260))
+        delay(1750)
+        launch {
+            leavingScale.animateTo(0.95f, tween(durationMillis = 320, easing = DarajaSpatialEasing))
+        }
+        leavingAlpha.animateTo(0f, tween(durationMillis = 320, easing = DarajaSpatialEasing))
         onFinished()
     }
 
@@ -613,24 +618,36 @@ fun DarajaSplashScreen(
             .background(palette.bgBrush)
             .testTag("daraja_splash_screen")
     ) {
-        // Ambient soft green blur orbs
+        // Ambient Pearl-Mint / Obsidian-Emerald gradient blur orbs
         Box(
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .offset(x = 60.dp, y = (-40).dp)
-                .size(220.dp)
-                .blur(56.dp)
+                .size(260.dp)
+                .blur(62.dp)
                 .clip(CircleShape)
-                .background(Color(0xFF6FD49B).copy(alpha = if (palette.isDark) 0.16f else 0.24f))
+                .background(
+                    if (palette.isDark) Color(0xFF34D399).copy(alpha = 0.20f)
+                    else Color(0xFF10B981).copy(alpha = 0.24f)
+                )
         )
         Box(
             modifier = Modifier
-                .align(Alignment.BottomStart)
-                .offset(x = (-70).dp, y = 40.dp)
-                .size(250.dp)
+                .align(Alignment.CenterStart)
+                .offset(x = (-90).dp, y = 10.dp)
+                .size(230.dp)
+                .blur(68.dp)
+                .clip(CircleShape)
+                .background(Color(0xFF0EA5E9).copy(alpha = if (palette.isDark) 0.11f else 0.14f))
+        )
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .offset(x = 60.dp, y = 60.dp)
+                .size(240.dp)
                 .blur(64.dp)
                 .clip(CircleShape)
-                .background(Color(0xFF2E7D52).copy(alpha = if (palette.isDark) 0.20f else 0.16f))
+                .background(Color(0xFF0D5C3D).copy(alpha = if (palette.isDark) 0.22f else 0.12f))
         )
 
         Column(
@@ -640,12 +657,25 @@ fun DarajaSplashScreen(
                 .scale(leavingScale.value)
                 .padding(24.dp)
         ) {
-            DarajaLogoMark(
-                size = 112.dp,
-                animated = true,
-                showHalo = true,
-                showSheen = true
-            )
+            Box(contentAlignment = Alignment.Center) {
+                // Expanding emerald glow ring
+                if (!reducedMotion && ringProgress.value > 0.01f && ringProgress.value < 0.99f) {
+                    val rp = ringProgress.value
+                    Canvas(modifier = Modifier.size(220.dp)) {
+                        drawCircle(
+                            color = Color(0xFF10B981).copy(alpha = (1f - rp) * 0.45f),
+                            radius = size.minDimension * (0.24f + 0.30f * rp),
+                            style = Stroke(width = (10.dp.toPx() * (1f - rp * 0.7f)).coerceAtLeast(2f))
+                        )
+                    }
+                }
+                DarajaLogoMark(
+                    size = 112.dp,
+                    animated = true,
+                    showHalo = true,
+                    showSheen = true
+                )
+            }
             Spacer(modifier = Modifier.height(22.dp))
             DarajaWordmark(
                 fontSize = 30.sp,
@@ -935,45 +965,60 @@ fun DarajaLanguageTransitionOverlay(
 
     AnimatedVisibility(
         visible = visible,
-        enter = fadeIn(tween(180)) + scaleIn(tween(220), initialScale = 0.94f),
-        exit = fadeOut(tween(220)) + scaleOut(tween(220), targetScale = 1.04f),
+        enter = fadeIn(tween(200, easing = DarajaSpatialEasing)) + scaleIn(
+            animationSpec = spring(dampingRatio = 0.62f, stiffness = Spring.StiffnessMediumLow),
+            initialScale = 0.90f
+        ),
+        exit = fadeOut(tween(220, easing = DarajaSpatialEasing)) + scaleOut(
+            animationSpec = tween(220, easing = DarajaSpatialEasing),
+            targetScale = 1.04f
+        ),
         modifier = modifier
     ) {
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
                 .fillMaxSize()
-                .background(palette.bgBase.copy(alpha = if (palette.isDark) 0.78f else 0.82f))
+                .background(palette.bgBase.copy(alpha = if (palette.isDark) 0.80f else 0.84f))
                 .clickable(enabled = false) {}
                 .testTag("language_transition_overlay")
         ) {
+            // Soft emerald halo behind the frosted modal
+            Box(
+                modifier = Modifier
+                    .size(210.dp)
+                    .blur(48.dp)
+                    .clip(CircleShape)
+                    .background(Color(0xFF10B981).copy(alpha = if (palette.isDark) 0.24f else 0.22f))
+            )
             Surface(
-                color = palette.surface.copy(alpha = if (palette.isDark) 0.94f else 0.96f),
-                shape = RoundedCornerShape(28.dp),
-                border = BorderStroke(1.dp, palette.border),
-                shadowElevation = 16.dp
+                color = palette.surface2,
+                shape = RoundedCornerShape(30.dp),
+                border = BorderStroke(1.2.dp, palette.border),
+                shadowElevation = 20.dp
             ) {
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(14.dp),
-                    modifier = Modifier.padding(horizontal = 36.dp, vertical = 28.dp)
+                    modifier = Modifier.padding(horizontal = 38.dp, vertical = 30.dp)
                 ) {
                     DarajaLogoMark(
                         size = 76.dp,
                         animated = true,
                         showHalo = true,
+                        showSheen = true,
                         animationKey = targetLanguage.ordinal
                     )
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(999.dp))
                             .background(palette.greenSoft)
-                            .border(BorderStroke(1.dp, palette.green.copy(alpha = 0.25f)), RoundedCornerShape(999.dp))
-                            .padding(horizontal = 18.dp, vertical = 7.dp)
+                            .border(BorderStroke(1.dp, palette.green.copy(alpha = 0.28f)), RoundedCornerShape(999.dp))
+                            .padding(horizontal = 20.dp, vertical = 7.dp)
                     ) {
                         Text(
                             text = pillLabel,
-                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
                             color = palette.green
                         )
                     }

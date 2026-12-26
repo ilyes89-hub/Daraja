@@ -2067,6 +2067,32 @@ class ProgresApiClient(
         }
     }
 
+    /**
+     * Performs a lightweight, unsigned single GET for active live vehicles on a MyBus line.
+     * Returns an empty list gracefully when the server reports 404/empty/offline so we never
+     * fabricate bus positions or disrupt line schedules.
+     */
+    suspend fun getLiveBusPositions(lineId: String): List<com.example.api.LiveBusPosition> = withContext(Dispatchers.IO) {
+        if (!isNetworkAvailable() || lineId.isBlank()) return@withContext emptyList()
+        val fullUrl = "$resolvedBusBaseUrl${ProgresEndpoints.busLivePositions(lineId)}"
+        try {
+            val (host, _) = validateOfficialUrl(fullUrl)
+            if (isInCooldown(host)) return@withContext emptyList()
+            val request = Request.Builder()
+                .url(fullUrl)
+                .get()
+                .header("Accept", "application/json")
+                .build()
+            okHttpClient.newCall(request).execute().use { resp ->
+                if (!resp.isSuccessful) return@withContext emptyList()
+                val rawBody = resp.body?.string().orEmpty()
+                ProgresSchemaValidator.parseLiveBusPositions(rawBody, defaultLineId = lineId)
+            }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
     companion object {
         const val TIMEOUT_SECONDS = 25L
         const val MAX_ATTEMPTS = 2 // 1 initial attempt + 1 automatic retry with exponential backoff

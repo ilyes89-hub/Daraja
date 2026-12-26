@@ -4,10 +4,17 @@ import android.Manifest
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,15 +22,19 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.CloseFullscreen
+import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.LocationSearching
 import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.MyLocation
@@ -53,6 +64,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -70,6 +82,9 @@ import com.example.ui.components.AuroraStateIllustration
 import com.example.ui.components.BusMapView
 import com.example.ui.components.DarajaLoadingSkeleton
 import com.example.ui.components.GlassCard
+import com.example.ui.components.darajaTactileScale
+import com.example.ui.components.rememberDarajaTactileController
+import com.example.ui.components.routeColorForIndex
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.LocalDarajaPalette
 import com.example.ui.theme.LocalDarajaStrings
@@ -91,6 +106,7 @@ fun TransportScreen(
     onLocationPermissionDenied: () -> Unit = {},
     onSelectLine: (BusLine) -> Unit,
     onToggleFavorite: (BusLine) -> Unit,
+    onRefreshLiveBuses: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     BackHandler(onBack = onBack)
@@ -100,11 +116,15 @@ fun TransportScreen(
     val palette = LocalDarajaPalette.current
     val language = LocalAppLanguage.current
     val isArabic = language == AppLanguage.ARABIC
+    val tactile = rememberDarajaTactileController()
 
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var filterFavoritesOnly by rememberSaveable { mutableStateOf(false) }
     var showMap by rememberSaveable { mutableStateOf(true) }
     var mapExpanded by rememberSaveable { mutableStateOf(false) }
+    var isSatellite by rememberSaveable { mutableStateOf(false) }
+    var recenterTrigger by remember { mutableIntStateOf(0) }
+    var focusLineTrigger by remember { mutableIntStateOf(0) }
 
     val locationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
@@ -129,9 +149,27 @@ fun TransportScreen(
         AppLanguage.ENGLISH -> if (showMap) "Hide Map" else "Show Map"
     }
     val userMarkerLabel = when (language) {
-        AppLanguage.ARABIC -> "موقعي الحالي"
+        AppLanguage.ARABIC -> "موقعي"
         AppLanguage.FRENCH -> "Ma position"
-        AppLanguage.ENGLISH -> "My Location"
+        AppLanguage.ENGLISH -> "My location"
+    }
+    val mapStyleLabel = when (language) {
+        AppLanguage.ARABIC -> if (isSatellite) "قمر صناعي" else "خريطة"
+        AppLanguage.FRENCH -> if (isSatellite) "Satellite" else "Carte"
+        AppLanguage.ENGLISH -> if (isSatellite) "Satellite" else "Street"
+    }
+    val liveStatusText = if (uiState.liveBuses.isEmpty()) {
+        when (language) {
+            AppLanguage.ARABIC -> "لا توجد حافلات نشطة حالياً"
+            AppLanguage.FRENCH -> "Aucun bus actif actuellement"
+            AppLanguage.ENGLISH -> "No active buses right now"
+        }
+    } else {
+        when (language) {
+            AppLanguage.ARABIC -> "${uiState.liveBuses.size} حافلة نشطة"
+            AppLanguage.FRENCH -> "${uiState.liveBuses.size} bus actifs"
+            AppLanguage.ENGLISH -> "${uiState.liveBuses.size} active buses"
+        }
     }
     val offlineBannerText = when (language) {
         AppLanguage.ARABIC -> "لا يوجد اتصال بالإنترنت. يتم عرض البيانات المحفوظة مؤقتاً."
@@ -150,7 +188,7 @@ fun TransportScreen(
         uiState.favoriteBusLines.map { it.id }.toSet()
     }
 
-    // Live Algeria time (UTC+1) in minutes since midnight, refreshed every 30s
+    // Live Algeria time (Africa/Algiers) in minutes since midnight, refreshed every 30s
     var nowMinutes by remember {
         mutableIntStateOf(currentAlgeriaMinutesSinceMidnight())
     }
@@ -161,6 +199,27 @@ fun TransportScreen(
         }
     }
 
+    // Refresh real live bus positions every 12 seconds while the map is visible.
+    // Automatically cancelled when the map is hidden or screen is disposed.
+    LaunchedEffect(showMap, uiState.selectedBusLine?.id, uiState.busSearchResults.size) {
+        if (!showMap) return@LaunchedEffect
+        while (true) {
+            onRefreshLiveBuses()
+            delay(12_000L)
+        }
+    }
+
+    val pulseTransition = rememberInfiniteTransition(label = "live_bus_dot")
+    val liveDotAlpha by pulseTransition.animateFloat(
+        initialValue = 1f,
+        targetValue = 0.35f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(900),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "live_dot_alpha"
+    )
+
     val nextDeparture = remember(uiState.busStartTimes, nowMinutes) {
         uiState.busStartTimes
             .mapNotNull { start ->
@@ -169,6 +228,10 @@ fun TransportScreen(
                 if (diff >= 0) start to diff else null
             }
             .minByOrNull { it.second }
+    }
+
+    val routeColorById = remember(uiState.busSearchResults) {
+        uiState.busSearchResults.mapIndexed { idx, line -> line.id to routeColorForIndex(idx) }.toMap()
     }
 
     Column(
@@ -182,7 +245,10 @@ fun TransportScreen(
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             IconButton(
-                onClick = onBack,
+                onClick = {
+                    tactile.tap()
+                    onBack()
+                },
                 modifier = Modifier.testTag("transport_back_button")
             ) {
                 Box(
@@ -249,7 +315,10 @@ fun TransportScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Button(
-                        onClick = { onSearchLines(searchQuery) },
+                        onClick = {
+                            tactile.tap()
+                            onSearchLines(searchQuery)
+                        },
                         enabled = searchQuery.isNotBlank(),
                         shape = RoundedCornerShape(14.dp),
                         colors = ButtonDefaults.buttonColors(
@@ -268,7 +337,10 @@ fun TransportScreen(
                     }
 
                     OutlinedButton(
-                        onClick = onAutoSuggestWilaya,
+                        onClick = {
+                            tactile.tap()
+                            onAutoSuggestWilaya()
+                        },
                         shape = RoundedCornerShape(14.dp),
                         border = BorderStroke(1.dp, palette.border),
                         colors = ButtonDefaults.outlinedButtonColors(
@@ -300,6 +372,7 @@ fun TransportScreen(
                 // Primary GPS Location + Load ALL Lines button
                 Button(
                     onClick = {
+                        tactile.tap()
                         if (LocationAndGeocodingHelper.hasLocationPermission(context)) {
                             onLocateAndLoadAll()
                         } else {
@@ -412,9 +485,9 @@ fun TransportScreen(
             }
         }
 
-        // Interactive Leaflet.js + OpenStreetMap Card
+        // Interactive Leaflet.js Map Card with Street/Satellite toggle, live bus pill & colored route legend
         GlassCard(cornerRadius = 24.dp, contentPadding = 14.dp, modifier = Modifier.fillMaxWidth()) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -425,7 +498,11 @@ fun TransportScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier
                             .height(48.dp)
-                            .clickable { showMap = !showMap }
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable {
+                                tactile.tap()
+                                showMap = !showMap
+                            }
                             .padding(horizontal = 4.dp)
                             .testTag("transport_map_toggle")
                     ) {
@@ -451,7 +528,10 @@ fun TransportScreen(
                     }
                     if (showMap) {
                         IconButton(
-                            onClick = { mapExpanded = !mapExpanded },
+                            onClick = {
+                                tactile.tap()
+                                mapExpanded = !mapExpanded
+                            },
                             modifier = Modifier.testTag("transport_map_expand")
                         ) {
                             Icon(
@@ -462,13 +542,14 @@ fun TransportScreen(
                         }
                     }
                 }
+
                 if (showMap) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(if (mapExpanded) 420.dp else 240.dp)
-                            .clip(RoundedCornerShape(16.dp))
-                            .border(1.dp, palette.border, RoundedCornerShape(16.dp))
+                            .height(if (mapExpanded) 440.dp else 310.dp)
+                            .clip(RoundedCornerShape(18.dp))
+                            .border(1.dp, palette.border, RoundedCornerShape(18.dp))
                             .testTag("transport_leaflet_map")
                     ) {
                         BusMapView(
@@ -476,11 +557,215 @@ fun TransportScreen(
                             lines = uiState.busSearchResults,
                             busStartsByLine = uiState.busStartsByLine,
                             selectedLineId = uiState.selectedBusLine?.id,
+                            liveBuses = uiState.liveBuses,
+                            isSatellite = isSatellite,
+                            recenterTrigger = recenterTrigger,
+                            focusLineTrigger = focusLineTrigger,
                             nowMinutes = nowMinutes,
                             isArabic = isArabic,
                             minutesUnit = strings.minutesUnit,
-                            userMarkerLabel = userMarkerLabel
+                            userMarkerLabel = userMarkerLabel,
+                            modifier = Modifier.fillMaxSize()
                         )
+
+                        // Top-end live status pill inside map
+                        Surface(
+                            color = palette.surface.copy(alpha = 0.92f),
+                            shape = RoundedCornerShape(999.dp),
+                            border = BorderStroke(
+                                1.dp,
+                                if (uiState.liveBuses.isNotEmpty()) Color(0xFF10B981).copy(alpha = 0.45f)
+                                else palette.border
+                            ),
+                            shadowElevation = 4.dp,
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(10.dp)
+                                .testTag("transport_live_status_pill")
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(8.dp)
+                                        .alpha(if (uiState.liveBuses.isNotEmpty()) liveDotAlpha else 0.7f)
+                                        .clip(CircleShape)
+                                        .background(
+                                            if (uiState.liveBuses.isNotEmpty()) Color(0xFF10B981)
+                                            else palette.muted
+                                        )
+                                )
+                                Text(
+                                    text = liveStatusText,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = if (uiState.liveBuses.isNotEmpty()) Color(0xFF047857) else palette.ink,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+
+                        // Bottom-end map floating controls: Street/Satellite toggle + Recenter GPS
+                        val styleInteraction = remember { MutableInteractionSource() }
+                        val recenterInteraction = remember { MutableInteractionSource() }
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalAlignment = Alignment.End,
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .padding(10.dp)
+                        ) {
+                            Surface(
+                                color = palette.surface.copy(alpha = 0.94f),
+                                shape = RoundedCornerShape(14.dp),
+                                border = BorderStroke(1.dp, palette.border),
+                                shadowElevation = 4.dp,
+                                modifier = Modifier
+                                    .darajaTactileScale(styleInteraction)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .clickable(
+                                        interactionSource = styleInteraction,
+                                        indication = null
+                                    ) {
+                                        tactile.tap()
+                                        isSatellite = !isSatellite
+                                    }
+                                    .testTag("transport_map_style_toggle")
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                    modifier = Modifier
+                                        .height(48.dp)
+                                        .padding(horizontal = 12.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Layers,
+                                        contentDescription = mapStyleLabel,
+                                        tint = if (isSatellite) Color(0xFF2563EB) else palette.green,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Text(
+                                        text = mapStyleLabel,
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = palette.ink,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+
+                            Surface(
+                                color = palette.surface.copy(alpha = 0.94f),
+                                shape = CircleShape,
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (uiState.userLocation != null) Color(0xFF2563EB).copy(alpha = 0.45f)
+                                    else palette.border
+                                ),
+                                shadowElevation = 4.dp,
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .darajaTactileScale(recenterInteraction)
+                                    .clip(CircleShape)
+                                    .clickable(
+                                        interactionSource = recenterInteraction,
+                                        indication = null
+                                    ) {
+                                        tactile.tap()
+                                        if (uiState.userLocation != null) {
+                                            recenterTrigger += 1
+                                        } else if (LocationAndGeocodingHelper.hasLocationPermission(context)) {
+                                            onLocateAndLoadAll()
+                                        } else {
+                                            locationPermissionLauncher.launch(
+                                                arrayOf(
+                                                    Manifest.permission.ACCESS_FINE_LOCATION,
+                                                    Manifest.permission.ACCESS_COARSE_LOCATION
+                                                )
+                                            )
+                                        }
+                                    }
+                                    .testTag("transport_map_recenter_button")
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.MyLocation,
+                                        contentDescription = userMarkerLabel,
+                                        tint = if (uiState.userLocation != null) Color(0xFF2563EB) else palette.green,
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // Scrollable route color legend strip (tap any route to zoom smoothly)
+                    if (uiState.busSearchResults.isNotEmpty()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState())
+                                .testTag("transport_route_legend_strip"),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            uiState.busSearchResults.forEachIndexed { idx, line ->
+                                val lineColor = routeColorForIndex(idx)
+                                val isSel = uiState.selectedBusLine?.id == line.id
+                                val code = line.code?.takeIf { it.isNotBlank() } ?: "L${line.id}"
+                                val routeLabel = buildString {
+                                    append(code)
+                                    val endpoints = listOfNotNull(
+                                        line.startStation?.takeIf { it.isNotBlank() },
+                                        line.endStation?.takeIf { it.isNotBlank() }
+                                    ).joinToString(" → ")
+                                    if (endpoints.isNotBlank()) {
+                                        append(" • ")
+                                        append(endpoints)
+                                    }
+                                }
+                                Surface(
+                                    color = if (isSel) lineColor.copy(alpha = 0.14f) else palette.surface2,
+                                    shape = RoundedCornerShape(14.dp),
+                                    border = BorderStroke(
+                                        width = if (isSel) 1.5.dp else 1.dp,
+                                        color = if (isSel) lineColor else palette.border
+                                    ),
+                                    modifier = Modifier
+                                        .height(48.dp)
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .clickable {
+                                            tactile.tap()
+                                            onSelectLine(line)
+                                            focusLineTrigger += 1
+                                        }
+                                        .testTag("transport_legend_chip_${line.id}")
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(7.dp),
+                                        modifier = Modifier.padding(horizontal = 12.dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(11.dp)
+                                                .clip(CircleShape)
+                                                .background(lineColor)
+                                        )
+                                        Text(
+                                            text = BidiText.auto(routeLabel),
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                fontWeight = if (isSel) FontWeight.Bold else FontWeight.SemiBold
+                                            ),
+                                            color = if (isSel) lineColor else palette.ink,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -508,7 +793,10 @@ fun TransportScreen(
                         .height(48.dp)
                         .clip(RoundedCornerShape(12.dp))
                         .background(if (active) palette.green else Color.Transparent)
-                        .clickable { filterFavoritesOnly = isFavTab }
+                        .clickable {
+                            tactile.tap()
+                            filterFavoritesOnly = isFavTab
+                        }
                         .testTag(if (isFavTab) "transport_filter_favorites" else "transport_filter_all")
                 ) {
                     Text(
@@ -530,16 +818,20 @@ fun TransportScreen(
                 color = palette.ink
             )
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                uiState.favoriteBusLines.forEach { fav ->
+                uiState.favoriteBusLines.forEachIndexed { idx, fav ->
                     val asBusLine = BusLine(fav.id, fav.name, fav.startStation, fav.endStation, null)
                     BusLineCard(
                         line = asBusLine,
+                        routeColor = routeColorById[fav.id] ?: routeColorForIndex(idx),
                         isSelected = uiState.selectedBusLine?.id == fav.id,
                         isFavorite = true,
                         isArabic = isArabic,
                         starts = uiState.busStartsByLine[fav.id].orEmpty(),
                         nowMinutes = nowMinutes,
-                        onSelect = { onSelectLine(asBusLine) },
+                        onSelect = {
+                            onSelectLine(asBusLine)
+                            focusLineTrigger += 1
+                        },
                         onToggleFavorite = { onToggleFavorite(asBusLine) }
                     )
                 }
@@ -652,15 +944,19 @@ fun TransportScreen(
                 }
                 uiState.busSearchResults.isNotEmpty() -> {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        uiState.busSearchResults.forEach { line ->
+                        uiState.busSearchResults.forEachIndexed { idx, line ->
                             BusLineCard(
                                 line = line,
+                                routeColor = routeColorForIndex(idx),
                                 isSelected = uiState.selectedBusLine?.id == line.id,
                                 isFavorite = line.id in favoriteIds,
                                 isArabic = isArabic,
                                 starts = uiState.busStartsByLine[line.id].orEmpty(),
                                 nowMinutes = nowMinutes,
-                                onSelect = { onSelectLine(line) },
+                                onSelect = {
+                                    onSelectLine(line)
+                                    focusLineTrigger += 1
+                                },
                                 onToggleFavorite = { onToggleFavorite(line) }
                             )
                         }
@@ -687,6 +983,7 @@ fun TransportScreen(
 @Composable
 private fun BusLineCard(
     line: BusLine,
+    routeColor: Color,
     isSelected: Boolean,
     isFavorite: Boolean,
     isArabic: Boolean,
@@ -712,7 +1009,7 @@ private fun BusLineCard(
     val displayCode = line.code?.takeIf { it.isNotBlank() } ?: "L${line.id}"
 
     GlassCard(
-        borderColorOverride = if (isSelected) palette.green else palette.border,
+        borderColorOverride = if (isSelected) routeColor else palette.border,
         cornerRadius = 24.dp,
         contentPadding = 14.dp,
         onClick = onSelect,
@@ -735,13 +1032,14 @@ private fun BusLineCard(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
                             .clip(RoundedCornerShape(14.dp))
-                            .background(if (isSelected) palette.green else palette.greenSoft)
+                            .background(if (isSelected) routeColor else routeColor.copy(alpha = 0.14f))
+                            .border(1.dp, routeColor.copy(alpha = 0.3f), RoundedCornerShape(14.dp))
                             .padding(horizontal = 12.dp, vertical = 10.dp)
                     ) {
                         Text(
                             text = BidiText.ltr(displayCode),
                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                            color = if (isSelected) Color.White else palette.green
+                            color = if (isSelected) Color.White else routeColor
                         )
                     }
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -809,7 +1107,7 @@ private fun BusLineCard(
 }
 
 private fun currentAlgeriaMinutesSinceMidnight(): Int {
-    val cal = Calendar.getInstance(TimeZone.getTimeZone("GMT+1"))
+    val cal = Calendar.getInstance(TimeZone.getTimeZone("Africa/Algiers"))
     return cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
 }
 

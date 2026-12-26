@@ -70,6 +70,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
@@ -87,10 +88,15 @@ import com.example.i18n.BidiText
 import com.example.network.NetworkFailureCategory
 import com.example.security.BiometricLockHelper
 import com.example.ui.components.DarajaLogoMark
+import com.example.ui.components.DarajaSpatialEasing
 import com.example.ui.components.DarajaWordmark
 import com.example.ui.components.GlassCard
+import com.example.ui.components.GlassLanguageDropdownButton
 import com.example.ui.components.MiniStairsWave
 import com.example.ui.components.MintIconBadge
+import com.example.ui.components.ThemeToggleSpinButton
+import com.example.ui.components.darajaTactileScale
+import com.example.ui.components.rememberDarajaTactileController
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.LocalDarajaPalette
 import com.example.ui.theme.LocalDarajaStrings
@@ -195,30 +201,45 @@ fun LoginScreen(
         }
     }
 
+    val enterProgress = remember { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(Unit) {
+        enterProgress.animateTo(
+            targetValue = 1f,
+            animationSpec = tween(durationMillis = 780, easing = DarajaSpatialEasing)
+        )
+    }
+    val cardTranslationY = (1f - enterProgress.value) * 34f
+    val cardAlpha = enterProgress.value.coerceIn(0f, 1f)
+    val submitInteraction = remember { MutableInteractionSource() }
+    val tactile = rememberDarajaTactileController()
+
     Box(
         modifier = modifier
             .fillMaxSize()
             .windowInsetsPadding(WindowInsets.safeDrawing)
             .imePadding()
     ) {
-        // Ambient green blur orbs
+        // Ambient Pearl-Mint / Obsidian-Emerald blur orbs
         Box(
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .offset(x = 70.dp, y = (-40).dp)
-                .size(210.dp)
-                .blur(58.dp)
+                .size(230.dp)
+                .blur(62.dp)
                 .clip(CircleShape)
-                .background(Color(0xFF6FD49B).copy(alpha = if (palette.isDark) 0.14f else 0.22f))
+                .background(
+                    if (palette.isDark) Color(0xFF34D399).copy(alpha = 0.16f)
+                    else Color(0xFF10B981).copy(alpha = 0.22f)
+                )
         )
         Box(
             modifier = Modifier
                 .align(Alignment.BottomStart)
                 .offset(x = (-70).dp, y = 40.dp)
                 .size(240.dp)
-                .blur(64.dp)
+                .blur(66.dp)
                 .clip(CircleShape)
-                .background(Color(0xFF2E7D52).copy(alpha = if (palette.isDark) 0.18f else 0.14f))
+                .background(Color(0xFF0EA5E9).copy(alpha = if (palette.isDark) 0.10f else 0.12f))
         )
 
         Column(
@@ -228,7 +249,7 @@ fun LoginScreen(
                 .verticalScroll(scrollState)
                 .padding(horizontal = 20.dp, vertical = 12.dp)
         ) {
-            // Top controls bar: AR/FR/EN pills + replay logo icon + theme toggle
+            // Top controls bar: Frosted glass language dropdown + pop-spin circular-wave theme toggle
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -236,61 +257,18 @@ fun LoginScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(palette.surface)
-                        .border(BorderStroke(1.dp, palette.border), RoundedCornerShape(999.dp))
-                        .padding(3.dp)
-                ) {
-                    listOf(
-                        AppLanguage.ARABIC to "AR",
-                        AppLanguage.FRENCH to "FR",
-                        AppLanguage.ENGLISH to "EN"
-                    ).forEach { (appLang, code) ->
-                        val active = lang == appLang
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier
-                                .height(34.dp)
-                                .clip(RoundedCornerShape(999.dp))
-                                .background(if (active) Color(0xFF1B6B4A) else Color.Transparent)
-                                .clickable { onSelectLanguage(appLang) }
-                                .padding(horizontal = 12.dp)
-                                .testTag("login_lang_${code.lowercase()}")
-                        ) {
-                            Text(
-                                text = code,
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontWeight = FontWeight.Bold
-                                ),
-                                color = if (active) Color.White else palette.muted
-                            )
-                        }
-                    }
-                }
+                GlassLanguageDropdownButton(
+                    selectedLanguage = lang,
+                    onSelectLanguage = onSelectLanguage,
+                    compact = true,
+                    testTag = "login_lang_dropdown"
+                )
 
-                IconButton(
-                    onClick = { onToggleTheme(!palette.isDark) },
-                    modifier = Modifier.testTag("login_theme_toggle")
-                ) {
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(CircleShape)
-                            .background(palette.surface)
-                            .border(BorderStroke(1.dp, palette.border), CircleShape)
-                    ) {
-                        Icon(
-                            imageVector = if (palette.isDark) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
-                            contentDescription = "Toggle theme",
-                            tint = palette.green,
-                            modifier = Modifier.size(19.dp)
-                        )
-                    }
-                }
+                ThemeToggleSpinButton(
+                    isDark = palette.isDark,
+                    onToggle = { onToggleTheme(!palette.isDark) },
+                    testTag = "login_theme_toggle"
+                )
             }
 
             Spacer(modifier = Modifier.height(28.dp))
@@ -323,11 +301,16 @@ fun LoginScreen(
                     )
                 }
 
-                // 24.dp Glass Form Card
+                // 24.dp Glass Form Card with smooth upward morph entrance
                 GlassCard(
-                    cornerRadius = 24.dp,
+                    cornerRadius = 26.dp,
                     contentPadding = 20.dp,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .graphicsLayer {
+                            translationY = cardTranslationY
+                            alpha = cardAlpha
+                        }
                 ) {
                     Column(
                         modifier = Modifier.fillMaxWidth(),
@@ -459,27 +442,35 @@ fun LoginScreen(
                             }
                         }
 
-                        // #1B6B4A Submit button with MiniStairsWave loader
+                        // Emerald Submit button with tactile press + MiniStairsWave loader
                         val buttonShape = RoundedCornerShape(18.dp)
                         Box(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .darajaTactileScale(submitInteraction, pressedScale = 0.965f, pressedOffsetY = 2.dp)
                                 .height(54.dp)
                                 .shadow(
-                                    elevation = if (canSubmit) 8.dp else 0.dp,
+                                    elevation = if (canSubmit) 10.dp else 0.dp,
                                     shape = buttonShape,
                                     ambientColor = palette.greenGlow,
-                                    spotColor = Color(0xFF1B6B4A).copy(alpha = 0.25f)
+                                    spotColor = Color(0xFF0B5239).copy(alpha = 0.30f)
                                 )
                                 .clip(buttonShape)
                                 .background(
                                     brush = Brush.linearGradient(
-                                        colors = listOf(Color(0xFF1B6B4A), Color(0xFF114831))
+                                        colors = listOf(Color(0xFF10B981), Color(0xFF0F6A4A), Color(0xFF0B5239))
                                     ),
                                     alpha = if (canSubmit) 1f else 0.55f
                                 )
-                                .clickable(enabled = canSubmit, onClick = submitAction)
+                                .clickable(
+                                    enabled = canSubmit,
+                                    interactionSource = submitInteraction,
+                                    indication = androidx.compose.material3.ripple(color = Color.White.copy(alpha = 0.22f))
+                                ) {
+                                    tactile.tap()
+                                    submitAction()
+                                }
                                 .testTag("login_submit_button")
                         ) {
                             if (uiState.isSigningIn) {

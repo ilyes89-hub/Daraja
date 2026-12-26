@@ -231,6 +231,10 @@ object ProgresEndpoints {
     fun busStarts(lineId: String, page: Int = 1): String =
         "/starts/${encodeSegment(lineId)}?page=$page"
 
+    // GET {busBase}/buses/{lineId} (optional live vehicle positions feed; empty if none active)
+    fun busLivePositions(lineId: String): String =
+        "/buses/${encodeSegment(lineId)}"
+
     // --- QR Code Verification URLs ---
 
     fun inscriptionQrUrl(uuid: String): String = "$CHECK_INSCRIPTION_URL_PREFIX${encodeSegment(uuid)}"

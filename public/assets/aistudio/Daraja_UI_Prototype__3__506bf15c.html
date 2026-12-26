@@ -1,0 +1,2270 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>درجة | Daraja — بوابة الطالب الجامعي الذكية</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <style>
+    /* ============================================
+       DESIGN TOKENS: GLASS + SOFT 3D + NEUMORPHISM
+       ============================================ */
+    :root {
+      --primary: #0D5C3D;
+      --primary-deep: #09442D;
+      --primary-light: #10B981;
+      --primary-soft: rgba(13, 92, 61, 0.11);
+      --accent-teal: #0FA39A;
+      --accent-amber: #E89B2D;
+      --accent-coral: #F43F5E;
+      --accent-blue: #0EA5E9;
+
+      /* Upgraded Light Theme: Crisp Pearl-Mint Frosted Glass */
+      --bg-canvas: #E4EFE9;
+      --bg-app: #F4F9F6;
+      --bg-orb-1: rgba(16, 185, 129, 0.22);
+      --bg-orb-2: rgba(14, 165, 233, 0.12);
+      --bg-orb-3: rgba(13, 92, 61, 0.10);
+
+      --glass-bg: rgba(255, 255, 255, 0.72);
+      --glass-bg-strong: rgba(255, 255, 255, 0.90);
+      --glass-border: rgba(255, 255, 255, 0.96);
+      --glass-border-subtle: rgba(13, 92, 61, 0.10);
+
+      --text-main: #0C241A;
+      --text-muted: #4C6B5E;
+      --text-soft: #789488;
+
+      --neu-out:
+        8px 12px 24px rgba(9, 54, 36, 0.085),
+        -6px -6px 18px rgba(255, 255, 255, 0.96),
+        inset 0 1px 0 rgba(255, 255, 255, 0.98);
+      --neu-out-sm:
+        4px 6px 14px rgba(9, 54, 36, 0.07),
+        -3px -3px 10px rgba(255, 255, 255, 0.95),
+        inset 0 1px 0 rgba(255, 255, 255, 0.96);
+      --neu-pressed:
+        inset 3px 4px 10px rgba(9, 54, 36, 0.14),
+        inset -3px -3px 8px rgba(255, 255, 255, 0.92);
+
+      --dock-bg: rgba(255, 255, 255, 0.80);
+      --phone-bezel: #0D1F17;
+    }
+
+    html[data-theme="dark"] {
+      --primary: #34D399;
+      --primary-deep: #10B981;
+      --primary-light: #34D399;
+      --primary-soft: rgba(52, 211, 153, 0.16);
+
+      /* Upgraded Dark Theme: Deep Obsidian-Emerald */
+      --bg-canvas: #060E0B;
+      --bg-app: #0A1611;
+      --bg-orb-1: rgba(52, 211, 153, 0.18);
+      --bg-orb-2: rgba(16, 185, 129, 0.11);
+      --bg-orb-3: rgba(14, 165, 233, 0.09);
+
+      --glass-bg: rgba(15, 31, 24, 0.72);
+      --glass-bg-strong: rgba(18, 38, 29, 0.92);
+      --glass-border: rgba(52, 211, 153, 0.22);
+      --glass-border-subtle: rgba(255, 255, 255, 0.08);
+
+      --text-main: #ECFDF5;
+      --text-muted: #98B8AA;
+      --text-soft: #668779;
+
+      --neu-out:
+        10px 14px 28px rgba(0, 0, 0, 0.56),
+        -4px -4px 14px rgba(52, 211, 153, 0.06),
+        inset 0 1px 0 rgba(255, 255, 255, 0.09);
+      --neu-out-sm:
+        4px 6px 14px rgba(0, 0, 0, 0.46),
+        -2px -2px 8px rgba(52, 211, 153, 0.05),
+        inset 0 1px 0 rgba(255, 255, 255, 0.07);
+      --neu-pressed:
+        inset 3px 4px 12px rgba(0, 0, 0, 0.62),
+        inset -2px -2px 8px rgba(52, 211, 153, 0.12);
+
+      --dock-bg: rgba(15, 31, 24, 0.84);
+      --phone-bezel: #040806;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: 'Cairo', 'Inter', system-ui, -apple-system, sans-serif;
+      background:
+        radial-gradient(circle at 12% 18%, var(--bg-orb-1), transparent 42%),
+        radial-gradient(circle at 88% 82%, var(--bg-orb-2), transparent 45%),
+        var(--bg-canvas);
+      color: var(--text-main);
+      overflow-x: hidden;
+    }
+
+    /* ============================================
+       VIEW TRANSITIONS + FALLBACK HALO WAVE
+       ============================================ */
+    ::view-transition-old(root),
+    ::view-transition-new(root) {
+      animation: none;
+      mix-blend-mode: normal;
+      pointer-events: none;
+    }
+    ::view-transition-old(root) { z-index: 1; }
+    ::view-transition-new(root) { z-index: 2; }
+
+    .theme-wave-fallback {
+      position: fixed;
+      left: 0;
+      top: 0;
+      width: 2px;
+      height: 2px;
+      margin-left: -1px;
+      margin-top: -1px;
+      border-radius: 50%;
+      pointer-events: none;
+      z-index: 9999;
+      opacity: 0;
+      will-change: transform, opacity;
+    }
+
+    .theme-halo-ring {
+      position: fixed;
+      left: 0;
+      top: 0;
+      width: 2px;
+      height: 2px;
+      margin-left: -1px;
+      margin-top: -1px;
+      border-radius: 50%;
+      pointer-events: none;
+      z-index: 10000;
+      opacity: 0;
+      will-change: transform, opacity;
+    }
+    .theme-halo-ring.to-dark {
+      box-shadow: 0 0 0 1.5px rgba(16, 185, 129, 0.45), 0 0 28px 8px rgba(16, 185, 129, 0.25);
+    }
+    .theme-halo-ring.to-light {
+      box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.9), 0 0 32px 10px rgba(167, 243, 208, 0.48);
+    }
+
+    .theme-icon-spin {
+      display: inline-flex;
+      transition: transform 0.45s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+    .theme-icon-spin.spin {
+      animation: sunMoonPop 0.55s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+    @keyframes sunMoonPop {
+      0% { transform: scale(1) rotate(0deg); }
+      40% { transform: scale(0.4) rotate(-120deg); }
+      100% { transform: scale(1) rotate(0deg); }
+    }
+
+    /* ============================================
+       DESKTOP PRESENTATION TOOLBAR
+       ============================================ */
+    .showcase-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 10px 14px 4px;
+      margin: 0 auto;
+      max-width: 1000px;
+    }
+    .toolbar-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 13px;
+      border-radius: 999px;
+      background: var(--glass-bg-strong);
+      border: 1px solid var(--glass-border);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      box-shadow: var(--neu-out-sm);
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--text-main);
+      cursor: pointer;
+      transition: transform 0.25s ease, background 0.25s ease;
+    }
+    .toolbar-pill:hover { transform: translateY(-1px); }
+    .toolbar-pill:active { transform: scale(0.94); }
+    .toolbar-pill.active {
+      background: linear-gradient(135deg, var(--primary), var(--primary-light));
+      color: #fff;
+      border-color: transparent;
+    }
+
+    /* ============================================
+       PHONE FRAME & SCREEN
+       ============================================ */
+    .stage {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      padding: 6px 12px 20px;
+      min-height: calc(100vh - 58px);
+    }
+
+    .phone-frame {
+      position: relative;
+      width: 100%;
+      max-width: 416px;
+      height: 844px;
+      max-height: 92vh;
+      border-radius: 48px;
+      padding: 10px;
+      background: linear-gradient(145deg, #27473A, var(--phone-bezel) 45%, #162B22);
+      box-shadow:
+        0 30px 70px rgba(5, 22, 15, 0.34),
+        0 10px 24px rgba(5, 22, 15, 0.18),
+        inset 0 0 0 2px rgba(255, 255, 255, 0.12);
+    }
+
+    .phone-screen {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      border-radius: 38px;
+      overflow: hidden;
+      background:
+        radial-gradient(circle at 86% 6%, var(--bg-orb-1), transparent 44%),
+        radial-gradient(circle at 8% 72%, var(--bg-orb-2), transparent 48%),
+        radial-gradient(circle at 50% 45%, var(--bg-orb-3), transparent 55%),
+        var(--bg-app);
+      display: flex;
+      flex-direction: column;
+    }
+
+    @media (max-width: 500px) {
+      .showcase-toolbar { display: none; }
+      .stage { padding: 0; min-height: 100vh; }
+      .phone-frame { max-width: 100%; height: 100vh; max-height: 100vh; border-radius: 0; padding: 0; }
+      .phone-screen { border-radius: 0; }
+    }
+
+    /* Status Bar */
+    .status-bar {
+      position: relative;
+      z-index: 40;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 11px 22px 5px;
+      font-family: 'Inter', sans-serif;
+      font-size: 11.5px;
+      font-weight: 700;
+      direction: ltr;
+      flex-shrink: 0;
+    }
+    .dynamic-island {
+      width: 92px;
+      height: 24px;
+      border-radius: 999px;
+      background: #060B09;
+    }
+
+    .app-header {
+      position: relative;
+      z-index: 35;
+      padding: 4px 16px 8px;
+      flex-shrink: 0;
+    }
+
+    /* ============================================
+       GLASS, NEUMORPHISM & TACTILE RIPPLE
+       ============================================ */
+    .glass-card {
+      background: var(--glass-bg);
+      border: 1px solid var(--glass-border);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      box-shadow: var(--neu-out);
+      border-radius: 24px;
+    }
+    .glass-pill {
+      background: var(--glass-bg);
+      border: 1px solid var(--glass-border);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      box-shadow: var(--neu-out-sm);
+      border-radius: 999px;
+    }
+    .neu-inset-box {
+      background: var(--glass-bg);
+      box-shadow: var(--neu-pressed);
+      border-radius: 18px;
+      border: 1px solid var(--glass-border-subtle);
+    }
+
+    .tactile {
+      position: relative;
+      overflow: hidden;
+      cursor: pointer;
+      transform-style: preserve-3d;
+      will-change: transform;
+      transition: transform 0.36s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.24s ease;
+    }
+    .tactile::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: inherit;
+      pointer-events: none;
+      opacity: var(--glare-opacity, 0);
+      background: radial-gradient(
+        circle at var(--glare-x, 50%) var(--glare-y, 50%),
+        rgba(255, 255, 255, 0.42) 0%,
+        rgba(255, 255, 255, 0.12) 32%,
+        transparent 68%
+      );
+      transition: opacity 0.28s ease;
+      z-index: 4;
+    }
+    html[data-theme="dark"] .tactile::after {
+      background: radial-gradient(
+        circle at var(--glare-x, 50%) var(--glare-y, 50%),
+        rgba(167, 243, 208, 0.24) 0%,
+        rgba(43, 196, 138, 0.08) 36%,
+        transparent 70%
+      );
+    }
+    .tactile:active,
+    .tactile.is-pressing {
+      transform: perspective(900px) translateY(2px) scale(0.965) !important;
+      box-shadow: var(--neu-pressed);
+      transition: transform 0.11s cubic-bezier(0.2, 0.8, 0.4, 1), box-shadow 0.11s ease;
+    }
+
+    .ripple-dot {
+      position: absolute;
+      border-radius: 50%;
+      pointer-events: none;
+      transform: translate(-50%, -50%) scale(0);
+      background: radial-gradient(circle, rgba(255,255,255,0.68) 0%, rgba(16,185,129,0.28) 52%, transparent 72%);
+      animation: rippleBurst 0.64s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+      z-index: 5;
+    }
+    @keyframes rippleBurst {
+      to { transform: translate(-50%, -50%) scale(3.8); opacity: 0; }
+    }
+
+    .ripple-dot {
+      position: absolute;
+      border-radius: 50%;
+      pointer-events: none;
+      transform: translate(-50%, -50%) scale(0);
+      background: radial-gradient(circle, rgba(255,255,255,0.62) 0%, rgba(43,196,138,0.28) 52%, transparent 72%);
+      animation: rippleBurst 0.62s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+      z-index: 5;
+    }
+    @keyframes rippleBurst {
+      to { transform: translate(-50%, -50%) scale(3.6); opacity: 0; }
+    }
+    .tactile:active {
+      transform: scale(0.95);
+      box-shadow: var(--neu-pressed);
+    }
+
+    .ripple-dot {
+      position: absolute;
+      border-radius: 50%;
+      pointer-events: none;
+      transform: translate(-50%, -50%) scale(0);
+      background: rgba(16, 185, 129, 0.28);
+      animation: rippleBurst 0.55s ease-out forwards;
+      z-index: 5;
+    }
+    @keyframes rippleBurst {
+      to { transform: translate(-50%, -50%) scale(3.2); opacity: 0; }
+    }
+
+    .icon-3d-tile {
+      width: 54px;
+      height: 54px;
+      border-radius: 18px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: linear-gradient(145deg, rgba(255,255,255,0.95), rgba(226,243,235,0.72));
+      border: 1px solid rgba(255,255,255,0.95);
+      box-shadow:
+        5px 7px 16px rgba(11, 90, 60, 0.12),
+        -3px -3px 10px rgba(255,255,255,0.92),
+        inset 0 2px 3px rgba(255,255,255,0.95);
+    }
+    html[data-theme="dark"] .icon-3d-tile {
+      background: linear-gradient(145deg, rgba(28, 60, 48, 0.90), rgba(12, 26, 20, 0.90));
+      border-color: rgba(16, 185, 129, 0.22);
+      box-shadow: 5px 7px 16px rgba(0, 0, 0, 0.45), inset 0 1px 1px rgba(255,255,255,0.09);
+    }
+
+    /* Switch */
+    .switch-track {
+      position: relative;
+      width: 48px;
+      height: 26px;
+      border-radius: 999px;
+      background: rgba(11, 90, 60, 0.16);
+      box-shadow: var(--neu-pressed);
+      cursor: pointer;
+      transition: background 0.3s ease;
+      flex-shrink: 0;
+    }
+    .switch-track.on {
+      background: linear-gradient(135deg, #10B981, #0B5A3C);
+    }
+    .switch-thumb {
+      position: absolute;
+      top: 3px;
+      left: 3px;
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      background: #fff;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.22);
+      transition: transform 0.32s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+    .switch-track.on .switch-thumb {
+      transform: translateX(22px);
+    }
+
+    /* ============================================
+       SPATIAL VIEWS
+       ============================================ */
+    .spatial-stage {
+      position: relative;
+      flex: 1;
+      overflow: hidden;
+      perspective: 1100px;
+    }
+    .view-section {
+      position: absolute;
+      inset: 0;
+      overflow-y: auto;
+      overflow-x: hidden;
+      padding: 4px 16px 110px;
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+      filter: blur(6px);
+      transform: translate3d(0, 18px, -24px) scale(0.96);
+      transition:
+        opacity 0.36s cubic-bezier(0.22, 1, 0.36, 1),
+        transform 0.46s cubic-bezier(0.22, 1, 0.36, 1),
+        filter 0.36s ease,
+        visibility 0.36s;
+    }
+    .view-section::-webkit-scrollbar { display: none; }
+    .view-section.active {
+      opacity: 1;
+      visibility: visible;
+      pointer-events: auto;
+      filter: blur(0);
+      transform: translate3d(0, 0, 0) scale(1);
+    }
+    .view-section.active > * {
+      animation: cardBloom 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+    .view-section.active > *:nth-child(2) { animation-delay: 0.04s; }
+    .view-section.active > *:nth-child(3) { animation-delay: 0.08s; }
+    .view-section.active > *:nth-child(4) { animation-delay: 0.12s; }
+    .view-section.active > *:nth-child(5) { animation-delay: 0.16s; }
+    @keyframes cardBloom {
+      from { opacity: 0; transform: translateY(14px) scale(0.975); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    .view-section {
+      position: absolute;
+      inset: 0;
+      overflow-y: auto;
+      overflow-x: hidden;
+      padding: 4px 16px 110px;
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+      transform: translateY(14px) scale(0.97);
+      transition: opacity 0.32s ease, transform 0.38s cubic-bezier(0.22, 1, 0.36, 1), visibility 0.32s;
+    }
+    .view-section::-webkit-scrollbar { display: none; }
+    .view-section.active {
+      opacity: 1;
+      visibility: visible;
+      pointer-events: auto;
+      transform: translateY(0) scale(1);
+    }
+
+    /* ============================================
+       3D FLIPPING STUDENT & TRANSPORT CARD
+       ============================================ */
+    .card-scene {
+      perspective: 1200px;
+      width: 100%;
+      height: 224px;
+      cursor: pointer;
+    }
+    .card-flipper {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      transform-style: preserve-3d;
+      transition: transform 0.72s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .card-flipper.flipped { transform: rotateY(180deg); }
+    .card-face {
+      position: absolute;
+      inset: 0;
+      backface-visibility: hidden;
+      -webkit-backface-visibility: hidden;
+      border-radius: 24px;
+      overflow: hidden;
+      border: 1px solid rgba(255,255,255,0.85);
+      box-shadow: 0 18px 36px rgba(11, 90, 60, 0.18);
+    }
+    .card-front {
+      background:
+        radial-gradient(circle at 12% 18%, rgba(16, 185, 129, 0.24), transparent 52%),
+        radial-gradient(circle at 88% 82%, rgba(14, 165, 233, 0.15), transparent 50%),
+        linear-gradient(135deg, #F7FDF9 0%, #E1F3EB 55%, #D2ECE3 100%);
+      color: #0C241A;
+    }
+    .card-front.transport-theme {
+      background:
+        radial-gradient(circle at 18% 20%, rgba(14, 165, 233, 0.24), transparent 52%),
+        radial-gradient(circle at 85% 85%, rgba(16, 185, 129, 0.20), transparent 50%),
+        linear-gradient(135deg, #F0F9FF 0%, #DCF0FA 55%, #C8E7F5 100%);
+    }
+    .card-back {
+      transform: rotateY(180deg);
+      background: linear-gradient(135deg, #0B5A3C 0%, #073B27 65%, #052619 100%);
+      color: #fff;
+    }
+
+    /* ============================================
+       FLOATING BOTTOM DOCK
+       ============================================ */
+    .floating-dock-wrap {
+      position: absolute;
+      bottom: 12px;
+      left: 12px;
+      right: 12px;
+      z-index: 45;
+    }
+    .floating-dock {
+      position: relative;
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      padding: 6px;
+      border-radius: 28px;
+      background: var(--dock-bg);
+      border: 1px solid var(--glass-border);
+      backdrop-filter: blur(22px);
+      -webkit-backdrop-filter: blur(22px);
+      box-shadow: 0 14px 32px rgba(7, 36, 25, 0.18), inset 0 1px 0 rgba(255,255,255,0.7);
+    }
+    .dock-pill {
+      position: absolute;
+      top: 6px;
+      bottom: 6px;
+      left: 0;
+      right: auto;
+      width: 0;
+      border-radius: 22px;
+      background: linear-gradient(135deg, rgba(11, 90, 60, 0.18), rgba(16, 185, 129, 0.22));
+      border: 1px solid rgba(11, 90, 60, 0.14);
+      transform-origin: center center;
+      transform: translate3d(0px, 0, 0);
+      will-change: transform, width;
+      transition:
+        transform 0.48s cubic-bezier(0.22, 1, 0.36, 1),
+        width 0.38s cubic-bezier(0.22, 1, 0.36, 1),
+        opacity 0.2s ease;
+      pointer-events: none;
+    }
+    .dock-pill.no-transition {
+      transition: none !important;
+    }
+    .dock-pill.liquid-stretch {
+      animation: dockLiquidStretch 0.42s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    @keyframes dockLiquidStretch {
+      0% { scale: 1 1; }
+      38% { scale: 1.12 0.92; }
+      72% { scale: 0.97 1.03; }
+      100% { scale: 1 1; }
+    }
+    html[data-theme="dark"] .dock-pill {
+      background: linear-gradient(135deg, rgba(16, 185, 129, 0.32), rgba(15, 163, 154, 0.22));
+      border-color: rgba(16, 185, 129, 0.25);
+    }
+    .dock-btn {
+      position: relative;
+      z-index: 2;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 2px;
+      padding: 7px 2px;
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      font-size: 10px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: color 0.25s ease;
+    }
+    .dock-btn.active { color: var(--primary); font-weight: 800; }
+    html[data-theme="dark"] .dock-btn.active { color: #6EE7B7; }
+    .dock-btn svg { width: 20px; height: 20px; }
+
+    /* ============================================
+       ENTRY OVERLAY: SPLASH -> LOGIN
+       ============================================ */
+    .entry-overlay {
+      position: absolute;
+      inset: 0;
+      z-index: 65;
+      overflow: hidden;
+      background:
+        radial-gradient(circle at 20% 15%, rgba(16, 185, 129, 0.26), transparent 48%),
+        radial-gradient(circle at 82% 85%, rgba(14, 165, 233, 0.14), transparent 46%),
+        var(--bg-app);
+      transition: opacity 0.48s ease, transform 0.52s ease, visibility 0.48s;
+    }
+    .entry-overlay.dismissed {
+      opacity: 0;
+      transform: scale(1.04);
+      visibility: hidden;
+      pointer-events: none;
+    }
+
+    .entry-orb {
+      position: absolute;
+      border-radius: 50%;
+      filter: blur(34px);
+      opacity: 0.6;
+      pointer-events: none;
+      animation: orbFloat 7s ease-in-out infinite alternate;
+    }
+    .entry-orb.a { width: 200px; height: 200px; top: -50px; right: -40px; background: rgba(16, 185, 129, 0.30); }
+    .entry-orb.b { width: 170px; height: 170px; bottom: -40px; left: -40px; background: rgba(14, 165, 233, 0.22); animation-delay: -3s; }
+    @keyframes orbFloat {
+      from { transform: translate(0, 0) scale(1); }
+      to { transform: translate(16px, -18px) scale(1.1); }
+    }
+
+    .morph-brand {
+      position: absolute;
+      top: 44%;
+      left: 50%;
+      transform: translate(-50%, -50%) scale(1);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      z-index: 4;
+      will-change: transform, top;
+      transition:
+        top 0.78s cubic-bezier(0.22, 1, 0.36, 1),
+        transform 0.78s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .entry-overlay.mode-login .morph-brand {
+      top: 19%;
+      transform: translate(-50%, -50%) scale(0.76);
+    }
+
+    .splash-logo-tile {
+      position: relative;
+      overflow: hidden;
+      width: 96px;
+      height: 96px;
+      border-radius: 28px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: linear-gradient(145deg, #2BC48A, #0F6A4A 62%, #0B5239);
+      box-shadow: 0 24px 48px rgba(7, 59, 39, 0.36), inset 0 2px 3px rgba(255,255,255,0.34);
+    }
+    .splash-logo-tile::after {
+      content: "";
+      position: absolute;
+      top: -20%;
+      left: -130%;
+      width: 68%;
+      height: 140%;
+      background: linear-gradient(90deg, transparent, rgba(255,255,255,0.52), transparent);
+      transform: skewX(-22deg);
+      animation: logoShimmer 2.1s cubic-bezier(0.22, 1, 0.36, 1) 0.55s infinite;
+      pointer-events: none;
+    }
+    @keyframes logoShimmer {
+      0% { left: -130%; }
+      55%, 100% { left: 165%; }
+    }
+
+    .morph-ring {
+      position: absolute;
+      top: 44%;
+      left: 50%;
+      width: 96px;
+      height: 96px;
+      margin-left: -48px;
+      margin-top: -48px;
+      border-radius: 32px;
+      border: 2px solid rgba(43, 196, 138, 0.45);
+      box-shadow: 0 0 36px rgba(43, 196, 138, 0.25);
+      pointer-events: none;
+      opacity: 0;
+      z-index: 3;
+    }
+    .entry-overlay.mode-login .morph-ring {
+      animation: ringExpand 0.85s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+    @keyframes ringExpand {
+      0% { opacity: 0.9; transform: scale(0.95); }
+      100% { opacity: 0; transform: scale(4.2); }
+    }
+
+    .kinetic-wordmark {
+      animation: wordReveal 0.7s cubic-bezier(0.22, 1, 0.36, 1) 0.38s both;
+    }
+    @keyframes wordReveal {
+      from { opacity: 0; transform: translateY(12px) scale(0.94); filter: blur(4px); }
+      to { opacity: 1; transform: translateY(0) scale(1); filter: blur(0); }
+    }
+
+    .daraja-step { transform-origin: center bottom; transform: scaleY(0); opacity: 0; }
+    .daraja-step.s1 { animation: stepRise 0.65s cubic-bezier(0.34, 1.56, 0.64, 1) 0.1s forwards; }
+    .daraja-step.s2 { animation: stepRise 0.7s cubic-bezier(0.34, 1.56, 0.64, 1) 0.26s forwards; }
+    .daraja-step.s3 { animation: stepRise 0.75s cubic-bezier(0.34, 1.56, 0.64, 1) 0.42s forwards; }
+    @keyframes stepRise {
+      0% { transform: scaleY(0); opacity: 0; }
+      72% { transform: scaleY(1.1); opacity: 1; }
+      100% { transform: scaleY(1); opacity: 1; }
+    }
+
+    .splash-footer {
+      position: absolute;
+      bottom: 40px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      z-index: 4;
+      transition: opacity 0.3s ease;
+    }
+    .entry-overlay.mode-login .splash-footer { opacity: 0; pointer-events: none; }
+
+    .splash-bar { width: 120px; height: 5px; border-radius: 999px; background: rgba(11, 90, 60, 0.14); overflow: hidden; }
+    .splash-bar-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #10B981, #0B5A3C); animation: fillBar 2.1s ease forwards; }
+    @keyframes fillBar { to { width: 100%; } }
+
+    .login-topbar {
+      position: absolute;
+      top: 44px;
+      left: 16px;
+      right: 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      z-index: 6;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.45s ease 0.2s;
+    }
+    .entry-overlay.mode-login .login-topbar { opacity: 1; pointer-events: auto; }
+
+    .login-panel {
+      position: absolute;
+      left: 16px;
+      right: 16px;
+      top: 32%;
+      z-index: 5;
+      opacity: 0;
+      transform: translateY(28px) scale(0.94);
+      pointer-events: none;
+      transition: opacity 0.6s ease 0.2s, transform 0.68s cubic-bezier(0.22, 1, 0.36, 1) 0.2s;
+    }
+    .entry-overlay.mode-login .login-panel { opacity: 1; transform: translateY(0) scale(1); pointer-events: auto; }
+    .entry-overlay.mode-login .login-panel form > * {
+      animation: cardBloom 0.56s cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+    .entry-overlay.mode-login .login-panel form > *:nth-child(1) { animation-delay: 0.20s; }
+    .entry-overlay.mode-login .login-panel form > *:nth-child(2) { animation-delay: 0.27s; }
+    .entry-overlay.mode-login .login-panel form > *:nth-child(3) { animation-delay: 0.34s; }
+    .entry-overlay.mode-login .login-panel form > *:nth-child(4) { animation-delay: 0.41s; }
+    .entry-overlay.mode-login .login-panel form > *:nth-child(5) { animation-delay: 0.48s; }
+
+    .login-input-wrap {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 11px 14px;
+      border-radius: 16px;
+      background: var(--glass-bg);
+      box-shadow: var(--neu-pressed);
+      border: 1.5px solid var(--glass-border-subtle);
+      transition: border-color 0.24s ease, box-shadow 0.24s ease;
+    }
+    .login-input-wrap:focus-within { border-color: var(--primary-light); }
+    .login-input {
+      flex: 1;
+      background: transparent;
+      border: none;
+      outline: none;
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--text-main);
+      font-family: inherit;
+    }
+
+    .custom-check {
+      width: 20px;
+      height: 20px;
+      border-radius: 6px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      background: var(--glass-bg);
+      box-shadow: var(--neu-pressed);
+      border: 1.5px solid var(--glass-border-subtle);
+      color: transparent;
+      font-size: 12px;
+      font-weight: 900;
+      flex-shrink: 0;
+      transition: all 0.2s ease;
+    }
+    .custom-check.checked {
+      background: linear-gradient(135deg, #10B981, #0B5A3C);
+      border-color: transparent;
+      color: #fff;
+    }
+
+    .btn-steps-loader {
+      display: none;
+      align-items: flex-end;
+      gap: 4px;
+      height: 16px;
+    }
+    .btn-steps-loader.active { display: inline-flex; }
+    .btn-steps-loader span {
+      width: 4px;
+      border-radius: 2px;
+      background: #fff;
+      animation: stepWave 0.65s ease-in-out infinite alternate;
+    }
+    .btn-steps-loader span:nth-child(1) { height: 7px; }
+    .btn-steps-loader span:nth-child(2) { height: 12px; animation-delay: 0.14s; }
+    .btn-steps-loader span:nth-child(3) { height: 16px; animation-delay: 0.28s; }
+    @keyframes stepWave {
+      from { transform: scaleY(0.45); opacity: 0.6; }
+      to { transform: scaleY(1.1); opacity: 1; }
+    }
+
+    /* Toast & Modal */
+    .toast {
+      position: absolute;
+      top: 52px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-20px);
+      opacity: 0;
+      pointer-events: none;
+      z-index: 90;
+      padding: 9px 16px;
+      border-radius: 999px;
+      background: linear-gradient(135deg, #0B5A3C, #10B981);
+      color: #fff;
+      font-size: 12px;
+      font-weight: 700;
+      box-shadow: 0 12px 24px rgba(11, 90, 60, 0.35);
+      white-space: nowrap;
+      transition: all 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+    .modal-backdrop {
+      position: absolute;
+      inset: 0;
+      z-index: 80;
+      background: rgba(5, 18, 13, 0.56);
+      backdrop-filter: blur(10px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.28s ease;
+    }
+    .modal-backdrop.open { opacity: 1; pointer-events: auto; }
+
+    .day-chip {
+      background: var(--glass-bg);
+      color: var(--text-muted);
+      border: 1px solid var(--glass-border-subtle);
+      box-shadow: var(--neu-out-sm);
+    }
+    .day-chip.active-chip {
+      background: linear-gradient(135deg, #10B981, #0B5A3C);
+      color: #fff;
+      border-color: transparent;
+    }
+    .meal-btn.active-meal {
+      border: 2px solid var(--primary-light);
+      color: var(--primary-light);
+    }
+
+    /* ============================================
+       GLASSMORPHIC LANGUAGE POPUP MENU
+       ============================================ */
+    .lang-menu-wrap {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      z-index: 60;
+    }
+    .lang-chevron {
+      display: inline-flex;
+      font-size: 9px;
+      opacity: 0.72;
+      transition: transform 0.28s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+    [data-lang-trigger][aria-expanded="true"] .lang-chevron {
+      transform: rotate(180deg);
+    }
+    .lang-popup {
+      position: absolute;
+      top: calc(100% + 8px);
+      inset-inline-end: 0;
+      min-width: 168px;
+      padding: 6px;
+      border-radius: 18px;
+      background: var(--glass-bg-strong);
+      border: 1px solid var(--glass-border);
+      backdrop-filter: blur(22px);
+      -webkit-backdrop-filter: blur(22px);
+      box-shadow: var(--neu-out), 0 18px 36px rgba(7, 36, 25, 0.22);
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+      transform: translateY(-6px) scale(0.92);
+      transform-origin: top right;
+      transition:
+        opacity 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+        transform 0.34s cubic-bezier(0.34, 1.56, 0.64, 1),
+        visibility 0.24s;
+      z-index: 120;
+    }
+    html[dir="rtl"] .lang-popup {
+      transform-origin: top left;
+    }
+    .lang-popup.open {
+      opacity: 1;
+      visibility: visible;
+      pointer-events: auto;
+      transform: translateY(0) scale(1);
+    }
+    .lang-option {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 8px 11px;
+      border: none;
+      border-radius: 12px;
+      background: transparent;
+      color: var(--text-main);
+      font-size: 12px;
+      font-weight: 700;
+      font-family: inherit;
+      cursor: pointer;
+      transition: background 0.2s ease, color 0.2s ease, transform 0.2s ease;
+    }
+    .lang-option:hover {
+      background: var(--primary-soft);
+    }
+    .lang-option.active {
+      background: linear-gradient(135deg, rgba(16, 185, 129, 0.18), rgba(13, 92, 61, 0.14));
+      color: var(--primary);
+      font-weight: 800;
+    }
+    html[data-theme="dark"] .lang-option.active {
+      background: linear-gradient(135deg, rgba(52, 211, 153, 0.24), rgba(16, 185, 129, 0.16));
+      color: #6EE7B7;
+    }
+    .lang-badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 1px 6px;
+      border-radius: 6px;
+      font-family: 'Inter', sans-serif;
+      font-size: 9.5px;
+      font-weight: 800;
+      letter-spacing: 0.03em;
+      background: var(--primary-soft);
+      color: var(--primary);
+    }
+    html[data-theme="dark"] .lang-badge {
+      background: rgba(52, 211, 153, 0.18);
+      color: #6EE7B7;
+    }
+    .lang-option-check {
+      font-size: 12px;
+      font-weight: 900;
+      color: var(--primary-light);
+      opacity: 0;
+      transform: scale(0.5);
+      transition: opacity 0.2s ease, transform 0.28s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+    .lang-option.active .lang-option-check {
+      opacity: 1;
+      transform: scale(1);
+    }
+  </style>
+</head>
+<body>
+
+  <div id="themeWaveFallback" class="theme-wave-fallback"></div>
+  <div id="themeHaloRing" class="theme-halo-ring"></div>
+
+  <!-- Desktop Toolbar -->
+  <div class="showcase-toolbar">
+    <button type="button" class="toolbar-pill tactile" data-theme-toggle>
+      <span class="theme-icon-spin" data-theme-icon>🌙</span>
+      <span id="themeLabel">الوضع الداكن</span>
+    </button>
+    <div class="lang-menu-wrap" data-lang-menu>
+      <button type="button" class="toolbar-pill tactile" id="toolbarLangBtn" data-lang-trigger aria-haspopup="menu" aria-expanded="false">
+        <span>🌐</span><span id="langBadge">AR</span><span class="lang-chevron">▾</span>
+      </button>
+      <div class="lang-popup" role="menu">
+        <button type="button" class="lang-option active" data-set-lang="ar" role="menuitem"><span class="flex items-center gap-2">العربية <span class="lang-badge">AR</span></span><span class="lang-option-check">✓</span></button>
+        <button type="button" class="lang-option" data-set-lang="fr" role="menuitem"><span class="flex items-center gap-2">Français <span class="lang-badge">FR</span></span><span class="lang-option-check">✓</span></button>
+        <button type="button" class="lang-option" data-set-lang="en" role="menuitem"><span class="flex items-center gap-2">English <span class="lang-badge">EN</span></span><span class="lang-option-check">✓</span></button>
+      </div>
+    </div>
+    <button type="button" class="toolbar-pill tactile active" data-jump="home">الرئيسية</button>
+    <button type="button" class="toolbar-pill tactile" data-jump="results">النتائج</button>
+    <button type="button" class="toolbar-pill tactile" data-jump="card">بطاقة الطالب</button>
+    <button type="button" class="toolbar-pill tactile" data-jump="catering">الإطعام</button>
+    <button type="button" class="toolbar-pill tactile" data-jump="settings">الإعدادات</button>
+    <button type="button" class="toolbar-pill tactile" id="toolbarReplayBtn">↻ إعادة شاشة البداية</button>
+  </div>
+
+  <!-- Mobile Frame -->
+  <main class="stage">
+    <div class="phone-frame">
+      <div class="phone-screen">
+
+        <!-- ============================================
+             ENTRY OVERLAY: SPLASH -> FLIP MORPH -> LOGIN
+             ============================================ -->
+        <div id="entryOverlay" class="entry-overlay">
+          <div class="entry-orb a"></div>
+          <div class="entry-orb b"></div>
+
+          <!-- Login Topbar (Revealed on mode-login) -->
+          <div class="login-topbar">
+            <div class="lang-menu-wrap" data-lang-menu>
+              <button type="button" class="tactile glass-pill px-3 py-1.5 flex items-center gap-1.5 text-[11px] font-extrabold" style="color: var(--primary);" data-lang-trigger aria-haspopup="menu" aria-expanded="false">
+                <span>🌐</span><span data-lang-code>AR</span><span class="lang-chevron">▾</span>
+              </button>
+              <div class="lang-popup" role="menu">
+                <button type="button" class="lang-option active" data-set-lang="ar" role="menuitem"><span class="flex items-center gap-2">العربية <span class="lang-badge">AR</span></span><span class="lang-option-check">✓</span></button>
+                <button type="button" class="lang-option" data-set-lang="fr" role="menuitem"><span class="flex items-center gap-2">Français <span class="lang-badge">FR</span></span><span class="lang-option-check">✓</span></button>
+                <button type="button" class="lang-option" data-set-lang="en" role="menuitem"><span class="flex items-center gap-2">English <span class="lang-badge">EN</span></span><span class="lang-option-check">✓</span></button>
+              </div>
+            </div>
+            <button type="button" class="tactile w-9 h-9 rounded-full glass-pill flex items-center justify-center text-sm" data-theme-toggle title="Theme">
+              <span class="theme-icon-spin" data-theme-icon>🌙</span>
+            </button>
+          </div>
+
+          <div class="morph-ring"></div>
+
+          <div class="morph-brand">
+            <div class="splash-logo-tile mb-3">
+              <svg width="58" height="58" viewBox="0 0 24 24" fill="none">
+                <rect class="daraja-step s1" x="3" y="14" width="4.4" height="6.2" rx="1.6" fill="rgba(255,255,255,0.52)"/>
+                <rect class="daraja-step s2" x="9.6" y="10" width="4.4" height="10.2" rx="1.6" fill="rgba(255,255,255,0.82)"/>
+                <rect class="daraja-step s3" x="16.2" y="4.8" width="4.8" height="15.4" rx="1.8" fill="#FFFFFF"/>
+                <path d="M7.5 3.6L9.1 5.4L7.5 7.2L5.9 5.4L7.5 3.6Z" fill="#A7F3D0"/>
+              </svg>
+            </div>
+            <div class="kinetic-wordmark flex items-center gap-2 text-[24px] font-extrabold">
+              <span>درجة</span>
+              <span class="opacity-30 font-normal">|</span>
+              <span style="color: var(--primary-light);">Daraja</span>
+            </div>
+            <p class="kinetic-wordmark text-[12px] font-semibold mt-0.5" style="color: var(--text-muted);" data-i18n="tagline">بوابة الطالب الجامعي الذكية</p>
+          </div>
+
+          <div class="splash-footer">
+            <div class="splash-bar"><div id="splashBarFill" class="splash-bar-fill"></div></div>
+            <span class="text-[11px] font-bold" style="color: var(--text-muted);" data-i18n="initializing">جاري تهيئة بوابتك...</span>
+            <button type="button" id="skipSplashBtn" class="tactile glass-pill px-4 py-1 text-[11px] font-extrabold" style="color: var(--primary-light);" data-i18n="skip">تخطي</button>
+          </div>
+
+          <!-- Login Form -->
+          <div class="login-panel">
+            <form id="loginForm" class="glass-card p-5 space-y-4">
+              <div class="flex items-center justify-between">
+                <h2 class="text-[17px] font-extrabold" data-i18n="loginTitle">تسجيل الدخول</h2>
+                <span class="text-[10.5px] font-bold px-2.5 py-0.5 rounded-full" style="background: var(--primary-soft); color: var(--primary-light);">PROGRES</span>
+              </div>
+
+              <div class="space-y-1">
+                <label for="regInput" class="text-[11.5px] font-bold" style="color: var(--text-muted);" data-i18n="regLabel">رقم التسجيل الجامعي</label>
+                <div class="login-input-wrap">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" style="color: var(--primary-light); flex-shrink:0;">
+                    <circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/>
+                  </svg>
+                  <input id="regInput" type="text" dir="ltr" class="login-input text-left" value="UN2501202622234285107" placeholder="UN2501202622234285107" />
+                </div>
+              </div>
+
+              <div class="space-y-1">
+                <label for="passInput" class="text-[11.5px] font-bold" style="color: var(--text-muted);" data-i18n="passLabel">كلمة المرور</label>
+                <div class="login-input-wrap">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" style="color: var(--primary-light); flex-shrink:0;">
+                    <rect x="4" y="11" width="16" height="9" rx="3"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>
+                  </svg>
+                  <input id="passInput" type="password" dir="ltr" class="login-input text-left" value="••••••••••" placeholder="••••••••" />
+                  <button type="button" id="toggleEyeBtn" class="text-sm opacity-75 px-1">👁️</button>
+                </div>
+              </div>
+
+              <button type="button" id="rememberBtn" class="flex items-center gap-2.5 w-full text-right py-0.5">
+                <span id="rememberCheck" class="custom-check checked">✓</span>
+                <span class="text-[11.5px] font-bold" style="color: var(--text-muted);" data-i18n="rememberText">تذكر الجلسة بأمان دون حفظ كلمة المرور</span>
+              </button>
+
+              <button id="loginSubmitBtn" type="submit" class="tactile w-full h-[50px] rounded-2xl font-extrabold text-[14.5px] text-white shadow-lg flex items-center justify-center gap-2"
+                      style="background: linear-gradient(135deg, #10B981, #0B5A3C);">
+                <span id="loginBtnText" data-i18n="loginBtn">تسجيل الدخول</span>
+                <span id="loginStepsLoader" class="btn-steps-loader"><span></span><span></span><span></span></span>
+              </button>
+            </form>
+            <p class="text-center text-[10.5px] font-semibold mt-3 opacity-75" data-i18n="openSourceNote">مشروع طلابي مجاني ومفتوح المصدر على GitHub</p>
+          </div>
+        </div>
+
+        <!-- Toast -->
+        <div id="toast" class="toast"><span id="toastText">✓ تم بنجاح</span></div>
+
+        <!-- QR Zoom Modal -->
+        <div id="qrModal" class="modal-backdrop">
+          <div class="glass-card p-5 w-full max-w-[280px] text-center" id="qrModalInner">
+            <div class="flex items-center justify-between mb-3">
+              <span class="font-extrabold text-sm" data-i18n="qrTitle">رمز الاستجابة السريع QR</span>
+              <button type="button" id="closeQrBtn" class="tactile w-8 h-8 rounded-full glass-pill flex items-center justify-center font-bold text-sm">✕</button>
+            </div>
+            <div class="bg-white p-3.5 rounded-2xl inline-block mb-3 shadow-inner">
+              <svg width="164" height="164" viewBox="0 0 120 120" fill="none">
+                <rect width="120" height="120" rx="8" fill="#fff"/>
+                <path d="M12 12h28v28H12V12zm6 6v16h16V18H18zm6 6h4v4h-4v-4zm56-12h28v28H80V12zm6 6v16h16V18H86zm6 6h4v4h-4v-4zM12 80h28v28H12V80zm6 6v16h16V86H18zm6 6h4v4h-4v-4z" fill="#073B27"/>
+                <rect x="48" y="14" width="6" height="6" rx="1" fill="#0B5A3C"/>
+                <rect x="60" y="14" width="6" height="12" rx="1" fill="#0B5A3C"/>
+                <rect x="48" y="28" width="12" height="6" rx="1" fill="#0B5A3C"/>
+                <rect x="14" y="48" width="12" height="6" rx="1" fill="#0B5A3C"/>
+                <rect x="48" y="48" width="24" height="24" rx="5" fill="#0B5A3C"/>
+                <rect x="54" y="54" width="12" height="12" rx="3" fill="#fff"/>
+                <rect x="80" y="48" width="6" height="12" rx="1" fill="#0B5A3C"/>
+                <rect x="94" y="48" width="14" height="6" rx="1" fill="#0B5A3C"/>
+                <rect x="80" y="82" width="12" height="12" rx="2" fill="#0B5A3C"/>
+                <rect x="98" y="82" width="8" height="24" rx="1" fill="#0B5A3C"/>
+              </svg>
+            </div>
+            <p class="text-[11px] font-bold tracking-wider" dir="ltr">UN2501202622234285107</p>
+            <p class="text-[10.5px] mt-1" style="color: var(--text-muted);" data-i18n="qrHint">قدّم الرمز عند مدخل الإقامة أو المطعم الجامعي</p>
+          </div>
+        </div>
+
+        <!-- Status Bar -->
+        <div class="status-bar">
+          <span>9:31</span>
+          <div class="dynamic-island"></div>
+          <span class="flex items-center gap-1.5">
+            <span>LTE</span>
+            <span class="px-1.5 py-0.5 rounded bg-emerald-900/15 text-[10px]">55</span>
+          </span>
+        </div>
+
+        <!-- Header -->
+        <header class="app-header flex items-center justify-between">
+          <div class="flex items-center gap-2 cursor-pointer" data-nav="home">
+            <div class="w-9 h-9 rounded-[12px] flex items-center justify-center shadow" style="background: linear-gradient(145deg, #10B981, #073B27);">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+                <rect x="3" y="14" width="4.2" height="6" rx="1.4" fill="rgba(255,255,255,0.5)"/>
+                <rect x="9.6" y="10" width="4.2" height="10" rx="1.4" fill="rgba(255,255,255,0.8)"/>
+                <rect x="16.2" y="5" width="4.8" height="15" rx="1.6" fill="#FFFFFF"/>
+              </svg>
+            </div>
+            <div class="leading-tight">
+              <div class="flex items-center gap-1 text-[14px] font-extrabold">
+                <span>درجة</span><span class="opacity-35">|</span><span style="color: var(--primary-light);">Daraja</span>
+              </div>
+              <span class="text-[10px]" style="color: var(--text-muted);" data-i18n="tagline">بوابة الطالب الجامعي الذكية</span>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-1.5">
+            <span class="glass-pill px-2 py-0.5 flex items-center gap-1 text-[10.5px] font-bold" style="color: var(--primary-light);">
+              <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+              <span data-i18n="online">متصل</span>
+            </span>
+            <div class="lang-menu-wrap" data-lang-menu>
+              <button type="button" id="headerLangBtn" class="tactile px-2.5 h-8 rounded-full glass-pill flex items-center justify-center gap-1 text-[10px] font-extrabold" style="color: var(--primary);" data-lang-trigger aria-haspopup="menu" aria-expanded="false">
+                <span>🌐</span><span data-lang-code>AR</span><span class="lang-chevron">▾</span>
+              </button>
+              <div class="lang-popup" role="menu">
+                <button type="button" class="lang-option active" data-set-lang="ar" role="menuitem"><span class="flex items-center gap-2">العربية <span class="lang-badge">AR</span></span><span class="lang-option-check">✓</span></button>
+                <button type="button" class="lang-option" data-set-lang="fr" role="menuitem"><span class="flex items-center gap-2">Français <span class="lang-badge">FR</span></span><span class="lang-option-check">✓</span></button>
+                <button type="button" class="lang-option" data-set-lang="en" role="menuitem"><span class="flex items-center gap-2">English <span class="lang-badge">EN</span></span><span class="lang-option-check">✓</span></button>
+              </div>
+            </div>
+            <button type="button" class="tactile w-8 h-8 rounded-full glass-pill flex items-center justify-center text-sm" data-theme-toggle title="Theme">
+              <span class="theme-icon-spin" data-theme-icon>🌙</span>
+            </button>
+            <button type="button" id="headerReplayBtn" class="tactile w-8 h-8 rounded-full glass-pill flex items-center justify-center text-xs font-bold" title="Replay Splash">↻</button>
+          </div>
+        </header>
+
+        <!-- Main Views -->
+        <div class="spatial-stage">
+
+          <!-- VIEW 1: HOME -->
+          <section id="view-home" class="view-section active">
+            <div class="flex items-end justify-between mb-3.5">
+              <div>
+                <h1 class="text-[22px] font-extrabold leading-snug" data-i18n="welcome">مرحباً بك في درجة - الياس</h1>
+                <p class="text-[12px] font-semibold" style="color: var(--text-muted);" data-i18n="univ">جامعة قسنطينة 1</p>
+              </div>
+              <button type="button" id="syncBtn" class="tactile w-9 h-9 rounded-full glass-pill flex items-center justify-center" style="color: var(--primary);">↻</button>
+            </div>
+
+            <div class="tactile glass-card p-3.5 mb-4 flex items-center justify-between" data-nav="results">
+              <div class="flex items-center gap-3">
+                <div class="w-11 h-11 rounded-2xl flex items-center justify-center font-extrabold text-sm text-white shadow" style="background: linear-gradient(135deg, #0B5A3C, #10B981);">10.61</div>
+                <div>
+                  <div class="text-[11px] font-semibold" style="color: var(--text-muted);" data-i18n="annualGpa">المعدل السنوي • الرصيد 60/60</div>
+                  <div class="text-[13px] font-extrabold" data-i18n="decision">ناجح (دورة عادية) ✨</div>
+                </div>
+              </div>
+              <span class="text-[11px] font-bold px-3 py-1 rounded-full" style="background: var(--primary-soft); color: var(--primary-light);" data-i18n="viewAll">التفاصيل</span>
+            </div>
+
+            <div class="grid grid-cols-2 gap-3 mb-3">
+              <div class="tactile glass-card p-3.5 flex flex-col items-start gap-2.5" data-nav="results">
+                <div class="icon-3d-tile">
+                  <svg width="32" height="32" viewBox="0 0 48 48" fill="none">
+                    <path d="M12 24v9c0 3 5.4 6 12 6s12-3 12-6v-9l-12 6-12-6z" fill="#0B5A3C"/>
+                    <path d="M24 9L4 19l20 10 20-10L24 9z" fill="#10B981"/>
+                    <circle cx="40" cy="21" r="2.2" fill="#FBBF24"/>
+                  </svg>
+                </div>
+                <div>
+                  <h3 class="font-extrabold text-[14px]" data-i18n="srvResults">الدراسة والنتائج</h3>
+                  <p class="text-[10.5px]" style="color: var(--text-muted);" data-i18n="srvResultsSub">كشوف النقاط S1–S6</p>
+                </div>
+              </div>
+
+              <div class="tactile glass-card p-3.5 flex flex-col items-start gap-2.5" data-nav="exams">
+                <div class="icon-3d-tile">
+                  <svg width="32" height="32" viewBox="0 0 48 48" fill="none">
+                    <rect x="9" y="10" width="30" height="32" rx="7" fill="#0F766E"/>
+                    <rect x="13" y="15" width="22" height="22" rx="4" fill="#fff"/>
+                    <circle cx="32" cy="31" r="6" fill="#F59E0B"/>
+                  </svg>
+                </div>
+                <div>
+                  <h3 class="font-extrabold text-[14px]" data-i18n="srvExams">الامتحانات</h3>
+                  <p class="text-[10.5px]" style="color: var(--text-muted);" data-i18n="srvExamsSub">المواعيد والقاعات</p>
+                </div>
+              </div>
+
+              <div class="tactile glass-card p-3.5 flex flex-col items-start gap-2.5" data-nav="exams">
+                <div class="icon-3d-tile">
+                  <svg width="32" height="32" viewBox="0 0 48 48" fill="none">
+                    <rect x="8" y="11" width="32" height="30" rx="8" fill="#E0F2FE"/>
+                    <path d="M8 19a8 8 0 0 1 8-8h16a8 8 0 0 1 8 8v3H8v-3z" fill="#0284C7"/>
+                    <rect x="14" y="27" width="6" height="5" rx="1.8" fill="#0284C7"/>
+                    <rect x="22" y="27" width="6" height="5" rx="1.8" fill="#0B5A3C"/>
+                  </svg>
+                </div>
+                <div>
+                  <h3 class="font-extrabold text-[14px]" data-i18n="srvSchedule">جدول التوقيت</h3>
+                  <p class="text-[10.5px]" style="color: var(--text-muted);" data-i18n="srvScheduleSub">الحصص الأسبوعية</p>
+                </div>
+              </div>
+
+              <div class="tactile glass-card p-3.5 flex flex-col items-start gap-2.5" data-nav="card">
+                <div class="icon-3d-tile">
+                  <svg width="32" height="32" viewBox="0 0 48 48" fill="none">
+                    <rect x="6" y="12" width="36" height="26" rx="7" fill="#0B5A3C"/>
+                    <rect x="10" y="18" width="10" height="12" rx="3" fill="#fff"/>
+                    <rect x="24" y="20" width="13" height="2.8" rx="1.4" fill="#fff"/>
+                    <rect x="24" y="26" width="9" height="2.5" rx="1.25" fill="rgba(255,255,255,0.6)"/>
+                  </svg>
+                </div>
+                <div>
+                  <h3 class="font-extrabold text-[14px]" data-i18n="srvCard">بطاقة الطالب</h3>
+                  <p class="text-[10.5px]" style="color: var(--text-muted);" data-i18n="srvCardSub">الرقمية والنقل 3D</p>
+                </div>
+              </div>
+
+              <div class="tactile glass-card p-3.5 flex flex-col items-start gap-2.5" data-nav="catering">
+                <div class="icon-3d-tile">
+                  <svg width="32" height="32" viewBox="0 0 48 48" fill="none">
+                    <rect x="8" y="8" width="32" height="32" rx="10" fill="#F59E0B"/>
+                    <path d="M18 15v18M30 15c2 0 3 2.2 3 4.5S32 24 30 24v9" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/>
+                  </svg>
+                </div>
+                <div>
+                  <h3 class="font-extrabold text-[14px]" data-i18n="srvCatering">الإطعام والحجز</h3>
+                  <p class="text-[10.5px]" style="color: var(--text-muted);" data-i18n="srvCateringSub">يدوي وتلقائي أسبوعي</p>
+                </div>
+              </div>
+
+              <div class="tactile glass-card p-3.5 flex flex-col items-start gap-2.5" data-toast="خط الحافلات: المحطة المركزية ← جامعة قسنطينة 1">
+                <div class="icon-3d-tile">
+                  <svg width="32" height="32" viewBox="0 0 48 48" fill="none">
+                    <rect x="10" y="9" width="28" height="27" rx="7" fill="#0B5A3C"/>
+                    <rect x="13" y="14" width="22" height="11" rx="3" fill="#ECFDF5"/>
+                    <circle cx="16.5" cy="30.5" r="2.2" fill="#FEF08A"/>
+                    <circle cx="31.5" cy="30.5" r="2.2" fill="#FEF08A"/>
+                  </svg>
+                </div>
+                <div>
+                  <h3 class="font-extrabold text-[14px]" data-i18n="srvTransport">النقل الجامعي</h3>
+                  <p class="text-[10.5px]" style="color: var(--text-muted);" data-i18n="srvTransportSub">خطوط الحافلات</p>
+                </div>
+              </div>
+            </div>
+
+            <div class="tactile glass-card p-3.5 flex items-center justify-between" data-nav="settings">
+              <div class="flex items-center gap-3">
+                <div class="w-11 h-11 rounded-2xl flex items-center justify-center text-white text-lg shadow" style="background: linear-gradient(145deg, #10B981, #073B27);">🧩</div>
+                <div>
+                  <h3 class="font-extrabold text-[14.5px]" data-i18n="srvOther">خدمات أخرى</h3>
+                  <p class="text-[11px]" style="color: var(--text-muted);" data-i18n="srvOtherSub">الغيابات، المنحة، الإعدادات، والوثائق PDF</p>
+                </div>
+              </div>
+              <span class="font-bold text-lg" style="color: var(--primary);">‹</span>
+            </div>
+          </section>
+
+          <!-- VIEW 2: RESULTS -->
+          <section id="view-results" class="view-section">
+            <div class="flex items-center gap-2.5 mb-3.5">
+              <button type="button" class="tactile w-9 h-9 rounded-full glass-pill flex items-center justify-center font-bold" data-nav="home">→</button>
+              <div>
+                <h2 class="font-extrabold text-[17px]" data-i18n="resTitle">النتائج وكشوف النقاط</h2>
+                <p class="text-[11px]" style="color: var(--text-muted);">المسار الجامعي • S1 – S6</p>
+              </div>
+            </div>
+
+            <div class="flex gap-2 overflow-x-auto pb-2 mb-3" id="semesterTabs">
+              <button type="button" class="tactile day-chip px-3.5 py-1.5 rounded-full text-xs font-extrabold" data-sem="S1" data-gpa="09.91" data-cr="12">S1</button>
+              <button type="button" class="tactile day-chip px-3.5 py-1.5 rounded-full text-xs font-extrabold" data-sem="S2" data-gpa="11.30" data-cr="30">S2</button>
+              <button type="button" class="tactile day-chip px-3.5 py-1.5 rounded-full text-xs font-extrabold" data-sem="S3" data-gpa="12.14" data-cr="30">S3</button>
+              <button type="button" class="tactile day-chip px-3.5 py-1.5 rounded-full text-xs font-extrabold" data-sem="S4" data-gpa="13.02" data-cr="30">S4</button>
+              <button type="button" class="tactile day-chip px-3.5 py-1.5 rounded-full text-xs font-extrabold" data-sem="S5" data-gpa="12.48" data-cr="30">S5</button>
+              <button type="button" class="tactile day-chip active-chip px-3.5 py-1.5 rounded-full text-xs font-extrabold" data-sem="S6" data-gpa="13.85" data-cr="30">S6</button>
+            </div>
+
+            <div class="grid grid-cols-2 gap-3 mb-3.5">
+              <div class="glass-card p-3.5">
+                <div class="text-[11px]" style="color: var(--text-muted);">معدل <span id="semName">S6</span></div>
+                <div id="semGpa" class="text-[24px] font-extrabold" style="color: var(--primary-light);">13.85</div>
+              </div>
+              <div class="glass-card p-3.5">
+                <div class="text-[11px]" style="color: var(--text-muted);">الرصيد المكتسب</div>
+                <div id="semCredits" class="text-[24px] font-extrabold" style="color: var(--accent-teal);">30</div>
+              </div>
+            </div>
+
+            <div class="glass-card p-4 space-y-3">
+              <div class="font-extrabold text-[13.5px]">تفاصيل المقاييس</div>
+              <div class="flex items-center justify-between py-2 border-b border-emerald-900/10">
+                <div><div class="font-bold text-[12.5px]">تحليل دورة الحياة والتصميم البيئي</div><div class="text-[10.5px]" style="color: var(--text-muted);">معامل 2 • رصيد 6</div></div>
+                <span class="text-xs font-extrabold px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-700">18.18</span>
+              </div>
+              <div class="flex items-center justify-between py-2 border-b border-emerald-900/10">
+                <div><div class="font-bold text-[12.5px]">البرمجة المتقدمة بلغة بايثون</div><div class="text-[10.5px]" style="color: var(--text-muted);">معامل 2 • رصيد 4</div></div>
+                <span class="text-xs font-extrabold px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-700">11.00</span>
+              </div>
+              <div class="flex items-center justify-between pt-1">
+                <div><div class="font-bold text-[12.5px]">عناصر الذكاء الاصطناعي التطبيقي</div><div class="text-[10.5px]" style="color: var(--text-muted);">معامل 2 • رصيد 4</div></div>
+                <span class="text-xs font-extrabold px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-700">11.65</span>
+              </div>
+            </div>
+          </section>
+
+          <!-- VIEW 3: EXAMS & TIMETABLE -->
+          <section id="view-exams" class="view-section">
+            <div class="flex items-center gap-2.5 mb-3.5">
+              <button type="button" class="tactile w-9 h-9 rounded-full glass-pill flex items-center justify-center font-bold" data-nav="home">→</button>
+              <div>
+                <h2 class="font-extrabold text-[17px]" data-i18n="srvExams">الامتحانات والجدول</h2>
+                <p class="text-[11px]" style="color: var(--text-muted);">الأسبوع الحالي • قاعات الدراسة</p>
+              </div>
+            </div>
+            <div class="glass-card p-4 space-y-3">
+              <div class="flex items-center justify-between py-2 border-b border-emerald-900/10">
+                <div><div class="font-bold text-[13px]">الأحد • 08:30 - 10:00</div><div class="text-[11px]" style="color: var(--text-muted);">تصميم بيئي • قاعة B12</div></div>
+                <span class="text-[10.5px] font-extrabold px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-700">حصة</span>
+              </div>
+              <div class="flex items-center justify-between py-2 border-b border-emerald-900/10">
+                <div><div class="font-bold text-[13px]">الإثنين • 10:15 - 11:45</div><div class="text-[11px]" style="color: var(--text-muted);">برمجة بايثون • مخبر 04</div></div>
+                <span class="text-[10.5px] font-extrabold px-2.5 py-1 rounded-full bg-amber-500/15 text-amber-600">امتحان</span>
+              </div>
+              <div class="flex items-center justify-between pt-1">
+                <div><div class="font-bold text-[13px]">الثلاثاء • 13:00 - 14:30</div><div class="text-[11px]" style="color: var(--text-muted);">ذكاء اصطناعي • مدرج 2</div></div>
+                <span class="text-[10.5px] font-extrabold px-2.5 py-1 rounded-full bg-sky-500/15 text-sky-600">محاضرة</span>
+              </div>
+            </div>
+          </section>
+
+          <!-- VIEW 4: STUDENT & TRANSPORT ID CARD -->
+          <section id="view-card" class="view-section">
+            <div class="flex items-center justify-between mb-3.5">
+              <div class="flex items-center gap-2.5">
+                <button type="button" class="tactile w-9 h-9 rounded-full glass-pill flex items-center justify-center font-bold" data-nav="home">→</button>
+                <div>
+                  <h2 class="font-extrabold text-[17px]" data-i18n="cardTitle">بطاقاتي الرسمية</h2>
+                  <p class="text-[11px]" style="color: var(--primary-light);" data-i18n="cardSub">بطاقة الطالب الجامعي</p>
+                </div>
+              </div>
+              <button type="button" class="tactile w-9 h-9 rounded-full glass-pill flex items-center justify-center" data-toast="جاري تجهيز البطاقة للطباعة PDF...">🖨️</button>
+            </div>
+
+            <div id="cardScene" class="card-scene mb-3">
+              <div id="cardFlipper" class="card-flipper">
+                <div id="cardFrontFace" class="card-face card-front p-4 flex flex-col justify-between">
+                  <div class="flex items-start justify-between">
+                    <div class="flex items-center gap-2">
+                      <div class="w-9 h-9 rounded-full bg-white shadow flex items-center justify-center font-extrabold text-[10px] text-emerald-900">UC1</div>
+                      <div class="leading-tight">
+                        <div class="text-[8.5px] font-bold opacity-75">الجمهورية الجزائرية الديمقراطية الشعبية</div>
+                        <div class="text-[10.5px] font-extrabold text-emerald-800">جامعة قسنطينة 1</div>
+                      </div>
+                    </div>
+                    <span class="px-2 py-0.5 rounded-full text-[9px] font-bold bg-emerald-900/10 text-emerald-900">2026/2027</span>
+                  </div>
+                  <div class="flex items-center justify-between my-1">
+                    <div class="text-[12px] space-y-1">
+                      <div id="cardMainTitle" class="font-extrabold text-[15px] text-emerald-950">بطاقة الطالب</div>
+                      <div><span class="opacity-65">اللقب:</span> <strong>غيطي</strong> | <span class="opacity-65">الاسم:</span> <strong>إلياس</strong></div>
+                      <div><span class="opacity-65">الميلاد:</span> <strong>2004-07-11 قسنطينة</strong></div>
+                      <div id="cardFieldLine"><span class="opacity-65">الميدان:</span> <strong>علوم و تكنولوجيا</strong></div>
+                    </div>
+                    <div class="w-14 h-14 rounded-2xl bg-white/80 flex items-center justify-center shadow-inner">
+                      <svg width="32" height="32" viewBox="0 0 24 24" fill="#7D988E"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-7 8-7s8 3 8 7"/></svg>
+                    </div>
+                  </div>
+                  <div class="flex items-end justify-between border-t border-emerald-900/10 pt-2">
+                    <div class="text-[10px] font-extrabold text-emerald-950" dir="ltr">GHITI Ilyes</div>
+                    <div class="text-[9px] font-semibold text-emerald-800" dir="ltr">UN2501202622234285107</div>
+                  </div>
+                </div>
+
+                <div class="card-face card-back p-5 flex flex-col justify-between">
+                  <div class="flex items-center justify-between">
+                    <span class="font-extrabold text-sm">درجة • البطاقة الرقمية</span>
+                    <span class="text-xs px-2 py-0.5 rounded-full bg-white/15">متحقق ✓</span>
+                  </div>
+                  <div class="text-center my-auto">
+                    <div class="text-xs opacity-75 mb-1">رقم التسجيل الجامعي</div>
+                    <div class="text-[14px] font-extrabold tracking-widest" dir="ltr">UN2501202622234285107</div>
+                    <div class="text-[11px] opacity-70 mt-2">صالحة للسنة الجامعية 2026 / 2027</div>
+                  </div>
+                  <div class="text-[10px] opacity-70 text-center">انقر لقلب البطاقة</div>
+                </div>
+              </div>
+            </div>
+
+            <div class="neu-inset-box p-1.5 grid grid-cols-2 gap-1.5 mb-3">
+              <button type="button" id="cardTabStudent" class="tactile py-2 rounded-2xl text-[13px] font-extrabold text-white shadow" style="background: linear-gradient(135deg, #0FA39A, #0B5A3C);" data-i18n="tabStudent">الطالب</button>
+              <button type="button" id="cardTabTransport" class="tactile py-2 rounded-2xl text-[13px] font-bold" style="color: var(--text-muted);" data-i18n="tabTransport">النقل</button>
+            </div>
+
+            <div class="grid grid-cols-2 gap-3">
+              <button type="button" id="openQrBtn" class="tactile glass-card py-3 font-extrabold text-[13px]" style="color: var(--primary-light);" data-i18n="zoomQr">تكبير QR</button>
+              <button type="button" id="flipCardBtn" class="tactile glass-card py-3 font-extrabold text-[13px]" data-i18n="flipBtn">قلب البطاقة</button>
+            </div>
+          </section>
+
+          <!-- VIEW 5: CATERING -->
+          <section id="view-catering" class="view-section">
+            <div class="flex items-center gap-2.5 mb-3.5">
+              <button type="button" class="tactile w-9 h-9 rounded-full glass-pill flex items-center justify-center font-bold" data-nav="home">→</button>
+              <div>
+                <h2 class="font-extrabold text-[17px]" data-i18n="srvCatering">الإطعام والحجز</h2>
+                <p class="text-[11px]" style="color: var(--text-muted);">الإقامة الجامعية نحاس نبيل</p>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-3 mb-3.5">
+              <div id="modeAuto" class="tactile glass-card p-3 text-center border-2" style="border-color: var(--primary-light);">
+                <div class="text-xl mb-1">✨</div>
+                <div class="font-extrabold text-[13px]" style="color: var(--primary-light);" data-i18n="autoBook">الحجز التلقائي</div>
+                <div class="text-[10px]" style="color: var(--text-muted);">جدولة أسبوعية • 10:00</div>
+              </div>
+              <div id="modeManual" class="tactile glass-card p-3 text-center">
+                <div class="text-xl mb-1">🍽️</div>
+                <div class="font-extrabold text-[13px]" data-i18n="manualBook">الحجز اليدوي</div>
+                <div class="text-[10px]" style="color: var(--text-muted);">اختيار الأيام</div>
+              </div>
+            </div>
+
+            <div class="glass-card p-4 space-y-3.5">
+              <div class="flex gap-2 overflow-x-auto pb-1">
+                <button type="button" class="tactile day-chip active-chip px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap" data-toggle-class="active-chip">الأحد</button>
+                <button type="button" class="tactile day-chip active-chip px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap" data-toggle-class="active-chip">الإثنين</button>
+                <button type="button" class="tactile day-chip px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap" data-toggle-class="active-chip">الثلاثاء</button>
+                <button type="button" class="tactile day-chip px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap" data-toggle-class="active-chip">الأربعاء</button>
+                <button type="button" class="tactile day-chip px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap" data-toggle-class="active-chip">الخميس</button>
+              </div>
+
+              <div class="grid grid-cols-3 gap-2">
+                <button type="button" class="tactile meal-btn glass-card py-2.5 text-center text-xs font-bold" data-toggle-class="active-meal"><div class="text-base">☕</div>فطور</button>
+                <button type="button" class="tactile meal-btn active-meal glass-card py-2.5 text-center text-xs font-bold" data-toggle-class="active-meal"><div class="text-base">🍽️</div>الغداء</button>
+                <button type="button" class="tactile meal-btn glass-card py-2.5 text-center text-xs font-bold" data-toggle-class="active-meal"><div class="text-base">🌙</div>العشاء</button>
+              </div>
+
+              <button type="button" class="tactile w-full py-3 rounded-2xl font-extrabold text-sm text-white shadow-lg" style="background: linear-gradient(135deg, #10B981, #0B5A3C);" data-toast="✓ تم تفعيل وتأكيد الحجز بنجاح" data-i18n="confirmBook">✓ تأكيد وتفعيل الحجز</button>
+            </div>
+          </section>
+
+          <!-- VIEW 6: SETTINGS -->
+          <section id="view-settings" class="view-section">
+            <div class="flex items-center gap-2.5 mb-3.5">
+              <button type="button" class="tactile w-9 h-9 rounded-full glass-pill flex items-center justify-center font-bold" data-nav="home">→</button>
+              <div>
+                <h2 class="font-extrabold text-[17px]" data-i18n="srvSettings">الإعدادات</h2>
+                <p class="text-[11px]" style="color: var(--text-muted);">المظهر، اللغة، والصوت اللمسي</p>
+              </div>
+            </div>
+
+            <div class="glass-card p-4 space-y-4">
+              <div class="flex items-center justify-between">
+                <div><div class="font-extrabold text-[13px]">المظهر الداكن (Dark Mode)</div><div class="text-[10.5px]" style="color: var(--text-muted);">انتشار دائري سلس من زر التبديل</div></div>
+                <div id="darkSwitch" class="switch-track" data-theme-toggle><div class="switch-thumb"></div></div>
+              </div>
+
+              <div class="flex items-center justify-between pt-3 border-t border-emerald-900/10">
+                <div><div class="font-extrabold text-[13px]">الصوت والاهتزاز اللمسي</div><div class="text-[10.5px]" style="color: var(--text-muted);">تفاعل ناعم عند النقر</div></div>
+                <div id="hapticSwitch" class="switch-track on"><div class="switch-thumb"></div></div>
+              </div>
+
+              <div class="flex items-center justify-between pt-3 border-t border-emerald-900/10">
+                <div><div class="font-extrabold text-[13px]">اللغة / Language</div><div class="text-[10.5px]" style="color: var(--text-muted);">AR • FR • EN</div></div>
+                <div class="lang-menu-wrap" data-lang-menu>
+                  <button type="button" id="settingsLangBtn" class="tactile glass-pill px-4 py-1.5 flex items-center gap-1.5 text-xs font-extrabold" style="color: var(--primary-light);" data-lang-trigger aria-haspopup="menu" aria-expanded="false">
+                    <span>🌐</span><span data-lang-label>العربية</span><span class="lang-chevron">▾</span>
+                  </button>
+                  <div class="lang-popup" role="menu">
+                    <button type="button" class="lang-option active" data-set-lang="ar" role="menuitem"><span class="flex items-center gap-2">العربية <span class="lang-badge">AR</span></span><span class="lang-option-check">✓</span></button>
+                    <button type="button" class="lang-option" data-set-lang="fr" role="menuitem"><span class="flex items-center gap-2">Français <span class="lang-badge">FR</span></span><span class="lang-option-check">✓</span></button>
+                    <button type="button" class="lang-option" data-set-lang="en" role="menuitem"><span class="flex items-center gap-2">English <span class="lang-badge">EN</span></span><span class="lang-option-check">✓</span></button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="grid grid-cols-2 gap-2.5 pt-3 border-t border-emerald-900/10">
+                <button type="button" id="settingsReplayBtn" class="tactile glass-pill py-2.5 text-xs font-extrabold" style="color: var(--primary-light);">↻ إعادة شاشة البداية</button>
+                <button type="button" id="signOutBtn" class="tactile glass-pill py-2.5 text-xs font-extrabold text-rose-500">↪ تسجيل الخروج</button>
+              </div>
+            </div>
+          </section>
+
+        </div><!-- /spatial-stage -->
+
+        <!-- Floating Bottom Navigation Dock -->
+        <nav class="floating-dock-wrap">
+          <div class="floating-dock" id="dock">
+            <div class="dock-pill" id="dockPill"></div>
+            <button type="button" class="dock-btn active" data-nav="home">
+              <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 3l9 7.5V20a1 1 0 0 1-1 1h-5.5v-6h-5v6H4a1 1 0 0 1-1-1v-9.5L12 3z"/></svg>
+              <span data-i18n="navHome">الرئيسية</span>
+            </button>
+            <button type="button" class="dock-btn" data-nav="results">
+              <svg viewBox="0 0 24 24" fill="currentColor"><rect x="4" y="12" width="4" height="8" rx="1.5"/><rect x="10" y="6" width="4" height="14" rx="1.5"/><rect x="16" y="10" width="4" height="10" rx="1.5"/></svg>
+              <span data-i18n="navResults">النتائج</span>
+            </button>
+            <button type="button" class="dock-btn" data-nav="exams">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="4" y="5" width="16" height="15" rx="3"/><path d="M8 3v4M16 3v4M4 10h16"/></svg>
+              <span data-i18n="navExams">الامتحانات</span>
+            </button>
+            <button type="button" class="dock-btn" data-nav="card">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="5" width="18" height="14" rx="3"/><circle cx="9" cy="12" r="2"/><path d="M14 10h4M14 14h3"/></svg>
+              <span data-i18n="navCard">بطاقتي</span>
+            </button>
+            <button type="button" class="dock-btn" data-nav="settings">
+              <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7zm8.94 3.5c0-.4-.03-.8-.1-1.18l2.11-1.65-2-3.46-2.49 1a7.1 7.1 0 0 0-2.04-1.18L16 3h-4l-.42 2.53a7.1 7.1 0 0 0-2.04 1.18l-2.49-1-2 3.46 2.11 1.65c-.07.38-.1.78-.1 1.18s.03.8.1 1.18l-2.11 1.65 2 3.46 2.49-1c.6.5 1.29.9 2.04 1.18L12 21h4l.42-2.53a7.1 7.1 0 0 0 2.04-1.18l2.49 1 2-3.46-2.11-1.65c.07-.38.1-.78.1-1.18z"/></svg>
+              <span data-i18n="navSettings">الإعدادات</span>
+            </button>
+          </div>
+        </nav>
+
+      </div>
+    </div>
+  </main>
+
+  <script>
+    document.addEventListener('DOMContentLoaded', () => {
+      /* ============================================
+         SAFE STATE & OPTIONAL FEEDBACK (TRY/CATCH)
+         ============================================ */
+      const navOrder = ['home', 'results', 'exams', 'card', 'settings'];
+      let currentView = 'home';
+      let currentLang = 'ar';
+      let feedbackEnabled = true;
+      let splashTimer = null;
+      let toastTimer = null;
+      let themeBusy = false;
+      let audioCtx = null;
+
+      function playClick(freq = 210) {
+        if (!feedbackEnabled) return;
+        try {
+          const Ctx = window.AudioContext || window.webkitAudioContext;
+          if (!Ctx) return;
+          if (!audioCtx) audioCtx = new Ctx();
+          if (audioCtx.state === 'suspended') audioCtx.resume();
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+          gain.gain.setValueAtTime(0.04, audioCtx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.06);
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.start();
+          osc.stop(audioCtx.currentTime + 0.065);
+        } catch (e) { /* safe ignore */ }
+      }
+
+      function vibrate() {
+        if (!feedbackEnabled) return;
+        try {
+          if (navigator && typeof navigator.vibrate === 'function') navigator.vibrate(8);
+        } catch (e) { /* safe ignore */ }
+      }
+
+      function showToast(msg) {
+        const toast = document.getElementById('toast');
+        const text = document.getElementById('toastText');
+        if (!toast || !text) return;
+        text.textContent = msg;
+        toast.classList.add('show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => toast.classList.remove('show'), 2500);
+      }
+
+      /* ============================================
+         SAFE RIPPLE ON TACTILE ELEMENTS
+         ============================================ */
+      document.addEventListener('pointerdown', (e) => {
+        const el = e.target.closest('.tactile');
+        if (!el) return;
+        try {
+          const rect = el.getBoundingClientRect();
+          const dot = document.createElement('span');
+          dot.className = 'ripple-dot';
+          const size = Math.max(rect.width, rect.height) * 0.5;
+          dot.style.width = dot.style.height = `${size}px`;
+          dot.style.left = `${e.clientX - rect.left}px`;
+          dot.style.top = `${e.clientY - rect.top}px`;
+          el.appendChild(dot);
+          setTimeout(() => dot.remove(), 560);
+        } catch (err) { /* safe ignore */ }
+      });
+
+      /* ============================================
+         REAL-TIME 3D MAGNETIC TILT, GLARE & RIPPLE
+         ============================================ */
+      function resetTilt(el) {
+        if (!el) return;
+        el.style.transform = '';
+        el.style.setProperty('--glare-opacity', '0');
+        el.classList.remove('is-pressing');
+      }
+
+      document.addEventListener('pointermove', (e) => {
+        const el = e.target.closest('.tactile');
+        if (!el || el.classList.contains('is-pressing')) return;
+        try {
+          const rect = el.getBoundingClientRect();
+          if (rect.width < 10 || rect.height < 10) return;
+          const x = e.clientX - rect.left;
+          const y = e.clientY - rect.top;
+          const px = x / rect.width;
+          const py = y / rect.height;
+          const maxTilt = rect.width > 200 ? 5.5 : 8.5;
+          const rotateY = (px - 0.5) * maxTilt * 2;
+          const rotateX = (0.5 - py) * maxTilt * 2;
+          el.style.setProperty('--glare-x', `${(px * 100).toFixed(1)}%`);
+          el.style.setProperty('--glare-y', `${(py * 100).toFixed(1)}%`);
+          el.style.setProperty('--glare-opacity', '1');
+          el.style.transform = `perspective(900px) rotateX(${rotateX.toFixed(2)}deg) rotateY(${rotateY.toFixed(2)}deg) scale(1.015)`;
+        } catch (err) { /* safe ignore */ }
+      });
+
+      document.addEventListener('pointerout', (e) => {
+        const el = e.target.closest('.tactile');
+        if (el && !el.contains(e.relatedTarget)) resetTilt(el);
+      });
+
+      document.addEventListener('pointerdown', (e) => {
+        const el = e.target.closest('.tactile');
+        if (!el) return;
+        try {
+          el.classList.add('is-pressing');
+          const rect = el.getBoundingClientRect();
+          const dot = document.createElement('span');
+          dot.className = 'ripple-dot';
+          const size = Math.max(rect.width, rect.height) * 0.52;
+          dot.style.width = dot.style.height = `${size}px`;
+          dot.style.left = `${e.clientX - rect.left}px`;
+          dot.style.top = `${e.clientY - rect.top}px`;
+          el.appendChild(dot);
+          setTimeout(() => dot.remove(), 640);
+          playClick(205);
+          vibrate();
+        } catch (err) { /* safe ignore */ }
+      });
+
+      ['pointerup', 'pointercancel'].forEach((evtName) => {
+        document.addEventListener(evtName, () => {
+          document.querySelectorAll('.tactile.is-pressing').forEach((el) => {
+            el.classList.remove('is-pressing');
+            el.style.transform = '';
+          });
+        });
+      });
+
+      /* ============================================
+         NAVIGATION & DOCK PILL
+         ============================================ */
+      let lastPillView = null;
+
+      function updateDockPill(target, immediate = false) {
+        try {
+          const dock = document.getElementById('dock');
+          const pill = document.getElementById('dockPill');
+          if (!dock || !pill) return;
+
+          const activeBtn =
+            (typeof target === 'string'
+              ? dock.querySelector(`.dock-btn[data-nav="${target}"]`)
+              : typeof target === 'number'
+                ? dock.querySelectorAll('.dock-btn')[target]
+                : null) ||
+            dock.querySelector('.dock-btn.active') ||
+            dock.querySelector('.dock-btn');
+
+          if (!activeBtn) return;
+
+          const dockRect = dock.getBoundingClientRect();
+          const btnRect = activeBtn.getBoundingClientRect();
+          if (dockRect.width < 10 || btnRect.width < 10) return;
+
+          const offsetLeft = btnRect.left - dockRect.left;
+          const nextView = activeBtn.dataset.nav || currentView;
+          const shouldStretch = !immediate && lastPillView && lastPillView !== nextView;
+
+          if (immediate) {
+            pill.classList.add('no-transition');
+          }
+
+          pill.style.width = `${btnRect.width.toFixed(2)}px`;
+          pill.style.transform = `translate3d(${offsetLeft.toFixed(2)}px, 0, 0)`;
+
+          if (immediate) {
+            void pill.offsetWidth;
+            pill.classList.remove('no-transition');
+          } else if (shouldStretch) {
+            pill.classList.remove('liquid-stretch');
+            void pill.offsetWidth;
+            pill.classList.add('liquid-stretch');
+          }
+
+          lastPillView = nextView;
+        } catch (err) { /* safe ignore */ }
+      }
+
+      function syncDockPillSoon(immediate = true) {
+        updateDockPill(currentView, immediate);
+        requestAnimationFrame(() => updateDockPill(currentView, immediate));
+        setTimeout(() => updateDockPill(currentView, immediate), 80);
+      }
+
+      function navigate(viewId) {
+        if (!navOrder.includes(viewId)) return;
+        currentView = viewId;
+        document.querySelectorAll('.view-section').forEach(sec => {
+          sec.classList.toggle('active', sec.id === `view-${viewId}`);
+        });
+        document.querySelectorAll('.dock-btn').forEach(btn => {
+          btn.classList.toggle('active', btn.dataset.nav === viewId);
+        });
+        document.querySelectorAll('[data-jump]').forEach(btn => {
+          btn.classList.toggle('active', btn.dataset.jump === viewId);
+        });
+        updateDockPill(viewId, false);
+      }
+
+      document.addEventListener('click', (e) => {
+        const navEl = e.target.closest('[data-nav]');
+        if (navEl) {
+          navigate(navEl.dataset.nav);
+          return;
+        }
+        const jumpEl = e.target.closest('[data-jump]');
+        if (jumpEl) {
+          entryOverlay.classList.add('dismissed');
+          navigate(jumpEl.dataset.jump);
+          return;
+        }
+        const toastEl = e.target.closest('[data-toast]');
+        if (toastEl) {
+          showToast(toastEl.dataset.toast);
+        }
+      });
+
+      ['pointerup', 'pointercancel'].forEach((evtName) => {
+        document.addEventListener(evtName, () => {
+          document.querySelectorAll('.tactile.is-pressing').forEach((el) => {
+            el.classList.remove('is-pressing');
+            el.style.transform = '';
+          });
+        });
+      });
+
+      /* ============================================
+         ROCK-SOLID DARK / LIGHT THEME TOGGLE
+         ============================================ */
+      function applyTheme(next) {
+        document.documentElement.setAttribute('data-theme', next);
+        const icon = next === 'dark' ? '☀️' : '🌙';
+        const label = document.getElementById('themeLabel');
+        if (label) label.textContent = next === 'dark' ? 'الوضع الفاتح' : 'الوضع الداكن';
+        document.querySelectorAll('[data-theme-icon]').forEach(el => {
+          el.textContent = icon;
+          el.classList.remove('spin');
+          void el.offsetWidth;
+          el.classList.add('spin');
+        });
+        const sw = document.getElementById('darkSwitch');
+        if (sw) sw.classList.toggle('on', next === 'dark');
+      }
+
+      function runHalo(x, y, radius, next) {
+        try {
+          const halo = document.getElementById('themeHaloRing');
+          if (!halo || typeof halo.animate !== 'function') return;
+          halo.classList.remove('to-dark', 'to-light');
+          halo.classList.add(next === 'dark' ? 'to-dark' : 'to-light');
+          halo.animate(
+            [
+              { transform: `translate3d(${x}px, ${y}px, 0) scale(0.2)`, opacity: 0.9 },
+              { transform: `translate3d(${x}px, ${y}px, 0) scale(${radius * 1.05})`, opacity: 0 }
+            ],
+            { duration: 950, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
+          );
+        } catch (e) { /* safe ignore */ }
+      }
+
+      function toggleTheme(event) {
+        if (themeBusy) return;
+        const current = document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
+        const next = current === 'dark' ? 'light' : 'dark';
+
+        let x = window.innerWidth / 2;
+        let y = window.innerHeight / 2;
+        if (event && event.currentTarget && event.currentTarget.getBoundingClientRect) {
+          const r = event.currentTarget.getBoundingClientRect();
+          if (r.width > 0) { x = r.left + r.width / 2; y = r.top + r.height / 2; }
+        }
+        const radius = Math.hypot(Math.max(x, window.innerWidth - x), Math.max(y, window.innerHeight - y));
+
+        playClick(next === 'dark' ? 150 : 240);
+        vibrate();
+        runHalo(x, y, radius, next);
+
+        if (typeof document.startViewTransition === 'function') {
+          try {
+            themeBusy = true;
+            const vt = document.startViewTransition(() => applyTheme(next));
+            if (vt && vt.ready) {
+              vt.ready.then(() => {
+                document.documentElement.animate(
+                  { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${radius}px at ${x}px ${y}px)`] },
+                  { duration: 950, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', pseudoElement: '::view-transition-new(root)' }
+                );
+              }).catch(() => {});
+            }
+            if (vt && vt.finished) {
+              vt.finished.finally(() => { themeBusy = false; });
+            } else {
+              setTimeout(() => { themeBusy = false; }, 1000);
+            }
+            return;
+          } catch (err) {
+            themeBusy = false;
+          }
+        }
+
+        // Safe Fallback
+        applyTheme(next);
+        try {
+          const wave = document.getElementById('themeWaveFallback');
+          if (wave && typeof wave.animate === 'function') {
+            wave.style.background = next === 'dark' ? '#060E0B' : '#F4F9F6';
+            wave.animate(
+              [
+                { transform: `translate3d(${x}px, ${y}px, 0) scale(0)`, opacity: 0.45 },
+                { transform: `translate3d(${x}px, ${y}px, 0) scale(${radius * 1.1})`, opacity: 0 }
+              ],
+              { duration: 750, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
+            );
+          }
+        } catch (err) { /* safe ignore */ }
+      }
+
+      document.querySelectorAll('[data-theme-toggle]').forEach(btn => {
+        btn.addEventListener('click', toggleTheme);
+      });
+
+      /* ============================================
+         I18N LANGUAGE SWITCHER POPOVER
+         ============================================ */
+      const i18n = {
+        ar: {
+          dir: 'rtl', label: 'العربية',
+          tagline: 'بوابة الطالب الجامعي الذكية', online: 'متصل',
+          welcome: 'مرحباً بك في درجة - الياس', univ: 'جامعة قسنطينة 1',
+          annualGpa: 'المعدل السنوي • الرصيد 60/60', decision: 'ناجح (دورة عادية) ✨', viewAll: 'التفاصيل',
+          srvResults: 'الدراسة والنتائج', srvResultsSub: 'كشوف النقاط S1–S6',
+          srvExams: 'الامتحانات', srvExamsSub: 'المواعيد والقاعات',
+          srvSchedule: 'جدول التوقيت', srvScheduleSub: 'الحصص الأسبوعية',
+          srvCard: 'بطاقة الطالب', srvCardSub: 'الرقمية والنقل 3D',
+          srvCatering: 'الإطعام والحجز', srvCateringSub: 'يدوي وتلقائي أسبوعي',
+          srvTransport: 'النقل الجامعي', srvTransportSub: 'خطوط الحافلات',
+          srvOther: 'خدمات أخرى', srvOtherSub: 'الغيابات، المنحة، الإعدادات، والوثائق PDF',
+          resTitle: 'النتائج وكشوف النقاط', cardTitle: 'بطاقاتي الرسمية', cardSub: 'بطاقة الطالب الجامعي',
+          tabStudent: 'الطالب', tabTransport: 'النقل', zoomQr: 'تكبير QR', flipBtn: 'قلب البطاقة',
+          autoBook: 'الحجز التلقائي', manualBook: 'الحجز اليدوي', confirmBook: '✓ تأكيد وتفعيل الحجز',
+          srvSettings: 'الإعدادات', navHome: 'الرئيسية', navResults: 'النتائج', navExams: 'الامتحانات', navCard: 'بطاقتي', navSettings: 'الإعدادات',
+          initializing: 'جاري تهيئة بوابتك...', skip: 'تخطي', loginTitle: 'تسجيل الدخول',
+          regLabel: 'رقم التسجيل الجامعي', passLabel: 'كلمة المرور', rememberText: 'تذكر الجلسة بأمان دون حفظ كلمة المرور',
+          loginBtn: 'تسجيل الدخول', openSourceNote: 'مشروع طلابي مجاني ومفتوح المصدر على GitHub',
+          qrTitle: 'رمز الاستجابة السريع QR', qrHint: 'قدّم الرمز عند مدخل الإقامة أو المطعم الجامعي'
+        },
+        fr: {
+          dir: 'ltr', label: 'Français',
+          tagline: 'Portail étudiant intelligent', online: 'En ligne',
+          welcome: 'Bienvenue sur Daraja - Ilyes', univ: 'Université Constantine 1',
+          annualGpa: 'Moyenne annuelle • Crédits 60/60', decision: 'Admis (session normale) ✨', viewAll: 'Détails',
+          srvResults: 'Études & Résultats', srvResultsSub: 'Relevés S1–S6',
+          srvExams: 'Examens', srvExamsSub: 'Dates et salles',
+          srvSchedule: 'Emploi du temps', srvScheduleSub: 'Séances hebdomadaires',
+          srvCard: 'Carte étudiant', srvCardSub: 'Numérique & Transport 3D',
+          srvCatering: 'Restauration', srvCateringSub: 'Manuel & Auto hebdo',
+          srvTransport: 'Transport', srvTransportSub: 'Lignes de bus',
+          srvOther: 'Autres services', srvOtherSub: 'Absences, bourse, paramètres & PDF',
+          resTitle: 'Résultats & Relevés', cardTitle: 'Mes cartes officielles', cardSub: 'Carte d’étudiant',
+          tabStudent: 'Étudiant', tabTransport: 'Transport', zoomQr: 'Zoom QR', flipBtn: 'Retourner',
+          autoBook: 'Réservation auto', manualBook: 'Manuelle', confirmBook: '✓ Confirmer la réservation',
+          srvSettings: 'Paramètres', navHome: 'Accueil', navResults: 'Résultats', navExams: 'Examens', navCard: 'Ma carte', navSettings: 'Réglages',
+          initializing: 'Initialisation du portail...', skip: 'Passer', loginTitle: 'Connexion',
+          regLabel: 'Matricule universitaire', passLabel: 'Mot de passe', rememberText: 'Mémoriser la session sans le mot de passe',
+          loginBtn: 'Se connecter', openSourceNote: 'Projet étudiant gratuit et open-source sur GitHub',
+          qrTitle: 'Code QR officiel', qrHint: 'Présentez ce code à l’entrée de la résidence ou du restaurant'
+        },
+        en: {
+          dir: 'ltr', label: 'English',
+          tagline: 'Smart Student Portal', online: 'Online',
+          welcome: 'Welcome to Daraja - Ilyes', univ: 'University of Constantine 1',
+          annualGpa: 'Annual GPA • Credits 60/60', decision: 'Passed (normal session) ✨', viewAll: 'Details',
+          srvResults: 'Studies & Results', srvResultsSub: 'Transcripts S1–S6',
+          srvExams: 'Exams', srvExamsSub: 'Dates and rooms',
+          srvSchedule: 'Timetable', srvScheduleSub: 'Weekly classes',
+          srvCard: 'Student Card', srvCardSub: 'Digital & Transport 3D',
+          srvCatering: 'Catering', srvCateringSub: 'Manual & Weekly Auto',
+          srvTransport: 'Transport', srvTransportSub: 'Bus lines',
+          srvOther: 'Other Services', srvOtherSub: 'Absences, grant, settings & PDF',
+          resTitle: 'Results & Transcripts', cardTitle: 'My Official Cards', cardSub: 'University Student Card',
+          tabStudent: 'Student', tabTransport: 'Transport', zoomQr: 'Zoom QR', flipBtn: 'Flip Card',
+          autoBook: 'Auto Booking', manualBook: 'Manual', confirmBook: '✓ Confirm Booking',
+          srvSettings: 'Settings', navHome: 'Home', navResults: 'Results', navExams: 'Exams', navCard: 'My Card', navSettings: 'Settings',
+          initializing: 'Initializing your portal...', skip: 'Skip', loginTitle: 'Sign In',
+          regLabel: 'University Registration ID', passLabel: 'Password', rememberText: 'Remember session safely without saving password',
+          loginBtn: 'Sign In', openSourceNote: 'Free open-source student project on GitHub',
+          qrTitle: 'Official QR Code', qrHint: 'Present this code at the residence or dining hall'
+        }
+      };
+
+      function closeAllLangMenus() {
+        document.querySelectorAll('.lang-popup.open').forEach(p => p.classList.remove('open'));
+        document.querySelectorAll('[data-lang-trigger][aria-expanded="true"]').forEach(t => t.setAttribute('aria-expanded', 'false'));
+      }
+
+      function setLanguage(lang) {
+        if (!i18n[lang]) return;
+        currentLang = lang;
+        const dict = i18n[lang];
+        document.documentElement.lang = lang;
+        document.documentElement.dir = dict.dir;
+        document.getElementById('langBadge').textContent = lang.toUpperCase();
+        document.querySelectorAll('[data-lang-code]').forEach(el => {
+          el.textContent = lang.toUpperCase();
+        });
+        document.querySelectorAll('[data-lang-label]').forEach(el => {
+          el.textContent = dict.label;
+        });
+        document.querySelectorAll('[data-i18n]').forEach(el => {
+          if (dict[el.dataset.i18n]) el.textContent = dict[el.dataset.i18n];
+        });
+        document.querySelectorAll('.lang-option[data-set-lang]').forEach(btn => {
+          btn.classList.toggle('active', btn.dataset.setLang === lang);
+        });
+        closeAllLangMenus();
+        syncDockPillSoon(true);
+      }
+
+      document.querySelectorAll('[data-lang-trigger]').forEach(trigger => {
+        trigger.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const wrap = trigger.closest('[data-lang-menu]');
+          const popup = wrap ? wrap.querySelector('.lang-popup') : null;
+          if (!popup) return;
+          const willOpen = !popup.classList.contains('open');
+          closeAllLangMenus();
+          if (willOpen) {
+            popup.classList.add('open');
+            trigger.setAttribute('aria-expanded', 'true');
+            playClick(220);
+          }
+        });
+      });
+
+      document.querySelectorAll('[data-set-lang]').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          setLanguage(btn.dataset.setLang);
+          playClick(240);
+        });
+      });
+
+      document.addEventListener('click', (e) => {
+        if (!e.target.closest('[data-lang-menu]')) closeAllLangMenus();
+      });
+
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') closeAllLangMenus();
+      });
+
+      /* ============================================
+         SPLASH -> LOGIN -> HOME FLOW
+         ============================================ */
+      const entryOverlay = document.getElementById('entryOverlay');
+      function showLogin() {
+        clearTimeout(splashTimer);
+        const brand = entryOverlay.querySelector('.morph-brand');
+        if (brand) {
+          try {
+            const first = brand.getBoundingClientRect();
+            entryOverlay.classList.remove('dismissed');
+            entryOverlay.classList.add('mode-login');
+            const last = brand.getBoundingClientRect();
+            const dy = first.top - last.top;
+            const scale = first.height && last.height ? first.height / last.height : 1;
+            if (Math.abs(dy) > 4 && typeof brand.animate === 'function') {
+              brand.animate(
+                [
+                  { transform: `translate(-50%, calc(-50% + ${dy.toFixed(1)}px)) scale(${scale.toFixed(3)})` },
+                  { transform: 'translate(-50%, -50%) scale(1)' }
+                ],
+                { duration: 780, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
+              );
+            }
+          } catch (e) {
+            entryOverlay.classList.remove('dismissed');
+            entryOverlay.classList.add('mode-login');
+          }
+        } else {
+          entryOverlay.classList.remove('dismissed');
+          entryOverlay.classList.add('mode-login');
+        }
+      }
+      function replaySplash() {
+        clearTimeout(splashTimer);
+        entryOverlay.classList.remove('dismissed', 'mode-login');
+        const bar = document.getElementById('splashBarFill');
+        if (bar) {
+          bar.style.animation = 'none';
+          void bar.offsetWidth;
+          bar.style.animation = 'fillBar 2.1s ease forwards';
+        }
+        splashTimer = setTimeout(showLogin, 2200);
+      }
+
+      document.getElementById('skipSplashBtn').addEventListener('click', showLogin);
+      document.getElementById('toolbarReplayBtn').addEventListener('click', replaySplash);
+      document.getElementById('headerReplayBtn').addEventListener('click', replaySplash);
+      document.getElementById('settingsReplayBtn').addEventListener('click', replaySplash);
+      document.getElementById('signOutBtn').addEventListener('click', showLogin);
+
+      document.getElementById('toggleEyeBtn').addEventListener('click', () => {
+        const input = document.getElementById('passInput');
+        const hidden = input.type === 'password';
+        input.type = hidden ? 'text' : 'password';
+        document.getElementById('toggleEyeBtn').textContent = hidden ? '🙈' : '👁️';
+      });
+
+      document.getElementById('rememberBtn').addEventListener('click', () => {
+        document.getElementById('rememberCheck').classList.toggle('checked');
+        playClick(190);
+      });
+
+      document.getElementById('loginForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const btn = document.getElementById('loginSubmitBtn');
+        const txt = document.getElementById('loginBtnText');
+        const loader = document.getElementById('loginStepsLoader');
+        btn.disabled = true;
+        txt.style.display = 'none';
+        loader.classList.add('active');
+        playClick(220);
+        vibrate();
+
+        setTimeout(() => {
+          entryOverlay.classList.add('dismissed');
+          navigate('home');
+          syncDockPillSoon(true);
+          showToast('مرحباً بك في درجة، إلياس ✨');
+          btn.disabled = false;
+          txt.style.display = '';
+          loader.classList.remove('active');
+        }, 650);
+      });
+
+      /* ============================================
+         CARD FLIP, QR MODAL, RESULTS, CATERING
+         ============================================ */
+      const cardFlipper = document.getElementById('cardFlipper');
+      const flipCard = () => {
+        cardFlipper.classList.toggle('flipped');
+        playClick(210);
+        vibrate();
+      };
+      document.getElementById('cardScene').addEventListener('click', flipCard);
+      document.getElementById('flipCardBtn').addEventListener('click', flipCard);
+
+      document.getElementById('cardTabStudent').addEventListener('click', () => {
+        const s = document.getElementById('cardTabStudent');
+        const t = document.getElementById('cardTabTransport');
+        s.style.background = 'linear-gradient(135deg, #0FA39A, #0B5A3C)'; s.style.color = '#fff';
+        t.style.background = 'transparent'; t.style.color = 'var(--text-muted)';
+        document.getElementById('cardFrontFace').classList.remove('transport-theme');
+        document.getElementById('cardMainTitle').textContent = 'بطاقة الطالب';
+        document.getElementById('cardFieldLine').innerHTML = '<span class="opacity-65">الميدان:</span> <strong>علوم و تكنولوجيا</strong>';
+      });
+      document.getElementById('cardTabTransport').addEventListener('click', () => {
+        const s = document.getElementById('cardTabStudent');
+        const t = document.getElementById('cardTabTransport');
+        t.style.background = 'linear-gradient(135deg, #0284C7, #0FA39A)'; t.style.color = '#fff';
+        s.style.background = 'transparent'; s.style.color = 'var(--text-muted)';
+        document.getElementById('cardFrontFace').classList.add('transport-theme');
+        document.getElementById('cardMainTitle').textContent = 'بطاقة النقل الجامعي';
+        document.getElementById('cardFieldLine').innerHTML = '<span class="opacity-65">الخط:</span> <strong>قسنطينة وسط ↔ الجامعة</strong>';
+      });
+
+      const qrModal = document.getElementById('qrModal');
+      document.getElementById('openQrBtn').addEventListener('click', () => qrModal.classList.add('open'));
+      document.getElementById('closeQrBtn').addEventListener('click', () => qrModal.classList.remove('open'));
+      qrModal.addEventListener('click', (e) => { if (e.target === qrModal) qrModal.classList.remove('open'); });
+
+      document.querySelectorAll('#semesterTabs [data-sem]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('#semesterTabs [data-sem]').forEach(b => b.classList.remove('active-chip'));
+          btn.classList.add('active-chip');
+          document.getElementById('semName').textContent = btn.dataset.sem;
+          document.getElementById('semGpa').textContent = btn.dataset.gpa;
+          document.getElementById('semCredits').textContent = btn.dataset.cr;
+          playClick(200);
+        });
+      });
+
+      document.getElementById('modeAuto').addEventListener('click', () => {
+        document.getElementById('modeAuto').style.border = '2px solid var(--primary-light)';
+        document.getElementById('modeManual').style.border = '1px solid var(--glass-border)';
+      });
+      document.getElementById('modeManual').addEventListener('click', () => {
+        document.getElementById('modeManual').style.border = '2px solid #F59E0B';
+        document.getElementById('modeAuto').style.border = '1px solid var(--glass-border)';
+      });
+
+      document.querySelectorAll('[data-toggle-class]').forEach(el => {
+        el.addEventListener('click', () => {
+          el.classList.toggle(el.dataset.toggleClass);
+          playClick(190);
+        });
+      });
+
+      document.getElementById('hapticSwitch').addEventListener('click', (e) => {
+        feedbackEnabled = !feedbackEnabled;
+        e.currentTarget.classList.toggle('on', feedbackEnabled);
+        if (feedbackEnabled) { playClick(240); vibrate(); }
+      });
+
+      document.getElementById('syncBtn').addEventListener('click', () => {
+        playClick(230);
+        showToast('✓ تمت مزامنة البيانات بنجاح');
+      });
+
+      /* Init */
+      syncDockPillSoon(true);
+      try {
+        window.addEventListener('resize', () => updateDockPill(currentView, true));
+        if (typeof ResizeObserver === 'function') {
+          const dockEl = document.getElementById('dock');
+          if (dockEl) {
+            const ro = new ResizeObserver(() => updateDockPill(currentView, true));
+            ro.observe(dockEl);
+          }
+        }
+        if (document.fonts && document.fonts.ready) {
+          document.fonts.ready.then(() => updateDockPill(currentView, true)).catch(() => {});
+        }
+      } catch (err) { /* safe ignore */ }
+      splashTimer = setTimeout(showLogin, 2200);
+    });
+  </script>
+</body>
+</html>

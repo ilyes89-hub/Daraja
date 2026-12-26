@@ -108,7 +108,7 @@ fun FloatingGlassBottomNav(
 ) {
     val palette = LocalDarajaPalette.current
     val lang = LocalAppLanguage.current
-    val haptics = LocalHapticFeedback.current
+    val tactile = rememberDarajaTactileController()
     val density = LocalDensity.current
     val reducedMotion = rememberReducedMotion()
 
@@ -133,25 +133,25 @@ fun FloatingGlassBottomNav(
         label = "daraja_nav_offset"
     )
 
-    // Liquid morph stretch on tab change (scaleX 1.16, scaleY 0.88 -> settle)
+    // Liquid morph stretch on tab change (scaleX 1.12, scaleY 0.92 -> settle)
     val morphX = remember { Animatable(1f) }
     val morphY = remember { Animatable(1f) }
     LaunchedEffect(selectedTab) {
         if (reducedMotion) return@LaunchedEffect
         launch {
-            morphX.animateTo(1.16f, tween(130, easing = FastOutSlowInEasing))
-            morphX.animateTo(0.96f, tween(120, easing = FastOutSlowInEasing))
-            morphX.animateTo(1f, spring(dampingRatio = 0.65f, stiffness = Spring.StiffnessMedium))
+            morphX.animateTo(1.12f, tween(160, easing = DarajaSpatialEasing))
+            morphX.animateTo(0.98f, tween(140, easing = DarajaSpatialEasing))
+            morphX.animateTo(1f, spring(dampingRatio = 0.68f, stiffness = Spring.StiffnessMedium))
         }
         launch {
-            morphY.animateTo(0.88f, tween(130, easing = FastOutSlowInEasing))
-            morphY.animateTo(1.05f, tween(120, easing = FastOutSlowInEasing))
-            morphY.animateTo(1f, spring(dampingRatio = 0.65f, stiffness = Spring.StiffnessMedium))
+            morphY.animateTo(0.92f, tween(160, easing = DarajaSpatialEasing))
+            morphY.animateTo(1.03f, tween(140, easing = DarajaSpatialEasing))
+            morphY.animateTo(1f, spring(dampingRatio = 0.68f, stiffness = Spring.StiffnessMedium))
         }
     }
 
-    val barShape = RoundedCornerShape(32.dp)
-    val pillShape = RoundedCornerShape(26.dp)
+    val barShape = RoundedCornerShape(28.dp)
+    val pillShape = RoundedCornerShape(22.dp)
 
     val activeBounds = tabBounds[selectedTab]
     val targetOffsetDp = with(density) { (activeBounds?.first ?: 0f).toDp() }
@@ -159,18 +159,12 @@ fun FloatingGlassBottomNav(
 
     val pillOffset by animateDpAsState(
         targetValue = targetOffsetDp,
-        animationSpec = spring(
-            stiffness = Spring.StiffnessMediumLow,
-            dampingRatio = 0.78f
-        ),
+        animationSpec = tween(durationMillis = 480, easing = DarajaSpatialEasing),
         label = "daraja_nav_liquid_pill_x"
     )
     val pillWidth by animateDpAsState(
         targetValue = targetWidthDp,
-        animationSpec = spring(
-            stiffness = Spring.StiffnessMediumLow,
-            dampingRatio = 0.78f
-        ),
+        animationSpec = tween(durationMillis = 480, easing = DarajaSpatialEasing),
         label = "daraja_nav_liquid_pill_w"
     )
 
@@ -230,7 +224,7 @@ fun FloatingGlassBottomNav(
                                 drawCircle(
                                     brush = Brush.radialGradient(
                                         colors = listOf(
-                                            Color(0xFF6FD49B).copy(alpha = if (palette.isDark) 0.34f else 0.28f),
+                                            palette.greenLight.copy(alpha = if (palette.isDark) 0.34f else 0.24f),
                                             Color.Transparent
                                         ),
                                         center = Offset(size.width * 0.5f, size.height * 0.25f),
@@ -339,7 +333,7 @@ fun FloatingGlassBottomNav(
                                     interactionSource = interactionSource,
                                     indication = null
                                 ) {
-                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    tactile.lightTick()
                                     onSelectTab(tab)
                                 }
                                 .testTag(tab.testTagId)

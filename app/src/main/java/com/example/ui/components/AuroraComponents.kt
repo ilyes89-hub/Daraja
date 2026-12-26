@@ -47,6 +47,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -110,7 +111,8 @@ fun rememberReducedMotion(): Boolean {
 }
 
 /**
- * Daraja emerald-tinted vertical gradient background matching Light & Dark specs.
+ * Daraja Pearl-Mint (Light) / Obsidian-Emerald (Dark) frosted glass background
+ * with 3 soft ambient radial gradient orbs.
  */
 @Composable
 fun AuroraBackground(
@@ -122,15 +124,98 @@ fun AuroraBackground(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(palette.bgBrush),
-        content = content
-    )
+            .background(palette.bgBrush)
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val w = size.width
+            val h = size.height
+            val minDim = size.minDimension
+
+            if (palette.isDark) {
+                // Orb 1: top-end emerald #34D399 @ 18%
+                val c1 = Offset(w * 0.88f, h * 0.08f)
+                val r1 = minDim * 0.88f
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(Color(0xFF34D399).copy(alpha = 0.18f), Color.Transparent),
+                        center = c1,
+                        radius = r1
+                    ),
+                    radius = r1,
+                    center = c1
+                )
+                // Orb 2: mid-start #10B981 @ 11%
+                val c2 = Offset(w * 0.08f, h * 0.48f)
+                val r2 = minDim * 0.82f
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(Color(0xFF10B981).copy(alpha = 0.11f), Color.Transparent),
+                        center = c2,
+                        radius = r2
+                    ),
+                    radius = r2,
+                    center = c2
+                )
+                // Orb 3: bottom-end sky #0EA5E9 @ 9%
+                val c3 = Offset(w * 0.82f, h * 0.88f)
+                val r3 = minDim * 0.78f
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(Color(0xFF0EA5E9).copy(alpha = 0.09f), Color.Transparent),
+                        center = c3,
+                        radius = r3
+                    ),
+                    radius = r3,
+                    center = c3
+                )
+            } else {
+                // Orb 1: top-end emerald #10B981 @ 22%
+                val c1 = Offset(w * 0.88f, h * 0.07f)
+                val r1 = minDim * 0.90f
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(Color(0xFF10B981).copy(alpha = 0.22f), Color.Transparent),
+                        center = c1,
+                        radius = r1
+                    ),
+                    radius = r1,
+                    center = c1
+                )
+                // Orb 2: mid-start sky #0EA5E9 @ 12%
+                val c2 = Offset(w * 0.06f, h * 0.42f)
+                val r2 = minDim * 0.82f
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(Color(0xFF0EA5E9).copy(alpha = 0.12f), Color.Transparent),
+                        center = c2,
+                        radius = r2
+                    ),
+                    radius = r2,
+                    center = c2
+                )
+                // Orb 3: bottom-end deep #0D5C3D @ 10%
+                val c3 = Offset(w * 0.84f, h * 0.86f)
+                val r3 = minDim * 0.78f
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(Color(0xFF0D5C3D).copy(alpha = 0.10f), Color.Transparent),
+                        center = c3,
+                        radius = r3
+                    ),
+                    radius = r3,
+                    center = c3
+                )
+            }
+        }
+        content()
+    }
 }
 
 /**
  * Frosted Daraja Glass Card:
- * - Default 24.dp radius matching Daraja University App design system
- * - Surface token (White @ 78% Light / #16221C @ 80% Dark) with 1.dp emerald-tinted hairline border
+ * - Default 24.dp radius matching Pearl-Mint / Obsidian-Emerald design system
+ * - Crisp glass highlight border (White @ 96% Light / #34D399 @ 22% Dark)
+ * - Tactile press physics (0.965f scale + 2.dp Y dip + soft haptic/click when clickable)
  */
 @Composable
 fun GlassCard(
@@ -145,20 +230,24 @@ fun GlassCard(
     content: @Composable BoxScope.() -> Unit
 ) {
     val palette = com.example.ui.theme.LocalDarajaPalette.current
+    val tactile = rememberDarajaTactileController()
     val interactionSource = remember { MutableInteractionSource() }
-    val isPressed by interactionSource.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (onClick != null && isPressed) 0.965f else 1f,
-        animationSpec = tween(durationMillis = 120),
-        label = "daraja_card_press_scale"
-    )
 
     val shape = RoundedCornerShape(cornerRadius)
     val surfaceColor = backgroundColorOverride ?: palette.surface
     val borderColor = borderColorOverride ?: glowColor ?: palette.border
 
     val baseMod = modifier
-        .scale(scale.coerceIn(0.95f, 1.0f))
+        .let { m ->
+            if (onClick != null) m.darajaTactileScale(interactionSource, pressedScale = 0.965f, pressedOffsetY = 2.dp)
+            else m
+        }
+        .shadow(
+            elevation = if (palette.isDark) 10.dp else 6.dp,
+            shape = shape,
+            ambientColor = palette.greenGlow.copy(alpha = if (palette.isDark) 0.14f else 0.12f),
+            spotColor = Color.Black.copy(alpha = if (palette.isDark) 0.34f else 0.08f)
+        )
         .clip(shape)
         .let { m ->
             if (backgroundBrush != null) m.background(backgroundBrush)
@@ -169,8 +258,11 @@ fun GlassCard(
             if (onClick != null) {
                 m.clickable(
                     interactionSource = interactionSource,
-                    indication = androidx.compose.material3.ripple(),
-                    onClick = onClick
+                    indication = androidx.compose.material3.ripple(color = palette.green.copy(alpha = 0.14f)),
+                    onClick = {
+                        tactile.tap()
+                        onClick()
+                    }
                 )
             } else m
         }
