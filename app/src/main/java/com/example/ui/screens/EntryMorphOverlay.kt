@@ -1,6 +1,5 @@
 package com.example.ui.screens
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -44,7 +43,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Visibility
@@ -130,12 +128,10 @@ fun EntryMorphOverlay(
     uiState: DarajaUiState,
     shouldShowLoginAfterSplash: Boolean,
     startInLoginMode: Boolean,
-    isReplayMode: Boolean = false,
     onLogin: (String, String) -> Unit,
     onSelectLanguage: (AppLanguage) -> Unit = {},
     onToggleTheme: (Boolean) -> Unit = {},
     onSplashDismissed: () -> Unit = {},
-    onExitReplay: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val strings = LocalDarajaStrings.current
@@ -146,13 +142,9 @@ fun EntryMorphOverlay(
     val reducedMotion = rememberReducedMotion()
     val scrollState = rememberScrollState()
 
-    if (isReplayMode) {
-        BackHandler(onBack = onExitReplay)
-    }
-
     // Internal phase: false = Splash, true = Morphed into Login
-    var modeLogin by rememberSaveable(isReplayMode, startInLoginMode) {
-        mutableStateOf(startInLoginMode && !isReplayMode)
+    var modeLogin by rememberSaveable(startInLoginMode) {
+        mutableStateOf(startInLoginMode)
     }
     var dismissStarted by remember { mutableStateOf(false) }
 
@@ -216,14 +208,8 @@ fun EntryMorphOverlay(
         AppLanguage.FRENCH -> "Rester connecté sans enregistrer le mot de passe"
         AppLanguage.ENGLISH -> "Remember session securely without saving password"
     }
-    val closePreviewLabel = when (lang) {
-        AppLanguage.ARABIC -> "العودة للتطبيق"
-        AppLanguage.FRENCH -> "Retour à l'app"
-        AppLanguage.ENGLISH -> "Back to app"
-    }
-
     // Orchestrate Phase 1 (Splash entry) -> Phase 2 (Shared Morph to Login OR graceful fade-out to Home)
-    LaunchedEffect(modeLogin, shouldShowLoginAfterSplash, isReplayMode) {
+    LaunchedEffect(modeLogin, shouldShowLoginAfterSplash) {
         if (!modeLogin) {
             if (reducedMotion) {
                 bar1.snapTo(1f)
@@ -234,7 +220,7 @@ fun EntryMorphOverlay(
                 wordmarkProgress.snapTo(1f)
                 splashProgress.snapTo(1f)
                 delay(400L)
-                if (shouldShowLoginAfterSplash || isReplayMode) {
+                if (shouldShowLoginAfterSplash) {
                     modeLogin = true
                 } else if (!dismissStarted) {
                     dismissStarted = true
@@ -271,7 +257,7 @@ fun EntryMorphOverlay(
             launch {
                 splashProgress.animateTo(1f, tween(2100, easing = LinearEasing))
                 if (!modeLogin) {
-                    if (shouldShowLoginAfterSplash || isReplayMode) {
+                    if (shouldShowLoginAfterSplash) {
                         modeLogin = true
                     } else if (!dismissStarted) {
                         dismissStarted = true
@@ -313,7 +299,7 @@ fun EntryMorphOverlay(
             }
 
             // Staggered login fields by 55ms each
-            val baseDelay = if (startInLoginMode && !isReplayMode) 40L else 170L
+            val baseDelay = if (startInLoginMode) 40L else 170L
             launch {
                 delay(baseDelay)
                 fieldAnim0.animateTo(1f, tween(420, easing = DarajaSpatialEasing))
@@ -376,9 +362,7 @@ fun EntryMorphOverlay(
 
     val submitAction = {
         focusManager.clearFocus()
-        if (isReplayMode) {
-            onExitReplay()
-        } else if (!acceptedTerms) {
+        if (!acceptedTerms) {
             localValidationError = when (lang) {
                 AppLanguage.ARABIC -> "يرجى الموافقة على شروط الاستخدام أولاً"
                 AppLanguage.FRENCH -> "Veuillez accepter les conditions d'utilisation"
@@ -740,7 +724,7 @@ fun EntryMorphOverlay(
                                     }
                                 } else {
                                     Text(
-                                        text = if (isReplayMode) closePreviewLabel else strings.signInButton,
+                                        text = strings.signInButton,
                                         style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
                                         color = Color.White
                                     )
@@ -771,42 +755,12 @@ fun EntryMorphOverlay(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            GlassLanguageDropdownButton(
-                                selectedLanguage = lang,
-                                onSelectLanguage = onSelectLanguage,
-                                compact = true,
-                                testTag = "login_lang_dropdown"
-                            )
-                            if (isReplayMode) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(14.dp))
-                                        .background(palette.glassCardStrong)
-                                        .border(1.dp, palette.border, RoundedCornerShape(14.dp))
-                                        .darajaTactile(onClick = onExitReplay)
-                                        .padding(horizontal = 10.dp, vertical = 8.dp)
-                                        .testTag("exit_replay_entry_button")
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Close,
-                                        contentDescription = closePreviewLabel,
-                                        tint = palette.ink,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                    Text(
-                                        text = closePreviewLabel,
-                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                        color = palette.ink
-                                    )
-                                }
-                            }
-                        }
+                        GlassLanguageDropdownButton(
+                            selectedLanguage = lang,
+                            onSelectLanguage = onSelectLanguage,
+                            compact = true,
+                            testTag = "login_lang_dropdown"
+                        )
 
                         ThemeToggleSpinButton(
                             isDark = palette.isDark,
@@ -917,7 +871,7 @@ fun EntryMorphOverlay(
                                 pressedScale = 0.96f,
                                 onClick = {
                                     if (!modeLogin) {
-                                        if (shouldShowLoginAfterSplash || isReplayMode) {
+                                        if (shouldShowLoginAfterSplash) {
                                             modeLogin = true
                                         } else if (!dismissStarted) {
                                             dismissStarted = true

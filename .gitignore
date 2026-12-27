@@ -1,7 +1,6 @@
 *.iml
 .gradle
 .kotlin
-/local.properties
 /.idea/caches
 /.idea/libraries
 /.idea/modules.xml
@@ -18,3 +17,4 @@ local.properties
 debug.keystore
 *.jks
 *.keystore
+*.apk

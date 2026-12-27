@@ -824,7 +824,6 @@ fun DarajaRootApp(
                 uiState = uiState,
                 shouldShowLoginAfterSplash = !uiState.isLoggedIn,
                 startInLoginMode = launchStartInLoginMode,
-                isReplayMode = false,
                 onLogin = { u, p ->
                     showSplash = false
                     viewModel.login(u, p)
@@ -832,7 +831,6 @@ fun DarajaRootApp(
                 onSelectLanguage = handleSelectLanguage,
                 onToggleTheme = viewModel::setDarkTheme,
                 onSplashDismissed = { showSplash = false },
-                onExitReplay = {},
                 modifier = Modifier
                     .fillMaxSize()
                     .zIndex(50f)

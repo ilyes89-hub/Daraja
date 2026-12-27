@@ -29,7 +29,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -569,129 +568,6 @@ fun DarajaTopHeaderBar(
                     overflow = TextOverflow.Ellipsis
                 )
             }
-        }
-    }
-}
-
-/**
- * Animated ~2.0s Splash Screen with ambient green blur orbs, pulsing ring,
- * sequential spring rise of the stepped-stairs emblem, and automatic transition.
- */
-@Composable
-fun DarajaSplashScreen(
-    onFinished: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val palette = LocalDarajaPalette.current
-    val lang = LocalAppLanguage.current
-    val reducedMotion = rememberReducedMotion()
-    val titleAlpha = remember { Animatable(if (reducedMotion) 1f else 0f) }
-    val ringProgress = remember { Animatable(if (reducedMotion) 1f else 0f) }
-    val leavingScale = remember { Animatable(1f) }
-    val leavingAlpha = remember { Animatable(1f) }
-
-    LaunchedEffect(Unit) {
-        launch {
-            delay(280)
-            titleAlpha.animateTo(1f, tween(durationMillis = 480, easing = DarajaSpatialEasing))
-        }
-        launch {
-            delay(460)
-            ringProgress.animateTo(1f, tween(durationMillis = 1000, easing = DarajaSpatialEasing))
-        }
-        delay(1750)
-        launch {
-            leavingScale.animateTo(0.95f, tween(durationMillis = 320, easing = DarajaSpatialEasing))
-        }
-        leavingAlpha.animateTo(0f, tween(durationMillis = 320, easing = DarajaSpatialEasing))
-        onFinished()
-    }
-
-    val tagline = when (lang) {
-        AppLanguage.ARABIC -> "بوابة الطالب الجامعي الذكية"
-        AppLanguage.FRENCH -> "Portail étudiant universitaire intelligent"
-        AppLanguage.ENGLISH -> "Smart University Student Portal"
-    }
-
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = modifier
-            .fillMaxSize()
-            .alpha(leavingAlpha.value)
-            .background(palette.bgBrush)
-            .testTag("daraja_splash_screen")
-    ) {
-        // Ambient Pearl-Mint / Obsidian-Emerald gradient blur orbs
-        Box(
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .offset(x = 60.dp, y = (-40).dp)
-                .size(260.dp)
-                .blur(62.dp)
-                .clip(CircleShape)
-                .background(
-                    if (palette.isDark) Color(0xFF34D399).copy(alpha = 0.20f)
-                    else Color(0xFF10B981).copy(alpha = 0.24f)
-                )
-        )
-        Box(
-            modifier = Modifier
-                .align(Alignment.CenterStart)
-                .offset(x = (-90).dp, y = 10.dp)
-                .size(230.dp)
-                .blur(68.dp)
-                .clip(CircleShape)
-                .background(Color(0xFF0EA5E9).copy(alpha = if (palette.isDark) 0.11f else 0.14f))
-        )
-        Box(
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .offset(x = 60.dp, y = 60.dp)
-                .size(240.dp)
-                .blur(64.dp)
-                .clip(CircleShape)
-                .background(Color(0xFF0D5C3D).copy(alpha = if (palette.isDark) 0.22f else 0.12f))
-        )
-
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
-            modifier = Modifier
-                .scale(leavingScale.value)
-                .padding(24.dp)
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                // Expanding emerald glow ring
-                if (!reducedMotion && ringProgress.value > 0.01f && ringProgress.value < 0.99f) {
-                    val rp = ringProgress.value
-                    Canvas(modifier = Modifier.size(220.dp)) {
-                        drawCircle(
-                            color = Color(0xFF10B981).copy(alpha = (1f - rp) * 0.45f),
-                            radius = size.minDimension * (0.24f + 0.30f * rp),
-                            style = Stroke(width = (10.dp.toPx() * (1f - rp * 0.7f)).coerceAtLeast(2f))
-                        )
-                    }
-                }
-                DarajaLogoMark(
-                    size = 112.dp,
-                    animated = true,
-                    showHalo = true,
-                    showSheen = true
-                )
-            }
-            Spacer(modifier = Modifier.height(22.dp))
-            DarajaWordmark(
-                fontSize = 30.sp,
-                modifier = Modifier.alpha(titleAlpha.value)
-            )
-            Spacer(modifier = Modifier.height(6.dp))
-            Text(
-                text = tagline,
-                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                color = palette.muted,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.alpha(titleAlpha.value)
-            )
         }
     }
 }
