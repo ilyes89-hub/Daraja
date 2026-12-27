@@ -160,6 +160,8 @@ fun MealAutoBookSection(
         mutableStateOf(DarajaPermissionHelper.isBatteryUnrestricted(context))
     }
 
+    var showAutoBookPermDialog by remember { mutableStateOf(false) }
+
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner, context) {
         val observer = LifecycleEventObserver { _, event ->
@@ -171,6 +173,14 @@ fun MealAutoBookSection(
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    LaunchedEffect(Unit) {
+        val missingAny = !notificationsGranted || !exactAlarmAllowed || !batteryUnrestricted
+        if (missingAny && DarajaPermissionHelper.shouldShowPeriodicReminder(context, "autobook_perms", 6L * 3600_000L)) {
+            DarajaPermissionHelper.markPeriodicReminderShown(context, "autobook_perms")
+            showAutoBookPermDialog = true
+        }
     }
 
     val dayLabels = remember(lang) {
@@ -277,8 +287,11 @@ fun MealAutoBookSection(
                         checked = config.enabled,
                         onCheckedChange = { turnOn ->
                             if (turnOn) {
-                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !notificationsGranted) {
-                                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                val missingNotif = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !notificationsGranted
+                                val missingAlarm = !DarajaPermissionHelper.isExactAlarmAllowed(context)
+                                val missingBattery = !DarajaPermissionHelper.isBatteryUnrestricted(context)
+                                if (missingNotif || missingAlarm || missingBattery) {
+                                    showAutoBookPermDialog = true
                                 }
                                 expanded = true
                                 val hasToken = runCatching {
@@ -794,6 +807,52 @@ fun MealAutoBookSection(
             isArabic = isArabic,
             onDismiss = { modalState = null }
         )
+    }
+
+    if (showAutoBookPermDialog) {
+        val missingNotif = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !notificationsGranted
+        val missingAlarm = !exactAlarmAllowed
+        val missingBattery = !batteryUnrestricted
+        if (missingNotif || missingAlarm || missingBattery) {
+            val missingLabels = buildList {
+                if (missingNotif) add(if (isArabic) "الإشعارات" else "Notifications")
+                if (missingAlarm) add(if (isArabic) "المنبّهات الدقيقة" else "Exact Alarms")
+                if (missingBattery) add(if (isArabic) "إلغاء قيود البطارية" else "Unrestricted Battery")
+            }
+            val title = when (lang) {
+                AppLanguage.ARABIC -> "صلاحيات الحجز التلقائي"
+                AppLanguage.FRENCH -> "Permissions de réservation auto"
+                AppLanguage.ENGLISH -> "Auto-Booking Permissions"
+            }
+            val body = when (lang) {
+                AppLanguage.ARABIC -> "لضمان عمل الحجز التلقائي في وقته المحدد حتى عند إغلاق التطبيق، يرجى تفعيل: ${missingLabels.joinToString("، ")}."
+                AppLanguage.FRENCH -> "Pour garantir la réservation à l'heure même application fermée, activez : ${missingLabels.joinToString(", ")}."
+                AppLanguage.ENGLISH -> "To ensure Auto-Booking runs on time even when closed, please enable: ${missingLabels.joinToString(", ")}."
+            }
+            val confirmLabel = when {
+                missingNotif -> if (isArabic) "السماح بالإشعارات" else "Allow Notifications"
+                missingAlarm -> if (isArabic) "تفعيل المنبّه الدقيق" else "Enable Exact Alarm"
+                else -> if (isArabic) "إلغاء قيود البطارية" else "Disable Battery Restriction"
+            }
+            ContextualPermissionDialog(
+                title = title,
+                message = body,
+                confirmLabel = confirmLabel,
+                dismissLabel = if (isArabic) "لاحقاً" else "Later",
+                icon = Icons.Rounded.WarningAmber,
+                onConfirm = {
+                    showAutoBookPermDialog = false
+                    when {
+                        missingNotif -> notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        missingAlarm -> DarajaPermissionHelper.openExactAlarmSettings(context)
+                        else -> DarajaPermissionHelper.openBatteryOptimizationSettings(context)
+                    }
+                },
+                onDismiss = { showAutoBookPermDialog = false }
+            )
+        } else {
+            showAutoBookPermDialog = false
+        }
     }
 }
 

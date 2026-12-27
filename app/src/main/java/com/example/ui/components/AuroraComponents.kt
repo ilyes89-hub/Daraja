@@ -46,6 +46,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
@@ -301,23 +302,23 @@ fun DarajaGlassCard(
     }
 
     Box(modifier = interactiveCard) {
-        // Subtle top inner specular sheen matching prototype inset highlight
         Box(
             modifier = Modifier
-                .align(Alignment.TopCenter)
-                .fillMaxWidth()
-                .height(22.dp)
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(
-                            Color.White.copy(alpha = if (palette.isDark) 0.07f else 0.55f),
-                            Color.Transparent
-                        )
+                .drawBehind {
+                    val sheenHeight = 22.dp.toPx().coerceAtMost(size.height)
+                    drawRect(
+                        brush = Brush.verticalGradient(
+                            colors = listOf(
+                                Color.White.copy(alpha = if (palette.isDark) 0.07f else 0.55f),
+                                Color.Transparent
+                            ),
+                            startY = 0f,
+                            endY = sheenHeight
+                        ),
+                        size = androidx.compose.ui.geometry.Size(size.width, sheenHeight)
                     )
-                )
-        )
-        Box(
-            modifier = Modifier.padding(contentPadding),
+                }
+                .padding(contentPadding),
             content = content
         )
     }

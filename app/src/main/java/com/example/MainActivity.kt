@@ -274,7 +274,6 @@ fun DarajaRootApp(
 ) {
     var selectedTab by rememberSaveable { mutableStateOf(DarajaTab.HOME) }
     var showSplash by rememberSaveable { mutableStateOf(true) }
-    var replayingEntryOverlay by rememberSaveable { mutableStateOf(false) }
     var showAutoSlowLoader by remember { mutableStateOf(false) }
     var isAutoLoaderOffline by remember { mutableStateOf(false) }
     var dismissedLoaderForCurrentRequest by remember { mutableStateOf(false) }
@@ -452,7 +451,7 @@ fun DarajaRootApp(
 
     LaunchedEffect(langOverlayVisible, langOverlayTarget) {
         if (langOverlayVisible) {
-            delay(650)
+            delay(950)
             langOverlayVisible = false
         }
     }
@@ -493,7 +492,7 @@ fun DarajaRootApp(
         val boundaryError = uiState.globalErrorBoundaryMessage
         val showEntryMorph = boundaryError == null &&
             !(uiState.activeSubScreen == DarajaSubScreen.SERVER_CONTRACT_AUDIT && !uiState.isLoggedIn) &&
-            (replayingEntryOverlay || showSplash || !uiState.isLoggedIn)
+            (showSplash || !uiState.isLoggedIn)
         val launchStartInLoginMode = rememberSaveable(uiState.isLoggedIn) {
             !showSplash && !uiState.isLoggedIn
         }
@@ -527,7 +526,7 @@ fun DarajaRootApp(
                 }
             }
 
-            uiState.isAppLocked && !showSplash && !replayingEntryOverlay -> {
+            uiState.isAppLocked && !showSplash -> {
                 AppLockOverlayScreen(
                     isBiometricEnabled = uiState.isBiometricLockEnabled,
                     isPinConfigured = uiState.isPinConfigured,
@@ -775,7 +774,6 @@ fun DarajaRootApp(
                                             },
                                             tactileFeedbackEnabled = tactileFeedbackEnabled,
                                             onToggleTactileFeedback = handleToggleTactileFeedback,
-                                            onReplaySplash = { replayingEntryOverlay = true },
                                             onWipeAndLogout = viewModel::wipeAllDataAndLogout
                                         )
                                     }
@@ -826,16 +824,15 @@ fun DarajaRootApp(
                 uiState = uiState,
                 shouldShowLoginAfterSplash = !uiState.isLoggedIn,
                 startInLoginMode = launchStartInLoginMode,
-                isReplayMode = replayingEntryOverlay && uiState.isLoggedIn,
+                isReplayMode = false,
                 onLogin = { u, p ->
-                    replayingEntryOverlay = false
                     showSplash = false
                     viewModel.login(u, p)
                 },
                 onSelectLanguage = handleSelectLanguage,
                 onToggleTheme = viewModel::setDarkTheme,
                 onSplashDismissed = { showSplash = false },
-                onExitReplay = { replayingEntryOverlay = false },
+                onExitReplay = {},
                 modifier = Modifier
                     .fillMaxSize()
                     .zIndex(50f)

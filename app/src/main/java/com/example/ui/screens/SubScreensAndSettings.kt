@@ -137,7 +137,6 @@ fun SettingsScreen(
     onOpenTimetable: () -> Unit = {},
     tactileFeedbackEnabled: Boolean = true,
     onToggleTactileFeedback: (Boolean) -> Unit = {},
-    onReplaySplash: () -> Unit = {},
     onWipeAndLogout: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -147,7 +146,7 @@ fun SettingsScreen(
     val isArabic = lang == AppLanguage.ARABIC
 
     var showPinSetupInput by rememberSaveable { mutableStateOf(false) }
-    var newPinValue by rememberSaveable { mutableStateOf("") }
+    var newPinValue by remember { mutableStateOf("") }
     var showDiagnostics by rememberSaveable { mutableStateOf(false) }
     var showAboutDialog by remember { mutableStateOf(false) }
     var showWhatsNewSheet by remember { mutableStateOf(false) }
@@ -177,11 +176,15 @@ fun SettingsScreen(
             } else true
         )
     }
+    var canInstallUnknownApps by remember {
+        mutableStateOf(com.example.ui.components.DarajaPermissionHelper.canRequestPackageInstalls(settingsContext))
+    }
     androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
             if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
                 isNotifGranted = com.example.ui.components.DarajaPermissionHelper.isNotificationGranted(settingsContext)
                 isBatteryUnrestricted = com.example.ui.components.DarajaPermissionHelper.isBatteryUnrestricted(settingsContext)
+                canInstallUnknownApps = com.example.ui.components.DarajaPermissionHelper.canRequestPackageInstalls(settingsContext)
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     canExactAlarm = runCatching {
                         val am = settingsContext.getSystemService(Context.ALARM_SERVICE) as? AlarmManager
@@ -721,8 +724,14 @@ fun SettingsScreen(
 
                 HorizontalDivider(thickness = 1.dp, color = palette.border)
 
-                // الصلاحيات والبطارية في الخلفية (re-opens the 3-permission onboarding sheet)
-                val allPermsReady = isNotifGranted && canExactAlarm && isBatteryUnrestricted
+                // الصلاحيات والبطارية في الخلفية (re-opens the permission onboarding sheet + periodic count)
+                val missingPermsCount = listOf(
+                    isNotifGranted,
+                    canExactAlarm,
+                    isBatteryUnrestricted,
+                    canInstallUnknownApps
+                ).count { !it }
+                val allPermsReady = missingPermsCount == 0
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -754,9 +763,13 @@ fun SettingsScreen(
                             color = palette.ink
                         )
                         Text(
-                            text = if (isArabic) "الإشعارات، المنبهات الدقيقة، وإلغاء قيود البطارية" else "Notifications, exact alarms & battery",
+                            text = if (allPermsReady) {
+                                if (isArabic) "جميع الصلاحيات الأساسية مفعّلة" else "All essential permissions ready"
+                            } else {
+                                if (isArabic) "صلاحيات مفقودة ($missingPermsCount): اضغط للاستكمال" else "$missingPermsCount permission(s) missing — tap to fix"
+                            },
                             style = MaterialTheme.typography.labelSmall,
-                            color = palette.muted
+                            color = if (allPermsReady) palette.muted else palette.pendingFg
                         )
                     }
                     Surface(
@@ -767,7 +780,7 @@ fun SettingsScreen(
                             text = if (allPermsReady) {
                                 if (isArabic) "مفعّل" else "Ready"
                             } else {
-                                if (isArabic) "ضبط" else "Setup"
+                                if (isArabic) "ضبط ($missingPermsCount)" else "Fix ($missingPermsCount)"
                             },
                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                             color = if (allPermsReady) palette.validatedFg else palette.pendingFg,
@@ -1073,66 +1086,6 @@ fun SettingsScreen(
                                     color = palette.muted
                                 )
                             }
-                        }
-                    }
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
-                        contentDescription = null,
-                        tint = palette.muted,
-                        modifier = Modifier.size(22.dp)
-                    )
-                }
-
-                HorizontalDivider(thickness = 1.dp, color = palette.border)
-
-                // إعادة شاشة البداية (Replay Splash -> Login Morph)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 48.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .clickable {
-                            tactile.tap()
-                            onReplaySplash()
-                        }
-                        .padding(vertical = 4.dp)
-                        .testTag("settings_replay_splash_row"),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        com.example.ui.components.Daraja3DIconBadge(
-                            icon = Icons.Rounded.Refresh,
-                            topColor = palette.greenLight,
-                            bottomColor = palette.greenDark,
-                            size = 42.dp,
-                            cornerRadius = 14.dp,
-                            iconSize = 21.dp,
-                            elevation = 5.dp
-                        )
-                        Column {
-                            Text(
-                                text = when (lang) {
-                                    AppLanguage.ARABIC -> "↻ إعادة شاشة البداية"
-                                    AppLanguage.FRENCH -> "↻ Rejouer l'animation d'accueil"
-                                    AppLanguage.ENGLISH -> "↻ Replay Splash Animation"
-                                },
-                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                                color = palette.ink
-                            )
-                            Text(
-                                text = when (lang) {
-                                    AppLanguage.ARABIC -> "معاينة حركة تحوّل الشعار إلى تسجيل الدخول"
-                                    AppLanguage.FRENCH -> "Aperçu du morphing Splash → Connexion"
-                                    AppLanguage.ENGLISH -> "Preview Splash → Login morph transition"
-                                },
-                                style = MaterialTheme.typography.labelSmall,
-                                color = palette.muted
-                            )
                         }
                     }
                     Icon(

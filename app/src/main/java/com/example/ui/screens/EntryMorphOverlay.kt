@@ -54,6 +54,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -81,6 +82,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -88,8 +90,10 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import com.example.i18n.AppLanguage
 import com.example.i18n.BidiText
 import com.example.network.NetworkFailureCategory
@@ -152,10 +156,10 @@ fun EntryMorphOverlay(
     }
     var dismissStarted by remember { mutableStateOf(false) }
 
-    // Login form state
+    // Login form state (password strictly in-memory via remember — never saved to Bundle)
     var username by rememberSaveable { mutableStateOf("") }
-    var password by rememberSaveable { mutableStateOf("") }
-    var showPassword by rememberSaveable { mutableStateOf(false) }
+    var password by remember { mutableStateOf("") }
+    var showPassword by remember { mutableStateOf(false) }
     var acceptedTerms by rememberSaveable { mutableStateOf(true) }
     var localValidationError by remember { mutableStateOf<String?>(null) }
 
@@ -477,65 +481,7 @@ fun EntryMorphOverlay(
                 )
             }
 
-            // Top controls bar (Language dropdown + Theme pop-spin toggle + optional Replay Back button)
-            if (m > 0.01f) {
-                Row(
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .fillMaxWidth()
-                        .widthIn(max = 420.dp)
-                        .padding(horizontal = 20.dp, vertical = 12.dp)
-                        .graphicsLayer {
-                            alpha = m
-                            translationY = (1f - m) * (-16.dp).toPx()
-                        },
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        GlassLanguageDropdownButton(
-                            selectedLanguage = lang,
-                            onSelectLanguage = onSelectLanguage,
-                            compact = true,
-                            testTag = "login_lang_dropdown"
-                        )
-                        if (isReplayMode) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(palette.glassCardStrong)
-                                    .border(1.dp, palette.border, RoundedCornerShape(14.dp))
-                                    .darajaTactile(onClick = onExitReplay)
-                                    .padding(horizontal = 10.dp, vertical = 8.dp)
-                                    .testTag("exit_replay_entry_button")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Close,
-                                    contentDescription = closePreviewLabel,
-                                    tint = palette.ink,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Text(
-                                    text = closePreviewLabel,
-                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = palette.ink
-                                )
-                            }
-                        }
-                    }
-
-                    ThemeToggleSpinButton(
-                        isDark = palette.isDark,
-                        onToggle = { onToggleTheme(!palette.isDark) },
-                        testTag = "login_theme_toggle"
-                    )
-                }
-            }
+            // Top controls bar is rendered AFTER the scroll layer (with zIndex) so touches are never swallowed.
 
             // Login scroll layer: invisible resting logo anchor slot + rising DarajaGlassCard
             Column(
@@ -805,6 +751,70 @@ fun EntryMorphOverlay(
                 }
 
                 Spacer(modifier = Modifier.height(28.dp))
+            }
+
+            // Fixed-position LTR Top controls bar rendered ABOVE the scroll layer so clicks always work
+            // and neither button flips sides when switching between Arabic (RTL) and French/English (LTR).
+            if (m > 0.01f) {
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                    Row(
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .zIndex(10f)
+                            .fillMaxWidth()
+                            .widthIn(max = 420.dp)
+                            .padding(horizontal = 20.dp, vertical = 12.dp)
+                            .graphicsLayer {
+                                alpha = m
+                                translationY = (1f - m) * (-16.dp).toPx()
+                            },
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            GlassLanguageDropdownButton(
+                                selectedLanguage = lang,
+                                onSelectLanguage = onSelectLanguage,
+                                compact = true,
+                                testTag = "login_lang_dropdown"
+                            )
+                            if (isReplayMode) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .background(palette.glassCardStrong)
+                                        .border(1.dp, palette.border, RoundedCornerShape(14.dp))
+                                        .darajaTactile(onClick = onExitReplay)
+                                        .padding(horizontal = 10.dp, vertical = 8.dp)
+                                        .testTag("exit_replay_entry_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Close,
+                                        contentDescription = closePreviewLabel,
+                                        tint = palette.ink,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Text(
+                                        text = closePreviewLabel,
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = palette.ink
+                                    )
+                                }
+                            }
+                        }
+
+                        ThemeToggleSpinButton(
+                            isDark = palette.isDark,
+                            onToggle = { onToggleTheme(!palette.isDark) },
+                            testTag = "login_theme_toggle"
+                        )
+                    }
+                }
             }
 
             // ONE PERSISTENT SHARED LOGO + WORDMARK NODE (never unmounted between Splash & Login)

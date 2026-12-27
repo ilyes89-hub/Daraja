@@ -56,6 +56,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -74,6 +75,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -81,6 +83,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.i18n.AppLanguage
@@ -128,8 +131,8 @@ fun LoginScreen(
     val scrollState = rememberScrollState()
 
     var username by rememberSaveable { mutableStateOf("") }
-    var password by rememberSaveable { mutableStateOf("") }
-    var showPassword by rememberSaveable { mutableStateOf(false) }
+    var password by remember { mutableStateOf("") }
+    var showPassword by remember { mutableStateOf(false) }
     var acceptedTerms by rememberSaveable { mutableStateOf(true) }
     var localValidationError by remember { mutableStateOf<String?>(null) }
 
@@ -249,26 +252,28 @@ fun LoginScreen(
                 .verticalScroll(scrollState)
                 .padding(horizontal = 20.dp, vertical = 12.dp)
         ) {
-            // Top controls bar: Frosted glass language dropdown + pop-spin circular-wave theme toggle
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 420.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                GlassLanguageDropdownButton(
-                    selectedLanguage = lang,
-                    onSelectLanguage = onSelectLanguage,
-                    compact = true,
-                    testTag = "login_lang_dropdown"
-                )
+            // Top controls bar locked in LTR so neither button flips sides on AR <-> FR/EN switch
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 420.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    GlassLanguageDropdownButton(
+                        selectedLanguage = lang,
+                        onSelectLanguage = onSelectLanguage,
+                        compact = true,
+                        testTag = "login_lang_dropdown"
+                    )
 
-                ThemeToggleSpinButton(
-                    isDark = palette.isDark,
-                    onToggle = { onToggleTheme(!palette.isDark) },
-                    testTag = "login_theme_toggle"
-                )
+                    ThemeToggleSpinButton(
+                        isDark = palette.isDark,
+                        onToggle = { onToggleTheme(!palette.isDark) },
+                        testTag = "login_theme_toggle"
+                    )
+                }
             }
 
             Spacer(modifier = Modifier.height(28.dp))
@@ -596,7 +601,7 @@ fun AppLockOverlayScreen(
     val context = LocalContext.current
     val activity = remember(context) { context.findHostActivity() }
 
-    var pinInput by rememberSaveable { mutableStateOf("") }
+    var pinInput by remember { mutableStateOf("") }
     var pinError by remember { mutableStateOf(false) }
     var biometricError by remember { mutableStateOf<String?>(null) }
 

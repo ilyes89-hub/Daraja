@@ -93,6 +93,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
 import androidx.core.content.ContextCompat
 import com.example.i18n.BidiText
 import com.example.ui.theme.LocalDarajaPalette
@@ -210,7 +211,51 @@ object DarajaPermissionHelper {
         }
     }
 
-    private fun openAppDetailsSettings(context: Context) {
+    fun canRequestPackageInstalls(context: Context): Boolean {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            runCatching { context.packageManager.canRequestPackageInstalls() }.getOrDefault(true)
+        } else {
+            true
+        }
+    }
+
+    fun openUnknownAppSourcesSettings(context: Context) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            runCatching {
+                context.startActivity(
+                    Intent(
+                        Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                        Uri.parse("package:${context.packageName}")
+                    ).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                )
+            }.onFailure {
+                openAppDetailsSettings(context)
+            }
+        }
+    }
+
+    fun shouldShowPeriodicReminder(
+        context: Context,
+        key: String,
+        cooldownMs: Long = 6L * 3600_000L
+    ): Boolean {
+        val last = context.applicationContext
+            .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getLong("reminder_ts_$key", 0L)
+        return (System.currentTimeMillis() - last) >= cooldownMs
+    }
+
+    fun markPeriodicReminderShown(context: Context, key: String) {
+        context.applicationContext
+            .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putLong("reminder_ts_$key", System.currentTimeMillis())
+            .apply()
+    }
+
+    fun openAppDetailsSettings(context: Context) {
         runCatching {
             context.startActivity(
                 Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
@@ -218,6 +263,92 @@ object DarajaPermissionHelper {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 }
             )
+        }
+    }
+}
+
+/**
+ * Reusable frosted-glass contextual permission rationale dialog (Arabic/French/English).
+ */
+@Composable
+fun ContextualPermissionDialog(
+    title: String,
+    message: String,
+    confirmLabel: String,
+    dismissLabel: String,
+    icon: ImageVector = Icons.Rounded.NotificationsActive,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val palette = LocalDarajaPalette.current
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            shape = RoundedCornerShape(24.dp),
+            color = palette.glassCardStrong,
+            border = BorderStroke(1.dp, palette.border),
+            shadowElevation = 18.dp
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(22.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Daraja3DIconBadge(
+                    icon = icon,
+                    topColor = Color(0xFF34D399),
+                    bottomColor = Color(0xFF047857),
+                    size = 52.dp,
+                    cornerRadius = 16.dp,
+                    iconSize = 26.dp,
+                    elevation = 6.dp
+                )
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
+                    color = palette.ink
+                )
+                Text(
+                    text = message,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.muted
+                )
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Button(
+                        onClick = onConfirm,
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = palette.green,
+                            contentColor = Color.White
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("contextual_permission_confirm")
+                    ) {
+                        Text(
+                            text = confirmLabel,
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
+                        )
+                    }
+                    TextButton(
+                        onClick = onDismiss,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .testTag("contextual_permission_dismiss")
+                    ) {
+                        Text(
+                            text = dismissLabel,
+                            color = palette.muted
+                        )
+                    }
+                }
+            }
         }
     }
 }
@@ -1061,6 +1192,26 @@ private fun GitHubUpdateStatusCard(
 
             val sizeLabel = GitHubUpdateChecker.formatFileSize(rel.apkSizeBytes)
             val hasDirectApk = !rel.apkDownloadUrl.isNullOrBlank()
+            var showInstallPermissionDialog by remember { mutableStateOf(false) }
+            val updateNotifLauncher = rememberLauncherForActivityResult(
+                contract = ActivityResultContracts.RequestPermission()
+            ) { }
+
+            if (showInstallPermissionDialog) {
+                ContextualPermissionDialog(
+                    title = "إذن تثبيت التحديثات",
+                    message = "للسماح بتثبيت تحديث درجة مباشرة بعد التحميل، يرجى تفعيل خيار \"تثبيت التطبيقات غير المعروفة\" في إعدادات النظام.",
+                    confirmLabel = "فتح الإعدادات",
+                    dismissLabel = "ليس الآن",
+                    icon = Icons.Rounded.SystemUpdate,
+                    onConfirm = {
+                        showInstallPermissionDialog = false
+                        DarajaPermissionHelper.openUnknownAppSourcesSettings(context)
+                    },
+                    onDismiss = { showInstallPermissionDialog = false }
+                )
+            }
+
             var downloadState by remember(rel.cleanVersion) {
                 val prevId = AppUpdatePreferences.getActiveDownloadId(context)
                 val prevVer = AppUpdatePreferences.getActiveDownloadVersion(context)
@@ -1224,12 +1375,16 @@ private fun GitHubUpdateStatusCard(
                         is ApkDownloadState.Completed -> {
                             Button(
                                 onClick = {
-                                    DarajaApkDownloader.launchApkInstaller(
-                                        context = context,
-                                        downloadId = dl.downloadId,
-                                        fileName = dl.fileName,
-                                        fallbackReleaseUrl = rel.htmlUrl
-                                    )
+                                    if (!DarajaPermissionHelper.canRequestPackageInstalls(context)) {
+                                        showInstallPermissionDialog = true
+                                    } else {
+                                        DarajaApkDownloader.launchApkInstaller(
+                                            context = context,
+                                            downloadId = dl.downloadId,
+                                            fileName = dl.fileName,
+                                            fallbackReleaseUrl = rel.htmlUrl
+                                        )
+                                    }
                                 },
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -1304,6 +1459,11 @@ private fun GitHubUpdateStatusCard(
                         ApkDownloadState.Idle -> {
                             Button(
                                 onClick = {
+                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                        !DarajaPermissionHelper.isNotificationGranted(context)
+                                    ) {
+                                        updateNotifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                    }
                                     if (hasDirectApk) {
                                         val enqueuedId = DarajaApkDownloader.enqueueDownload(
                                             context = context,

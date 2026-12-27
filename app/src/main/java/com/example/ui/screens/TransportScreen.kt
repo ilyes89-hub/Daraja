@@ -1,8 +1,12 @@
 package com.example.ui.screens
 
 import android.Manifest
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.core.app.ActivityCompat
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -126,15 +130,52 @@ fun TransportScreen(
     var recenterTrigger by remember { mutableIntStateOf(0) }
     var focusLineTrigger by remember { mutableIntStateOf(0) }
 
+    var showLocationRationaleDialog by remember { mutableStateOf(false) }
+    var locationPermanentlyDenied by remember { mutableStateOf(false) }
+
+    val hostActivity = remember(context) {
+        var ctx: Context? = context
+        while (ctx is ContextWrapper) {
+            if (ctx is Activity) return@remember ctx
+            ctx = ctx.baseContext
+        }
+        null
+    }
+
     val locationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
     ) { grants ->
         val granted = grants[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
             grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true
         if (granted) {
+            locationPermanentlyDenied = false
             onLocateAndLoadAll()
         } else {
+            val canAskAgain = hostActivity?.let {
+                ActivityCompat.shouldShowRequestPermissionRationale(it, Manifest.permission.ACCESS_FINE_LOCATION) ||
+                    ActivityCompat.shouldShowRequestPermissionRationale(it, Manifest.permission.ACCESS_COARSE_LOCATION)
+            } ?: false
+            locationPermanentlyDenied = !canAskAgain
             onLocationPermissionDenied()
+        }
+    }
+
+    LaunchedEffect(showMap) {
+        if (showMap && !LocationAndGeocodingHelper.hasLocationPermission(context)) {
+            if (com.example.ui.components.DarajaPermissionHelper.shouldShowPeriodicReminder(
+                    context,
+                    "mybus_location",
+                    15L * 60_000L
+                )
+            ) {
+                com.example.ui.components.DarajaPermissionHelper.markPeriodicReminderShown(context, "mybus_location")
+                val canAskAgain = hostActivity?.let {
+                    ActivityCompat.shouldShowRequestPermissionRationale(it, Manifest.permission.ACCESS_FINE_LOCATION) ||
+                        ActivityCompat.shouldShowRequestPermissionRationale(it, Manifest.permission.ACCESS_COARSE_LOCATION)
+                } ?: true
+                locationPermanentlyDenied = !canAskAgain
+                showLocationRationaleDialog = true
+            }
         }
     }
 
@@ -977,6 +1018,69 @@ fun TransportScreen(
                 badgeBgColor = palette.greenSoft
             )
         }
+    }
+
+    if (showLocationRationaleDialog) {
+        val title = when (language) {
+            AppLanguage.ARABIC -> "تحديد موقعك على خريطة الحافلات"
+            AppLanguage.FRENCH -> "Position sur la carte MyBus"
+            AppLanguage.ENGLISH -> "Location for MyBus Map"
+        }
+        val body = when (language) {
+            AppLanguage.ARABIC -> if (locationPermanentlyDenied) {
+                "تم رفض إذن الموقع مسبقاً. افتح إعدادات التطبيق لتفعيله وعرض موقعك وأقرب خطوط الحافلات إليك."
+            } else {
+                "يسمح إذن الموقع بعرض موقعك الحالي على خريطة النقل وجلب خطوط الحافلات القريبة منك."
+            }
+            AppLanguage.FRENCH -> if (locationPermanentlyDenied) {
+                "L'accès à la localisation est bloqué. Ouvrez les paramètres pour l'activer et afficher les lignes proches."
+            } else {
+                "La localisation permet d'afficher votre position sur la carte et de trouver les bus à proximité."
+            }
+            AppLanguage.ENGLISH -> if (locationPermanentlyDenied) {
+                "Location permission was denied. Open app settings to enable it and see nearby bus lines."
+            } else {
+                "Location helps show your position on the map and load nearby university bus lines."
+            }
+        }
+        val confirmText = if (locationPermanentlyDenied) {
+            when (language) {
+                AppLanguage.ARABIC -> "فتح الإعدادات"
+                AppLanguage.FRENCH -> "Ouvrir les paramètres"
+                AppLanguage.ENGLISH -> "Open Settings"
+            }
+        } else {
+            when (language) {
+                AppLanguage.ARABIC -> "السماح بالموقع"
+                AppLanguage.FRENCH -> "Autoriser"
+                AppLanguage.ENGLISH -> "Allow Location"
+            }
+        }
+        com.example.ui.components.ContextualPermissionDialog(
+            title = title,
+            message = body,
+            confirmLabel = confirmText,
+            dismissLabel = when (language) {
+                AppLanguage.ARABIC -> "ليس الآن"
+                AppLanguage.FRENCH -> "Plus tard"
+                AppLanguage.ENGLISH -> "Not now"
+            },
+            icon = Icons.Rounded.MyLocation,
+            onConfirm = {
+                showLocationRationaleDialog = false
+                if (locationPermanentlyDenied) {
+                    com.example.ui.components.DarajaPermissionHelper.openAppDetailsSettings(context)
+                } else {
+                    locationPermissionLauncher.launch(
+                        arrayOf(
+                            Manifest.permission.ACCESS_FINE_LOCATION,
+                            Manifest.permission.ACCESS_COARSE_LOCATION
+                        )
+                    )
+                }
+            },
+            onDismiss = { showLocationRationaleDialog = false }
+        )
     }
 }
 
