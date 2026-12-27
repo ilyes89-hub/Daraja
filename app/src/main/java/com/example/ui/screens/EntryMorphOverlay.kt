@@ -412,6 +412,7 @@ fun EntryMorphOverlay(
             }
             val morphTranslationYPx = (resolvedTargetCenterY - resolvedStartCenterY) * m
             val sharedScale = 1f + (0.76f - 1f) * m
+            val logoReady = !startInLoginMode || (splashBrandHeight > 0f && loginLogoSlotCenterY > 0f)
 
             // Phase 1 expanding concentric emerald ripple ring behind the logo tile
             val er = entryRing.value
@@ -475,7 +476,7 @@ fun EntryMorphOverlay(
                     .verticalScroll(scrollState)
                     .padding(horizontal = 20.dp)
             ) {
-                Spacer(modifier = Modifier.height((containerH * 0.085f).coerceAtLeast(62.dp)))
+                Spacer(modifier = Modifier.height((containerH * 0.085f).coerceAtLeast(72.dp)))
 
                 // Invisible exact resting anchor for the shared mounted logo + wordmark node
                 Spacer(
@@ -783,6 +784,7 @@ fun EntryMorphOverlay(
                         splashBrandHeight = coords.size.height.toFloat()
                     }
                     .graphicsLayer {
+                        alpha = if (logoReady) 1f else 0f
                         translationY = morphTranslationYPx
                         scaleX = sharedScale
                         scaleY = sharedScale

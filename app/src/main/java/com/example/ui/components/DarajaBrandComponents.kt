@@ -54,7 +54,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
@@ -847,11 +846,12 @@ fun DarajaLanguageTransitionOverlay(
 
     val overlayEasing = remember { CubicBezierEasing(0.22f, 1f, 0.36f, 1f) }
     val progress = remember { Animatable(0f) }
-    val bar1 = remember(targetLanguage) { Animatable(1f) }
-    val bar2 = remember(targetLanguage) { Animatable(1f) }
-    val bar3 = remember(targetLanguage) { Animatable(1f) }
-    val diamond = remember(targetLanguage) { Animatable(1f) }
-    val logoPulse = remember(targetLanguage) { Animatable(1f) }
+    val bar1 = remember { Animatable(1f) }
+    val bar2 = remember { Animatable(1f) }
+    val bar3 = remember { Animatable(1f) }
+    val diamond = remember { Animatable(1f) }
+    val logoPulse = remember { Animatable(1f) }
+    val scrimInteraction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
 
     LaunchedEffect(visible, targetLanguage) {
         if (visible) {
@@ -863,9 +863,9 @@ fun DarajaLanguageTransitionOverlay(
                 diamond.snapTo(1f)
                 logoPulse.snapTo(1f)
             } else {
-                bar1.snapTo(0.25f)
-                bar2.snapTo(0.20f)
-                bar3.snapTo(0.15f)
+                bar1.snapTo(0.20f)
+                bar2.snapTo(0.18f)
+                bar3.snapTo(0.14f)
                 diamond.snapTo(0f)
                 logoPulse.snapTo(0.92f)
                 launch {
@@ -875,15 +875,15 @@ fun DarajaLanguageTransitionOverlay(
                     bar1.animateTo(1f, spring(dampingRatio = 0.62f, stiffness = Spring.StiffnessMedium))
                 }
                 launch {
-                    delay(55)
+                    delay(65)
                     bar2.animateTo(1f, spring(dampingRatio = 0.62f, stiffness = Spring.StiffnessMedium))
                 }
                 launch {
-                    delay(110)
+                    delay(130)
                     bar3.animateTo(1f, spring(dampingRatio = 0.60f, stiffness = Spring.StiffnessMedium))
                 }
                 launch {
-                    delay(165)
+                    delay(190)
                     diamond.animateTo(1f, spring(dampingRatio = 0.52f, stiffness = Spring.StiffnessMedium))
                 }
                 launch {
@@ -905,20 +905,30 @@ fun DarajaLanguageTransitionOverlay(
         val p = progress.value.coerceIn(0f, 1f)
         val cardScale = 0.90f + 0.10f * p
         val cardShape = RoundedCornerShape(28.dp)
+        val scrimColor = if (palette.isDark) {
+            Color(0xFF05130D).copy(alpha = 0.68f * p)
+        } else {
+            Color(0xFFEAF7F1).copy(alpha = 0.72f * p)
+        }
+        val cardBgColor = if (palette.isDark) {
+            Color(0xFF0D2018).copy(alpha = 0.94f)
+        } else {
+            Color(0xFFFCFFFD).copy(alpha = 0.95f)
+        }
         val cardBorderBrush = if (palette.isDark) {
             Brush.linearGradient(
                 colors = listOf(
-                    Color(0xFF34D399).copy(alpha = 0.34f),
+                    Color(0xFF34D399).copy(alpha = 0.36f),
                     Color(0xFF34D399).copy(alpha = 0.14f),
-                    Color.White.copy(alpha = 0.06f)
+                    Color.White.copy(alpha = 0.08f)
                 )
             )
         } else {
             Brush.linearGradient(
                 colors = listOf(
                     Color.White.copy(alpha = 0.98f),
-                    Color(0xFFD1FAE5).copy(alpha = 0.72f),
-                    Color(0xFF0D5C3D).copy(alpha = 0.10f)
+                    Color(0xFFD1FAE5).copy(alpha = 0.78f),
+                    Color(0xFF0D5C3D).copy(alpha = 0.12f)
                 )
             )
         }
@@ -927,22 +937,35 @@ fun DarajaLanguageTransitionOverlay(
             contentAlignment = Alignment.Center,
             modifier = modifier
                 .fillMaxSize()
-                .graphicsLayer { alpha = p }
-                .background(
-                    if (palette.isDark) Color(0xFF05130D).copy(alpha = 0.68f)
-                    else Color(0xFFEAF7F1).copy(alpha = 0.72f)
-                )
-                .clickable(enabled = true) {}
+                .background(scrimColor)
+                .clickable(
+                    interactionSource = scrimInteraction,
+                    indication = null,
+                    enabled = true
+                ) {}
                 .testTag("language_transition_overlay")
         ) {
-            // Soft centered emerald ambient halo behind the compact card
-            Box(
+            // Soft centered emerald radial ambient halo (no RenderEffect blur artifacts on older GPUs)
+            Canvas(
                 modifier = Modifier
-                    .size(200.dp)
-                    .blur(46.dp)
-                    .clip(CircleShape)
-                    .background(Color(0xFF10B981).copy(alpha = if (palette.isDark) 0.28f else 0.22f))
-            )
+                    .size(260.dp)
+                    .graphicsLayer { alpha = p }
+            ) {
+                val r = size.minDimension / 2f
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            Color(0xFF10B981).copy(alpha = if (palette.isDark) 0.30f else 0.24f),
+                            Color(0xFF10B981).copy(alpha = if (palette.isDark) 0.10f else 0.08f),
+                            Color.Transparent
+                        ),
+                        center = center,
+                        radius = r
+                    ),
+                    radius = r,
+                    center = center
+                )
+            }
 
             Box(
                 contentAlignment = Alignment.Center,
@@ -954,22 +977,23 @@ fun DarajaLanguageTransitionOverlay(
                         scaleY = cardScale
                     }
                     .shadow(
-                        elevation = 20.dp,
+                        elevation = 22.dp,
                         shape = cardShape,
-                        ambientColor = Color(0xFF10B981).copy(alpha = 0.28f),
-                        spotColor = Color(0xFF0B5239).copy(alpha = if (palette.isDark) 0.45f else 0.18f)
+                        ambientColor = Color(0xFF10B981).copy(alpha = 0.32f),
+                        spotColor = Color(0xFF0B5239).copy(alpha = if (palette.isDark) 0.50f else 0.20f)
                     )
                     .clip(cardShape)
-                    .background(palette.glassCardStrong)
+                    .background(cardBgColor)
                     .border(BorderStroke(1.dp, cardBorderBrush), cardShape)
-                    .padding(28.dp)
+                    .padding(horizontal = 32.dp, vertical = 28.dp)
             ) {
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                     modifier = Modifier.wrapContentSize()
                 ) {
-                    // Full 3-bar stepped-stairs Daraja logo tile + mint diamond
+                    // Full 3-bar stepped-stairs Daraja logo tile + mint diamond (matched proportions, unclipped)
+                    val tileShape = RoundedCornerShape(24.dp)
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
@@ -980,65 +1004,73 @@ fun DarajaLanguageTransitionOverlay(
                             }
                             .shadow(
                                 elevation = 14.dp,
-                                shape = RoundedCornerShape(24.dp),
-                                ambientColor = Color(0xFF10B981).copy(alpha = 0.40f),
-                                spotColor = Color(0xFF0B5239).copy(alpha = 0.36f)
+                                shape = tileShape,
+                                ambientColor = Color(0xFF10B981).copy(alpha = 0.42f),
+                                spotColor = Color(0xFF0B5239).copy(alpha = 0.38f)
                             )
-                            .clip(RoundedCornerShape(24.dp))
-                    ) {
-                        Canvas(modifier = Modifier.fillMaxSize()) {
-                            val u = size.minDimension / 24f
-                            // 3-stop diagonal emerald gradient
-                            drawRoundRect(
-                                brush = Brush.linearGradient(
+                            .clip(tileShape)
+                            .background(
+                                Brush.linearGradient(
                                     colors = listOf(
                                         Color(0xFF2BC48A),
                                         Color(0xFF0F6A4A),
                                         Color(0xFF0B5239)
                                     ),
                                     start = Offset.Zero,
-                                    end = Offset(size.width, size.height)
+                                    end = Offset(160f, 160f)
+                                )
+                            )
+                            .border(
+                                width = 1.25.dp,
+                                brush = Brush.linearGradient(
+                                    colors = listOf(
+                                        Color.White.copy(alpha = 0.56f),
+                                        Color.White.copy(alpha = 0.14f),
+                                        Color.Transparent
+                                    )
                                 ),
-                                cornerRadius = CornerRadius(24.dp.toPx(), 24.dp.toPx())
+                                shape = tileShape
                             )
-                            // Crisp inner top highlight border
-                            drawRoundRect(
-                                color = Color.White.copy(alpha = 0.26f),
-                                cornerRadius = CornerRadius(24.dp.toPx(), 24.dp.toPx()),
-                                style = Stroke(width = 1.2.dp.toPx())
-                            )
-                            // Bar s1: x=3, y=14, w=4.4, h=6.2, rx=1.6, alpha 0.52
-                            val h1 = (6.2f * bar1.value.coerceIn(0f, 1.12f)) * u
-                            drawRoundRect(
-                                color = Color.White.copy(alpha = 0.52f * bar1.value.coerceIn(0f, 1f)),
-                                topLeft = Offset(3f * u, (20.2f * u) - h1),
-                                size = Size(4.4f * u, h1),
-                                cornerRadius = CornerRadius(1.6f * u, 1.6f * u)
-                            )
-                            // Bar s2: x=9.6, y=10, w=4.4, h=10.2, rx=1.6, alpha 0.82
-                            val h2 = (10.2f * bar2.value.coerceIn(0f, 1.12f)) * u
-                            drawRoundRect(
-                                color = Color.White.copy(alpha = 0.82f * bar2.value.coerceIn(0f, 1f)),
-                                topLeft = Offset(9.6f * u, (20.2f * u) - h2),
-                                size = Size(4.4f * u, h2),
-                                cornerRadius = CornerRadius(1.6f * u, 1.6f * u)
-                            )
-                            // Bar s3: x=16.2, y=4.8, w=4.8, h=15.4, rx=1.8, alpha 1.0
-                            val h3 = (15.4f * bar3.value.coerceIn(0f, 1.12f)) * u
-                            drawRoundRect(
-                                color = Color.White.copy(alpha = bar3.value.coerceIn(0f, 1f)),
-                                topLeft = Offset(16.2f * u, (20.2f * u) - h3),
-                                size = Size(4.8f * u, h3),
-                                cornerRadius = CornerRadius(1.8f * u, 1.8f * u)
-                            )
-                            // Mint diamond cap: M7.5 3.6 L9.1 5.4 L7.5 7.2 L5.9 5.4 Z
+                    ) {
+                        Canvas(modifier = Modifier.size(54.dp)) {
+                            val sx = size.width / 24f
+                            val sy = size.height / 24f
+
+                            fun drawBar(
+                                x: Float,
+                                y: Float,
+                                w: Float,
+                                h: Float,
+                                rx: Float,
+                                baseAlpha: Float,
+                                value: Float
+                            ) {
+                                val v = value.coerceIn(0f, 1.15f)
+                                val alphaVal = value.coerceIn(0f, 1f) * baseAlpha
+                                if (alphaVal <= 0.01f) return
+                                val drawH = h * sy * v
+                                val bottomY = (y + h) * sy
+                                drawRoundRect(
+                                    color = Color.White.copy(alpha = alphaVal),
+                                    topLeft = Offset(x * sx, bottomY - drawH),
+                                    size = Size(w * sx, drawH),
+                                    cornerRadius = CornerRadius(rx * sx, rx * sy)
+                                )
+                            }
+
+                            // All 3 stepped-stairs bars matching SharedDarajaLogoTile
+                            drawBar(x = 3f, y = 14f, w = 4.4f, h = 6.2f, rx = 1.6f, baseAlpha = 0.52f, value = bar1.value)
+                            drawBar(x = 9.6f, y = 10f, w = 4.4f, h = 10.2f, rx = 1.6f, baseAlpha = 0.82f, value = bar2.value)
+                            drawBar(x = 16.2f, y = 4.8f, w = 4.8f, h = 15.4f, rx = 1.8f, baseAlpha = 1.0f, value = bar3.value)
+
+                            // Mint diamond cap above s1/s2
                             val dAlpha = diamond.value.coerceIn(0f, 1f)
                             if (dAlpha > 0.01f) {
                                 val dpPath = Path().apply {
-                                    moveTo(7.5f * u, 3.6f * u)
-                                    lineTo(9.1f * u, 5.4f * u)
-                                    lineTo(7.5f * u, 7.2f * u)
-                                    lineTo(5.9f * u, 5.4f * u)
+                                    moveTo(7.5f * sx, 3.6f * sy)
+                                    lineTo(9.1f * sx, 5.4f * sy)
+                                    lineTo(7.5f * sx, 7.2f * sy)
+                                    lineTo(5.9f * sx, 5.4f * sy)
                                     close()
                                 }
                                 drawPath(

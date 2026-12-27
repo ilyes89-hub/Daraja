@@ -28,6 +28,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.Logout
+import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Badge
 import androidx.compose.material.icons.rounded.CalendarMonth
@@ -49,6 +50,7 @@ import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.WarningAmber
 import android.app.AlarmManager
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -57,6 +59,7 @@ import android.os.PowerManager
 import android.provider.Settings
 import androidx.compose.material.icons.rounded.AlarmOn
 import androidx.compose.material.icons.rounded.BatteryChargingFull
+import com.example.ui.components.darajaTactile
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -1300,6 +1303,63 @@ fun SettingsScreen(
                         )
                         Text(
                             text = BidiText.ltr(DEVELOPER_EMAIL),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = palette.muted
+                        )
+                    }
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
+                        contentDescription = null,
+                        tint = palette.muted,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+
+                HorizontalDivider(thickness = 1.dp, color = palette.border)
+
+                // قناة التحديثات على تلغرام
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .darajaTactile(
+                            onClick = {
+                                try {
+                                    settingsContext.startActivity(
+                                        Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/daraja_app"))
+                                    )
+                                } catch (_: ActivityNotFoundException) {
+                                    // No browser or Telegram client installed
+                                }
+                            }
+                        )
+                        .padding(vertical = 4.dp)
+                        .testTag("settings_open_telegram"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    com.example.ui.components.Daraja3DIconBadge(
+                        icon = Icons.AutoMirrored.Rounded.Send,
+                        topColor = Color(0xFF37AEE2),
+                        bottomColor = Color(0xFF1E96C8),
+                        size = 42.dp,
+                        cornerRadius = 14.dp,
+                        iconSize = 20.dp,
+                        elevation = 5.dp
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = when (lang) {
+                                AppLanguage.ARABIC -> "قناة التحديثات على تلغرام"
+                                AppLanguage.FRENCH -> "Chaîne Telegram des mises à jour"
+                                AppLanguage.ENGLISH -> "Telegram Updates Channel"
+                            },
+                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                            color = palette.ink
+                        )
+                        Text(
+                            text = BidiText.ltr("@daraja_app"),
                             style = MaterialTheme.typography.labelSmall,
                             color = palette.muted
                         )

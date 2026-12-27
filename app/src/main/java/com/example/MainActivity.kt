@@ -841,7 +841,9 @@ fun DarajaRootApp(
         DarajaLanguageTransitionOverlay(
             visible = langOverlayVisible,
             targetLanguage = langOverlayTarget,
-            modifier = Modifier.zIndex(120f)
+            modifier = Modifier
+                .fillMaxSize()
+                .zIndex(120f)
         )
 
         // Automatic Slow-Network / Offline Wave Loader
