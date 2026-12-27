@@ -202,7 +202,7 @@ fun BusMapView(
                         settings.apply {
                             javaScriptEnabled = true
                             domStorageEnabled = true
-                            allowFileAccess = true
+                            allowFileAccess = false
                             allowContentAccess = false
                             mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
                             cacheMode = WebSettings.LOAD_DEFAULT
