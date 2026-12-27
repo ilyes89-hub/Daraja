@@ -202,7 +202,7 @@ fun BusMapView(
                         settings.apply {
                             javaScriptEnabled = true
                             domStorageEnabled = true
-                            allowFileAccess = false
+                            allowFileAccess = true
                             allowContentAccess = false
                             mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
                             cacheMode = WebSettings.LOAD_DEFAULT
@@ -262,7 +262,7 @@ fun BusMapView(
                             }
                         }
                         loadDataWithBaseURL(
-                            "https://basemaps.cartocdn.com/",
+                            "file:///android_asset/",
                             LEAFLET_MAP_HTML,
                             "text/html",
                             "UTF-8",
@@ -499,8 +499,8 @@ private const val LEAFLET_MAP_HTML = """
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <link rel="stylesheet" href="leaflet/leaflet.css" />
+  <script src="leaflet/leaflet.js"></script>
   <style>
     html, body, #map { margin: 0; padding: 0; width: 100%; height: 100%; background: #e8f0ec; font-family: system-ui, -apple-system, sans-serif; }
     .leaflet-control-zoom { border: none !important; box-shadow: 0 4px 14px rgba(10, 22, 17, 0.16) !important; border-radius: 12px !important; overflow: hidden; }
@@ -570,6 +570,9 @@ private const val LEAFLET_MAP_HTML = """
         return false;
       }
       if (map) return true;
+      if (L.Icon && L.Icon.Default) {
+        L.Icon.Default.imagePath = 'leaflet/images/';
+      }
       map = L.map('map', { zoomControl: true, preferCanvas: true }).setView([36.7538, 3.0588], 11);
 
       streetLayer = L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
