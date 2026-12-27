@@ -93,7 +93,7 @@ fun BusMapView(
     busStartsByLine: Map<String, List<BusStartTime>>,
     selectedLineId: String?,
     liveBuses: List<LiveBusPosition> = emptyList(),
-    isSatellite: Boolean = false,
+    isSatellite: Boolean = true,
     recenterTrigger: Int = 0,
     focusLineTrigger: Int = 0,
     nowMinutes: Int,
@@ -554,7 +554,7 @@ private const val LEAFLET_MAP_HTML = """
     var streetLayer = null;
     var osmFallbackLayer = null;
     var satelliteLayer = null;
-    var currentStyle = 'street';
+    var currentStyle = 'satellite';
     var overlayGroup = null;
     var busGroup = null;
     var userMarker = null;
@@ -600,7 +600,7 @@ private const val LEAFLET_MAP_HTML = """
         attribution: '&copy; Esri'
       });
 
-      streetLayer.addTo(map);
+      satelliteLayer.addTo(map);
       overlayGroup = L.layerGroup().addTo(map);
       busGroup = L.layerGroup().addTo(map);
       return true;
