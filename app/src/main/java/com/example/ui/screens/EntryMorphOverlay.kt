@@ -194,11 +194,6 @@ fun EntryMorphOverlay(
     val fieldAnim3 = remember { Animatable(if (modeLogin && reducedMotion) 1f else 0f) }
     val fieldAnim4 = remember { Animatable(if (modeLogin && reducedMotion) 1f else 0f) }
 
-    val initLabel = when (lang) {
-        AppLanguage.ARABIC -> "جاري تهيئة بوابتك..."
-        AppLanguage.FRENCH -> "Initialisation du portail..."
-        AppLanguage.ENGLISH -> "Initializing your portal..."
-    }
     val preparingAppLabel = when (lang) {
         AppLanguage.ARABIC -> "جاري تهيئة التطبيق..."
         AppLanguage.FRENCH -> "Préparation de l'application..."
@@ -277,6 +272,7 @@ fun EntryMorphOverlay(
                 splashProgress.animateTo(1f, tween(2100, easing = LinearEasing))
                 if (!modeLogin) {
                     if (shouldShowLoginAfterSplash) {
+                        delay(120L)
                         modeLogin = true
                     } else if (!homeMorphStarted) {
                         delay(120L)
@@ -956,7 +952,7 @@ fun EntryMorphOverlay(
                 }
             }
 
-            // Splash bottom progress (calligraphic stroke writer for returning users, clean bar for login) + label
+            // Splash bottom progress (calligraphic stroke writer on every launch) + localized label
             val footerAlpha = if (shouldShowLoginAfterSplash) {
                 (1f - m * 1.45f).coerceIn(0f, 1f)
             } else {
@@ -965,7 +961,7 @@ fun EntryMorphOverlay(
             if (footerAlpha > 0.01f) {
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(if (shouldShowLoginAfterSplash) 10.dp else 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .padding(bottom = 38.dp)
@@ -974,51 +970,16 @@ fun EntryMorphOverlay(
                             translationY = (m + hm) * 14.dp.toPx()
                         }
                 ) {
-                    if (!shouldShowLoginAfterSplash) {
-                        DarajaCalligraphicProgress(
-                            progress = splashProgress.value,
-                            isArabic = lang == AppLanguage.ARABIC,
-                            modifier = Modifier.testTag("splash_calligraphic_loader")
-                        )
-                        Text(
-                            text = preparingAppLabel,
-                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                            color = palette.muted
-                        )
-                    } else {
-                        Box(
-                            modifier = Modifier
-                                .width(120.dp)
-                                .height(5.dp)
-                                .clip(RoundedCornerShape(999.dp))
-                                .background(
-                                    if (palette.isDark) Color(0xFF34D399).copy(alpha = 0.20f)
-                                    else Color(0xFF0D5C3D).copy(alpha = 0.14f)
-                                )
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .graphicsLayer {
-                                        scaleX = splashProgress.value.coerceIn(0f, 1f)
-                                        transformOrigin = TransformOrigin(0f, 0.5f)
-                                    }
-                                    .clip(RoundedCornerShape(999.dp))
-                                    .background(
-                                        Brush.horizontalGradient(
-                                            colors = listOf(Color(0xFF10B981), Color(0xFF0D5C3D))
-                                        )
-                                    )
-                            )
-                        }
-
-                        Text(
-                            text = initLabel,
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                            color = palette.muted
-                        )
-                    }
-
+                    DarajaCalligraphicProgress(
+                        progress = splashProgress.value,
+                        isArabic = lang == AppLanguage.ARABIC,
+                        modifier = Modifier.testTag("splash_calligraphic_loader")
+                    )
+                    Text(
+                        text = preparingAppLabel,
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = palette.muted
+                    )
                 }
             }
         }
