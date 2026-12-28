@@ -288,6 +288,9 @@ fun DarajaRootApp(
     var showAutoSlowLoader by remember { mutableStateOf(false) }
     var isAutoLoaderOffline by remember { mutableStateOf(false) }
     var dismissedLoaderForCurrentRequest by remember { mutableStateOf(false) }
+    var dismissedWhileOffline by remember { mutableStateOf(false) }
+    var offlineLoaderSticky by remember { mutableStateOf(false) }
+    var wasRequestActive by remember { mutableStateOf(false) }
     var langOverlayVisible by remember { mutableStateOf(false) }
     var langOverlayTarget by remember { mutableStateOf(uiState.language) }
     val scrollState = rememberScrollState()
@@ -428,8 +431,15 @@ fun DarajaRootApp(
         }
     }
 
+    val isNetworkAvailable = rememberIsNetworkAvailable(
+        lifecycleOwner = lifecycleOwner,
+        fallbackCheck = viewModel::isNetworkAvailable
+    )
+
     // Automatic Slow-Network / Offline Loader:
-    // Triggered ONLY when offline during a live request, or when a request exceeds 1500ms.
+    // - Online: shows after 1500ms of an active request; auto-hides when done or dismissed with ×.
+    // - Offline: stays visible & looping indefinitely even after a request fails/times out;
+    //   only tapping × dismisses it while offline. Resets when connectivity returns or a new sync starts.
     val isAnyRequestActive = uiState.isSigningIn ||
         uiState.isLoading ||
         uiState.isAbsencesLoading ||
@@ -438,24 +448,46 @@ fun DarajaRootApp(
         uiState.isBusLoading ||
         uiState.isAppealSubmitting
 
-    LaunchedEffect(isAnyRequestActive) {
-        if (!isAnyRequestActive) {
-            showAutoSlowLoader = false
-            isAutoLoaderOffline = false
+    LaunchedEffect(isAnyRequestActive, isNetworkAvailable) {
+        val freshRequestStarted = isAnyRequestActive && !wasRequestActive
+        wasRequestActive = isAnyRequestActive
+
+        if (freshRequestStarted) {
             dismissedLoaderForCurrentRequest = false
-            return@LaunchedEffect
+            dismissedWhileOffline = false
         }
-        val offlineNow = !viewModel.isNetworkAvailable()
-        if (offlineNow) {
-            isAutoLoaderOffline = true
-            if (!dismissedLoaderForCurrentRequest) {
+
+        if (isNetworkAvailable) {
+            dismissedWhileOffline = false
+            if (!isAnyRequestActive) {
+                showAutoSlowLoader = false
+                isAutoLoaderOffline = false
+                offlineLoaderSticky = false
+                dismissedLoaderForCurrentRequest = false
+                return@LaunchedEffect
+            }
+            offlineLoaderSticky = false
+            isAutoLoaderOffline = false
+            delay(1_500L)
+            val offlineNow = !viewModel.isNetworkAvailable()
+            if (offlineNow) {
+                offlineLoaderSticky = true
+                isAutoLoaderOffline = true
+                if (!dismissedWhileOffline) {
+                    showAutoSlowLoader = true
+                }
+            } else if (!dismissedLoaderForCurrentRequest) {
+                isAutoLoaderOffline = false
                 showAutoSlowLoader = true
             }
         } else {
-            delay(1_500L)
-            if (!dismissedLoaderForCurrentRequest) {
-                isAutoLoaderOffline = !viewModel.isNetworkAvailable()
-                showAutoSlowLoader = true
+            // Offline: keep visible if a request is active or already sticky from a failed/timed-out request
+            if (isAnyRequestActive || offlineLoaderSticky || showAutoSlowLoader || isAutoLoaderOffline) {
+                offlineLoaderSticky = true
+                isAutoLoaderOffline = true
+                if (!dismissedWhileOffline) {
+                    showAutoSlowLoader = true
+                }
             }
         }
     }
@@ -904,9 +936,13 @@ fun DarajaRootApp(
         // Automatic Slow-Network / Offline Calligraphic Loader (outside blurred content box)
         DarajaSlowNetworkLoader(
             visible = isSlowLoaderVisible,
-            isOffline = isAutoLoaderOffline,
+            isOffline = isAutoLoaderOffline || !isNetworkAvailable,
             onDismiss = {
-                dismissedLoaderForCurrentRequest = true
+                if (!isNetworkAvailable || isAutoLoaderOffline) {
+                    dismissedWhileOffline = true
+                } else {
+                    dismissedLoaderForCurrentRequest = true
+                }
                 showAutoSlowLoader = false
             },
             modifier = Modifier
@@ -1202,4 +1238,75 @@ private fun ActiveNoticeBanner(
             }
         }
     }
+}
+
+/**
+ * Minimal lifecycle-safe connectivity observer backed by `ConnectivityManager.NetworkCallback`
+ * (reuses already-declared `ACCESS_NETWORK_STATE` permission; no new dependencies or permissions).
+ */
+@Composable
+private fun rememberIsNetworkAvailable(
+    lifecycleOwner: androidx.lifecycle.LifecycleOwner,
+    fallbackCheck: () -> Boolean
+): Boolean {
+    val context = LocalContext.current
+    var isConnected by remember { mutableStateOf(fallbackCheck()) }
+
+    DisposableEffect(context, lifecycleOwner) {
+        val cm = context.getSystemService(ConnectivityManager::class.java)
+
+        fun queryConnected(): Boolean = try {
+            if (cm == null) {
+                fallbackCheck()
+            } else {
+                val network = cm.activeNetwork
+                val caps = network?.let { cm.getNetworkCapabilities(it) }
+                caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+            }
+        } catch (_: Exception) {
+            fallbackCheck()
+        }
+
+        isConnected = queryConnected()
+
+        val networkCallback = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+                isConnected = queryConnected()
+            }
+
+            override fun onLost(network: Network) {
+                val active = cm?.activeNetwork
+                isConnected = if (active == null || active == network) false else queryConnected()
+            }
+
+            override fun onCapabilitiesChanged(
+                network: Network,
+                networkCapabilities: NetworkCapabilities
+            ) {
+                isConnected = networkCapabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+            }
+        }
+
+        val registered = if (cm != null) {
+            runCatching { cm.registerDefaultNetworkCallback(networkCallback) }.isSuccess
+        } else {
+            false
+        }
+
+        val lifecycleObserver = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                isConnected = queryConnected()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(lifecycleObserver)
+
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(lifecycleObserver)
+            if (registered && cm != null) {
+                runCatching { cm.unregisterNetworkCallback(networkCallback) }
+            }
+        }
+    }
+
+    return isConnected
 }

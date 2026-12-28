@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
@@ -732,12 +733,14 @@ fun DarajaSlowNetworkLoader(
         }
     }
 
+    BackHandler(enabled = visible && isOffline) {}
+
     if (!visible && overlayProgress.value <= 0.01f) return
 
     val resolvedStatus = statusText ?: if (isOffline) {
         when (lang) {
             AppLanguage.ARABIC -> "لا يوجد اتصال بالإنترنت"
-            AppLanguage.FRENCH -> "Aucune connexion internet"
+            AppLanguage.FRENCH -> "Pas de connexion Internet"
             AppLanguage.ENGLISH -> "No internet connection"
         }
     } else {
@@ -749,9 +752,9 @@ fun DarajaSlowNetworkLoader(
     }
     val resolvedSub = subText ?: if (isOffline) {
         when (lang) {
-            AppLanguage.ARABIC -> "جارٍ التحقق من الشبكة وعرض البيانات المحفوظة..."
-            AppLanguage.FRENCH -> "Vérification du réseau et données en cache..."
-            AppLanguage.ENGLISH -> "Checking connection & loading cached data..."
+            AppLanguage.ARABIC -> "التحميل مستمر — اضغط × للإغلاق"
+            AppLanguage.FRENCH -> "En attente du réseau — appuyez sur × pour fermer"
+            AppLanguage.ENGLISH -> "Waiting for network — tap × to dismiss"
         }
     } else {
         when (lang) {
