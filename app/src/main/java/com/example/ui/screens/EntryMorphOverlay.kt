@@ -194,11 +194,6 @@ fun EntryMorphOverlay(
     val fieldAnim3 = remember { Animatable(if (modeLogin && reducedMotion) 1f else 0f) }
     val fieldAnim4 = remember { Animatable(if (modeLogin && reducedMotion) 1f else 0f) }
 
-    val skipLabel = when (lang) {
-        AppLanguage.ARABIC -> "تخطي"
-        AppLanguage.FRENCH -> "Passer"
-        AppLanguage.ENGLISH -> "Skip"
-    }
     val initLabel = when (lang) {
         AppLanguage.ARABIC -> "جاري تهيئة بوابتك..."
         AppLanguage.FRENCH -> "Initialisation du portail..."
@@ -284,6 +279,7 @@ fun EntryMorphOverlay(
                     if (shouldShowLoginAfterSplash) {
                         modeLogin = true
                     } else if (!homeMorphStarted) {
+                        delay(120L)
                         homeMorphStarted = true
                     }
                 }
@@ -342,7 +338,7 @@ fun EntryMorphOverlay(
         }
     }
 
-    // Orchestrate smooth 780ms Splash -> Home shared-logo morph with staggered Home reveal & zero double-logo flash
+    // Orchestrate graceful 900ms Splash -> Home shared-logo morph with early backdrop dissolve & seamless 90%->100% handoff
     LaunchedEffect(homeMorphStarted) {
         if (!homeMorphStarted || dismissStarted) return@LaunchedEffect
         bar1.snapTo(1f)
@@ -368,17 +364,17 @@ fun EntryMorphOverlay(
 
         launch {
             morphBurst.snapTo(0f)
-            morphBurst.animateTo(1f, tween(760, easing = DarajaSpatialEasing))
+            morphBurst.animateTo(1f, tween(860, easing = DarajaSpatialEasing))
         }
         homeMorph.animateTo(
             targetValue = 1f,
-            animationSpec = tween(durationMillis = 780, easing = DarajaSpatialEasing)
+            animationSpec = tween(durationMillis = 900, easing = DarajaSpatialEasing)
         ) {
-            if (!homeEntranceFired && value >= 0.52f) {
+            if (!homeEntranceFired && value >= 0.42f) {
                 homeEntranceFired = true
                 onHomeEntranceStart()
             }
-            if (!homeLogoRevealed && value >= 0.85f) {
+            if (!homeLogoRevealed && value >= 0.90f) {
                 homeLogoRevealed = true
                 onHomeLogoReveal()
             }
@@ -449,7 +445,7 @@ fun EntryMorphOverlay(
 
     val hm = homeMorph.value.coerceIn(0f, 1f)
     val bgAlpha = if (!shouldShowLoginAfterSplash) {
-        (1f - ((hm - 0.05f) / 0.85f).coerceIn(0f, 1f))
+        (1f - (hm / 0.68f).coerceIn(0f, 1f))
     } else {
         overlayExitAlpha.value
     }
@@ -512,11 +508,11 @@ fun EntryMorphOverlay(
             val homeLogoScale = if (!shouldShowLoginAfterSplash) {
                 1f + (targetHomeScale - 1f) * hm
             } else 1f
-            val homeLogoOverlayAlpha = if (!shouldShowLoginAfterSplash && hm >= 0.85f) {
-                ((1f - hm) / 0.15f).coerceIn(0f, 1f)
+            val homeLogoOverlayAlpha = if (!shouldShowLoginAfterSplash && hm >= 0.90f) {
+                ((1f - hm) / 0.10f).coerceIn(0f, 1f)
             } else 1f
             val splashUiDissolve = if (!shouldShowLoginAfterSplash) {
-                (1f - hm * 2.2f).coerceIn(0f, 1f)
+                (1f - (hm / 0.36f).coerceIn(0f, 1f))
             } else 1f
 
             // Fallback anchor calculation in px if slot hasn't laid out yet
@@ -918,6 +914,7 @@ fun EntryMorphOverlay(
                     bar3Progress = bar3.value,
                     diamondAlpha = diamondAlpha.value,
                     reducedMotion = reducedMotion,
+                    shadowScale = if (!shouldShowLoginAfterSplash) (1f - hm * 0.60f).coerceIn(0.40f, 1f) else 1f,
                     modifier = Modifier
                         .onGloballyPositioned { coords ->
                             if (!homeMorphStarted && coords.size.width > 0) {
@@ -959,11 +956,11 @@ fun EntryMorphOverlay(
                 }
             }
 
-            // Splash bottom progress (calligraphic stroke writer for returning users, clean bar for login) + label + Skip pill
+            // Splash bottom progress (calligraphic stroke writer for returning users, clean bar for login) + label
             val footerAlpha = if (shouldShowLoginAfterSplash) {
                 (1f - m * 1.45f).coerceIn(0f, 1f)
             } else {
-                (1f - hm * 2.4f).coerceIn(0f, 1f)
+                (1f - (hm / 0.36f).coerceIn(0f, 1f))
             }
             if (footerAlpha > 0.01f) {
                 Column(
@@ -1022,33 +1019,6 @@ fun EntryMorphOverlay(
                         )
                     }
 
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(palette.glassCardStrong)
-                            .border(BorderStroke(1.dp, palette.border), RoundedCornerShape(999.dp))
-                            .darajaTactile(
-                                pressedScale = 0.96f,
-                                onClick = {
-                                    if (!modeLogin) {
-                                        if (shouldShowLoginAfterSplash) {
-                                            modeLogin = true
-                                        } else if (!homeMorphStarted && !dismissStarted) {
-                                            homeMorphStarted = true
-                                        }
-                                    }
-                                }
-                            )
-                            .padding(horizontal = 22.dp, vertical = 9.dp)
-                            .testTag("splash_skip_button")
-                    ) {
-                        Text(
-                            text = skipLabel,
-                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
-                            color = palette.green
-                        )
-                    }
                 }
             }
         }
@@ -1070,6 +1040,7 @@ private fun SharedDarajaLogoTile(
     bar3Progress: Float,
     diamondAlpha: Float,
     reducedMotion: Boolean,
+    shadowScale: Float = 1f,
     modifier: Modifier = Modifier
 ) {
     val infinite = rememberInfiniteTransition(label = "shared_logo_shimmer")
@@ -1089,10 +1060,10 @@ private fun SharedDarajaLogoTile(
         modifier = modifier
             .size(96.dp)
             .shadow(
-                elevation = 20.dp,
+                elevation = (20f * shadowScale).dp,
                 shape = tileShape,
-                ambientColor = Color(0xFF10B981).copy(alpha = 0.40f),
-                spotColor = Color(0xFF073B27).copy(alpha = 0.46f)
+                ambientColor = Color(0xFF10B981).copy(alpha = 0.40f * shadowScale),
+                spotColor = Color(0xFF073B27).copy(alpha = 0.46f * shadowScale)
             )
             .clip(tileShape)
             .background(

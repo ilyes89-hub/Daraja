@@ -35,6 +35,7 @@ import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.Email
 import androidx.compose.material.icons.rounded.Feedback
 import androidx.compose.material.icons.rounded.Fingerprint
 import androidx.compose.material.icons.rounded.Info
@@ -280,7 +281,7 @@ fun SettingsScreen(
 
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
         DarajaScreenHeader(
             title = if (isArabic) "الإعدادات" else strings.settingsScreenTitle,
@@ -300,12 +301,12 @@ fun SettingsScreen(
         )
         Surface(
             shape = RoundedCornerShape(24.dp),
-            color = palette.surface.copy(alpha = 1f),
-            border = BorderStroke(1.dp, palette.border),
+            color = palette.surface.copy(alpha = if (palette.isDark) 0.92f else 0.96f),
+            border = BorderStroke(1.dp, palette.border.copy(alpha = if (palette.isDark) 0.85f else 0.9f)),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(
-                modifier = Modifier.padding(14.dp),
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 13.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 // بيانات الحساب / البطاقة الرقمية
@@ -325,7 +326,7 @@ fun SettingsScreen(
                         topColor = Color(0xFF34C77B),
                         bottomColor = Color(0xFF157A4B),
                         size = 42.dp,
-                        cornerRadius = 14.dp,
+                        cornerRadius = 13.dp,
                         iconSize = 21.dp,
                         elevation = 5.dp
                     )
@@ -351,7 +352,11 @@ fun SettingsScreen(
                     )
                 }
 
-                HorizontalDivider(thickness = 1.dp, color = palette.border)
+                HorizontalDivider(
+                    modifier = Modifier.padding(start = 54.dp),
+                    thickness = 0.5.dp,
+                    color = palette.border.copy(alpha = if (palette.isDark) 0.65f else 0.55f)
+                )
 
                 // القفل بالبصمة أو الوجه
                 Row(
@@ -372,7 +377,7 @@ fun SettingsScreen(
                             topColor = Color(0xFF2DD4BF),
                             bottomColor = Color(0xFF0F766E),
                             size = 42.dp,
-                            cornerRadius = 14.dp,
+                            cornerRadius = 13.dp,
                             iconSize = 21.dp,
                             elevation = 5.dp
                         )
@@ -404,7 +409,11 @@ fun SettingsScreen(
                     )
                 }
 
-                HorizontalDivider(thickness = 1.dp, color = palette.border)
+                HorizontalDivider(
+                    modifier = Modifier.padding(start = 54.dp),
+                    thickness = 0.5.dp,
+                    color = palette.border.copy(alpha = if (palette.isDark) 0.65f else 0.55f)
+                )
 
                 // القفل التلقائي برمز PIN
                 Row(
@@ -416,7 +425,7 @@ fun SettingsScreen(
                         topColor = Color(0xFFA77BFF),
                         bottomColor = Color(0xFF6B3FD1),
                         size = 42.dp,
-                        cornerRadius = 14.dp,
+                        cornerRadius = 13.dp,
                         iconSize = 20.dp,
                         elevation = 5.dp
                     )
@@ -520,7 +529,11 @@ fun SettingsScreen(
                     }
                 }
 
-                HorizontalDivider(thickness = 1.dp, color = palette.border)
+                HorizontalDivider(
+                    modifier = Modifier.padding(start = 54.dp),
+                    thickness = 0.5.dp,
+                    color = palette.border.copy(alpha = if (palette.isDark) 0.65f else 0.55f)
+                )
 
                 // حماية لقطات الشاشة (FLAG_SECURE)
                 Row(
@@ -538,7 +551,7 @@ fun SettingsScreen(
                             topColor = Color(0xFF3FA9F5),
                             bottomColor = Color(0xFF1865B5),
                             size = 42.dp,
-                            cornerRadius = 14.dp,
+                            cornerRadius = 13.dp,
                             iconSize = 20.dp,
                             elevation = 5.dp
                         )
@@ -562,7 +575,11 @@ fun SettingsScreen(
                     )
                 }
 
-                HorizontalDivider(thickness = 1.dp, color = palette.border)
+                HorizontalDivider(
+                    modifier = Modifier.padding(start = 54.dp),
+                    thickness = 0.5.dp,
+                    color = palette.border.copy(alpha = if (palette.isDark) 0.65f else 0.55f)
+                )
 
                 // تسجيل الخروج
                 Row(
@@ -581,7 +598,7 @@ fun SettingsScreen(
                         topColor = Color(0xFFFB7185),
                         bottomColor = Color(0xFFBE2F4A),
                         size = 42.dp,
-                        cornerRadius = 14.dp,
+                        cornerRadius = 13.dp,
                         iconSize = 20.dp,
                         elevation = 5.dp
                     )
@@ -619,12 +636,12 @@ fun SettingsScreen(
         )
         Surface(
             shape = RoundedCornerShape(24.dp),
-            color = palette.surface.copy(alpha = 1f),
-            border = BorderStroke(1.dp, palette.border),
+            color = palette.surface.copy(alpha = if (palette.isDark) 0.92f else 0.96f),
+            border = BorderStroke(1.dp, palette.border.copy(alpha = if (palette.isDark) 0.85f else 0.9f)),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(
-                modifier = Modifier.padding(14.dp),
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 13.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 // تفضيلات الإشعارات
@@ -643,7 +660,7 @@ fun SettingsScreen(
                             topColor = Color(0xFFFFA94D),
                             bottomColor = Color(0xFFD96B16),
                             size = 42.dp,
-                            cornerRadius = 14.dp,
+                            cornerRadius = 13.dp,
                             iconSize = 21.dp,
                             elevation = 5.dp
                         )
@@ -689,7 +706,11 @@ fun SettingsScreen(
                     Text(strings.checkGradesNowButton, color = palette.green, fontWeight = FontWeight.Bold)
                 }
 
-                HorizontalDivider(thickness = 1.dp, color = palette.border)
+                HorizontalDivider(
+                    modifier = Modifier.padding(start = 54.dp),
+                    thickness = 0.5.dp,
+                    color = palette.border.copy(alpha = if (palette.isDark) 0.65f else 0.55f)
+                )
 
                 // نغمات التنبيه
                 val currentSound = uiState.notificationSound
@@ -719,7 +740,7 @@ fun SettingsScreen(
                             topColor = Color(0xFF3FA9F5),
                             bottomColor = Color(0xFF1865B5),
                             size = 42.dp,
-                            cornerRadius = 14.dp,
+                            cornerRadius = 13.dp,
                             iconSize = 21.dp,
                             elevation = 5.dp
                         )
@@ -748,7 +769,11 @@ fun SettingsScreen(
                     )
                 }
 
-                HorizontalDivider(thickness = 1.dp, color = palette.border)
+                HorizontalDivider(
+                    modifier = Modifier.padding(start = 54.dp),
+                    thickness = 0.5.dp,
+                    color = palette.border.copy(alpha = if (palette.isDark) 0.65f else 0.55f)
+                )
 
                 // الصلاحيات والبطارية في الخلفية (re-opens the permission onboarding sheet + periodic count)
                 val missingPermsCount = listOf(
@@ -774,7 +799,7 @@ fun SettingsScreen(
                         topColor = if (allPermsReady) Color(0xFF34D399) else Color(0xFFFBBF24),
                         bottomColor = if (allPermsReady) Color(0xFF047857) else Color(0xFFD97706),
                         size = 42.dp,
-                        cornerRadius = 14.dp,
+                        cornerRadius = 13.dp,
                         iconSize = 21.dp,
                         elevation = 5.dp
                     )
@@ -835,12 +860,12 @@ fun SettingsScreen(
         )
         Surface(
             shape = RoundedCornerShape(24.dp),
-            color = palette.surface.copy(alpha = 1f),
-            border = BorderStroke(1.dp, palette.border),
+            color = palette.surface.copy(alpha = if (palette.isDark) 0.92f else 0.96f),
+            border = BorderStroke(1.dp, palette.border.copy(alpha = if (palette.isDark) 0.85f else 0.9f)),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(
-                modifier = Modifier.padding(14.dp),
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 13.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 // الوضع الداكن toggle with circular theme wave origin capture
@@ -871,7 +896,7 @@ fun SettingsScreen(
                             topColor = Color(0xFF6366F1),
                             bottomColor = Color(0xFF3730A3),
                             size = 42.dp,
-                            cornerRadius = 14.dp,
+                            cornerRadius = 13.dp,
                             iconSize = 21.dp,
                             elevation = 5.dp
                         )
@@ -953,7 +978,11 @@ fun SettingsScreen(
                     }
                 }
 
-                HorizontalDivider(thickness = 1.dp, color = palette.border)
+                HorizontalDivider(
+                    modifier = Modifier.padding(start = 54.dp),
+                    thickness = 0.5.dp,
+                    color = palette.border.copy(alpha = if (palette.isDark) 0.65f else 0.55f)
+                )
 
                 // الصوت والاهتزاز اللمسي (Tactile sound & micro-haptics toggle)
                 Row(
@@ -974,7 +1003,7 @@ fun SettingsScreen(
                             topColor = palette.greenLight,
                             bottomColor = palette.greenDark,
                             size = 42.dp,
-                            cornerRadius = 14.dp,
+                            cornerRadius = 13.dp,
                             iconSize = 21.dp,
                             elevation = 5.dp
                         )
@@ -1006,7 +1035,11 @@ fun SettingsScreen(
                     )
                 }
 
-                HorizontalDivider(thickness = 1.dp, color = palette.border)
+                HorizontalDivider(
+                    modifier = Modifier.padding(start = 54.dp),
+                    thickness = 0.5.dp,
+                    color = palette.border.copy(alpha = if (palette.isDark) 0.65f else 0.55f)
+                )
 
                 // اللغة — Frosted glass dropdown popover (AR / FR / EN)
                 Row(
@@ -1026,7 +1059,7 @@ fun SettingsScreen(
                             topColor = Color(0xFF38BDF8),
                             bottomColor = Color(0xFF0369A1),
                             size = 42.dp,
-                            cornerRadius = 14.dp,
+                            cornerRadius = 13.dp,
                             iconSize = 21.dp,
                             elevation = 5.dp
                         )
@@ -1051,7 +1084,11 @@ fun SettingsScreen(
                     )
                 }
 
-                HorizontalDivider(thickness = 1.dp, color = palette.border)
+                HorizontalDivider(
+                    modifier = Modifier.padding(start = 54.dp),
+                    thickness = 0.5.dp,
+                    color = palette.border.copy(alpha = if (palette.isDark) 0.65f else 0.55f)
+                )
 
                 // الألوان الرئيسية الـ 8
                 val currentAccent = uiState.accentPalette
@@ -1082,7 +1119,7 @@ fun SettingsScreen(
                             topColor = Color(0xFFFB7185),
                             bottomColor = Color(0xFFBE2F4A),
                             size = 42.dp,
-                            cornerRadius = 14.dp,
+                            cornerRadius = 13.dp,
                             iconSize = 21.dp,
                             elevation = 5.dp
                         )
@@ -1136,12 +1173,12 @@ fun SettingsScreen(
         )
         Surface(
             shape = RoundedCornerShape(24.dp),
-            color = palette.surface.copy(alpha = 1f),
-            border = BorderStroke(1.dp, palette.border),
+            color = palette.surface.copy(alpha = if (palette.isDark) 0.92f else 0.96f),
+            border = BorderStroke(1.dp, palette.border.copy(alpha = if (palette.isDark) 0.85f else 0.9f)),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(
-                modifier = Modifier.padding(14.dp),
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 13.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 // شهادة التسجيل PDF
@@ -1161,7 +1198,7 @@ fun SettingsScreen(
                         topColor = Color(0xFFFB7185),
                         bottomColor = Color(0xFFBE2F4A),
                         size = 42.dp,
-                        cornerRadius = 14.dp,
+                        cornerRadius = 13.dp,
                         iconSize = 21.dp,
                         elevation = 5.dp
                     )
@@ -1185,7 +1222,11 @@ fun SettingsScreen(
                     )
                 }
 
-                HorizontalDivider(thickness = 1.dp, color = palette.border)
+                HorizontalDivider(
+                    modifier = Modifier.padding(start = 54.dp),
+                    thickness = 0.5.dp,
+                    color = palette.border.copy(alpha = if (palette.isDark) 0.65f else 0.55f)
+                )
 
                 // مساعد المنحة
                 Row(
@@ -1204,7 +1245,7 @@ fun SettingsScreen(
                         topColor = Color(0xFF34C77B),
                         bottomColor = Color(0xFF157A4B),
                         size = 42.dp,
-                        cornerRadius = 14.dp,
+                        cornerRadius = 13.dp,
                         iconSize = 21.dp,
                         elevation = 5.dp
                     )
@@ -1228,7 +1269,11 @@ fun SettingsScreen(
                     )
                 }
 
-                HorizontalDivider(thickness = 1.dp, color = palette.border)
+                HorizontalDivider(
+                    modifier = Modifier.padding(start = 54.dp),
+                    thickness = 0.5.dp,
+                    color = palette.border.copy(alpha = if (palette.isDark) 0.65f else 0.55f)
+                )
 
                 // الجدول الأسبوعي
                 Row(
@@ -1247,7 +1292,7 @@ fun SettingsScreen(
                         topColor = Color(0xFFA77BFF),
                         bottomColor = Color(0xFF6B3FD1),
                         size = 42.dp,
-                        cornerRadius = 14.dp,
+                        cornerRadius = 13.dp,
                         iconSize = 21.dp,
                         elevation = 5.dp
                     )
@@ -1285,12 +1330,12 @@ fun SettingsScreen(
         )
         Surface(
             shape = RoundedCornerShape(24.dp),
-            color = palette.surface.copy(alpha = 1f),
-            border = BorderStroke(1.dp, palette.border),
+            color = palette.surface.copy(alpha = if (palette.isDark) 0.92f else 0.96f),
+            border = BorderStroke(1.dp, palette.border.copy(alpha = if (palette.isDark) 0.85f else 0.9f)),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(
-                modifier = Modifier.padding(14.dp),
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 13.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 // البلاغات والاقتراحات
@@ -1310,7 +1355,7 @@ fun SettingsScreen(
                         topColor = Color(0xFFFFA94D),
                         bottomColor = Color(0xFFD96B16),
                         size = 42.dp,
-                        cornerRadius = 14.dp,
+                        cornerRadius = 13.dp,
                         iconSize = 20.dp,
                         elevation = 5.dp
                     )
@@ -1330,6 +1375,32 @@ fun SettingsScreen(
                             color = palette.muted
                         )
                     }
+                    IconButton(
+                        onClick = {
+                            launchDarajaEmailIntent(
+                                context = settingsContext,
+                                lang = lang,
+                                subject = "Daraja v$appVersionName",
+                                body = ""
+                            )
+                        },
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(RoundedCornerShape(11.dp))
+                            .background(palette.greenSoft)
+                            .testTag("settings_direct_email_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Email,
+                            contentDescription = when (lang) {
+                                AppLanguage.ARABIC -> "إرسال بريد إلكتروني"
+                                AppLanguage.FRENCH -> "Envoyer un e-mail"
+                                AppLanguage.ENGLISH -> "Send Email"
+                            },
+                            tint = palette.green,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
                         contentDescription = null,
@@ -1338,7 +1409,11 @@ fun SettingsScreen(
                     )
                 }
 
-                HorizontalDivider(thickness = 1.dp, color = palette.border)
+                HorizontalDivider(
+                    modifier = Modifier.padding(start = 54.dp),
+                    thickness = 0.5.dp,
+                    color = palette.border.copy(alpha = if (palette.isDark) 0.65f else 0.55f)
+                )
 
                 // قناة التحديثات على تلغرام
                 Row(
@@ -1359,7 +1434,7 @@ fun SettingsScreen(
                         topColor = Color(0xFF37AEE2),
                         bottomColor = Color(0xFF1E96C8),
                         size = 42.dp,
-                        cornerRadius = 14.dp,
+                        cornerRadius = 13.dp,
                         iconSize = 20.dp,
                         elevation = 5.dp
                     )
@@ -1387,7 +1462,11 @@ fun SettingsScreen(
                     )
                 }
 
-                HorizontalDivider(thickness = 1.dp, color = palette.border)
+                HorizontalDivider(
+                    modifier = Modifier.padding(start = 54.dp),
+                    thickness = 0.5.dp,
+                    color = palette.border.copy(alpha = if (palette.isDark) 0.65f else 0.55f)
+                )
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1406,7 +1485,7 @@ fun SettingsScreen(
                         Box(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier
-                                .size(40.dp)
+                                .size(42.dp)
                                 .clip(RoundedCornerShape(13.dp))
                                 .background(palette.greenSoft)
                         ) {
@@ -1438,7 +1517,11 @@ fun SettingsScreen(
                     )
                 }
 
-                HorizontalDivider(thickness = 1.dp, color = palette.border)
+                HorizontalDivider(
+                    modifier = Modifier.padding(start = 54.dp),
+                    thickness = 0.5.dp,
+                    color = palette.border.copy(alpha = if (palette.isDark) 0.65f else 0.55f)
+                )
 
                 // Exact App Version + Modern "What's New" Bottom Sheet Row
                 Row(
@@ -1455,7 +1538,7 @@ fun SettingsScreen(
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
-                            .size(40.dp)
+                            .size(42.dp)
                             .clip(RoundedCornerShape(13.dp))
                             .background(palette.greenSoft)
                     ) {
@@ -1937,9 +2020,11 @@ private fun SettingsGroupTitle(text: String) {
     val palette = LocalDarajaPalette.current
     Text(
         text = text,
-        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+        style = MaterialTheme.typography.labelLarge.copy(
+            fontWeight = FontWeight.ExtraBold
+        ),
         color = palette.muted,
-        modifier = Modifier.padding(horizontal = 4.dp)
+        modifier = Modifier.padding(start = 6.dp, end = 6.dp, top = 4.dp)
     )
 }
 

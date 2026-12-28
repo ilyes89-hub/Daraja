@@ -1,6 +1,8 @@
 package com.example.ui.screens
 
+import android.content.ActivityNotFoundException
 import android.content.ClipData
+import android.widget.Toast
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
@@ -87,24 +89,29 @@ fun FeedbackScreen(
         val subject = "[$category] Daraja v${BuildConfig.VERSION_NAME}"
         val body = if (includeBody) {
             buildString {
-                appendLine(message.trim())
-                appendLine()
-                appendLine("---")
-                appendLine("App: درجة | Daraja v${BuildConfig.VERSION_NAME}")
-                appendLine("Category: $category")
+                append(message)
+                if (message.isNotEmpty()) {
+                    append("\n\n")
+                }
+                append("---\n")
+                append("Daraja v${BuildConfig.VERSION_NAME}\n")
+                append("Category: $category")
             }
         } else {
             ""
         }
-        val intent = Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:$DEVELOPER_EMAIL")).apply {
-            putExtra(Intent.EXTRA_SUBJECT, subject)
-            if (body.isNotBlank()) putExtra(Intent.EXTRA_TEXT, body)
-        }
-        val launched = runCatching {
-            context.startActivity(Intent.createChooser(intent, if (isArabic) "إرسال البريد الإلكتروني" else "Send Email"))
-        }.isSuccess
+        val launched = launchDarajaEmailIntent(
+            context = context,
+            lang = lang,
+            subject = subject,
+            body = body
+        )
         if (!launched) {
-            statusMessage = if (isArabic) "لا يوجد تطبيق بريد — يمكنك نسخ البريد الإلكتروني أدناه" else "No email app found — copy email below"
+            statusMessage = when (lang) {
+                AppLanguage.ARABIC -> "لا يوجد تطبيق بريد — يمكنك نسخ البريد الإلكتروني أدناه"
+                AppLanguage.FRENCH -> "Aucune application e-mail trouvée — copiez l'adresse ci-dessous"
+                AppLanguage.ENGLISH -> "No email app found — copy the email below"
+            }
         }
     }
 
@@ -313,4 +320,67 @@ fun FeedbackScreen(
             }
         }
     }
+}
+
+/**
+ * Opens an email composer targeting [DEVELOPER_EMAIL] while preserving exact UTF-8 text
+ * (Arabic characters, spaces, and line breaks) via Intent extras instead of raw query concatenation.
+ * Falls back safely to ACTION_SEND (`message/rfc822`) if no `mailto:` handler is available.
+ */
+internal fun launchDarajaEmailIntent(
+    context: Context,
+    lang: AppLanguage,
+    subject: String,
+    body: String
+): Boolean {
+    val chooserTitle = when (lang) {
+        AppLanguage.ARABIC -> "إرسال البريد الإلكتروني"
+        AppLanguage.FRENCH -> "Envoyer un e-mail"
+        AppLanguage.ENGLISH -> "Send Email"
+    }
+    val mailtoIntent = Intent(Intent.ACTION_SENDTO).apply {
+        data = Uri.parse("mailto:")
+        putExtra(Intent.EXTRA_EMAIL, arrayOf(DEVELOPER_EMAIL))
+        putExtra(Intent.EXTRA_SUBJECT, subject)
+        if (body.isNotEmpty()) {
+            putExtra(Intent.EXTRA_TEXT, body)
+        }
+    }
+    val sentViaMailto = try {
+        context.startActivity(Intent.createChooser(mailtoIntent, chooserTitle))
+        true
+    } catch (_: ActivityNotFoundException) {
+        false
+    } catch (_: Exception) {
+        false
+    }
+    if (sentViaMailto) return true
+
+    val fallbackIntent = Intent(Intent.ACTION_SEND).apply {
+        type = "message/rfc822"
+        putExtra(Intent.EXTRA_EMAIL, arrayOf(DEVELOPER_EMAIL))
+        putExtra(Intent.EXTRA_SUBJECT, subject)
+        if (body.isNotEmpty()) {
+            putExtra(Intent.EXTRA_TEXT, body)
+        }
+    }
+    val sentViaFallback = try {
+        context.startActivity(Intent.createChooser(fallbackIntent, chooserTitle))
+        true
+    } catch (_: ActivityNotFoundException) {
+        false
+    } catch (_: Exception) {
+        false
+    }
+    if (!sentViaFallback) {
+        val noMailMsg = when (lang) {
+            AppLanguage.ARABIC -> "لا يوجد تطبيق بريد إلكتروني مثبّت"
+            AppLanguage.FRENCH -> "Aucune application e-mail installée"
+            AppLanguage.ENGLISH -> "No email app installed"
+        }
+        runCatching {
+            Toast.makeText(context, noMailMsg, Toast.LENGTH_SHORT).show()
+        }
+    }
+    return sentViaFallback
 }

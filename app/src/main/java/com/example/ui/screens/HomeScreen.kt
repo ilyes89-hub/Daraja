@@ -1,9 +1,7 @@
 package com.example.ui.screens
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -55,6 +53,7 @@ import com.example.api.Enrollment
 import com.example.i18n.AppLanguage
 import com.example.i18n.BidiText
 import com.example.ui.components.DarajaGlassCard
+import com.example.ui.components.DarajaSpatialEasing
 import com.example.ui.components.DarajaTab
 import com.example.ui.components.darajaTactile
 import com.example.ui.theme.LocalAppLanguage
@@ -216,16 +215,16 @@ fun HomeScreen(
             return@LaunchedEffect
         }
         if (entranceReady) {
-            val springSpec = spring<Float>(
-                dampingRatio = Spring.DampingRatioMediumBouncy,
-                stiffness = 380f
+            val glideSpec = tween<Float>(
+                durationMillis = 460,
+                easing = DarajaSpatialEasing
             )
             launch {
-                headerEntrance.animateTo(1f, springSpec)
+                headerEntrance.animateTo(1f, glideSpec)
             }
             launch {
-                delay(50L)
-                bannerEntrance.animateTo(1f, springSpec)
+                delay(36L)
+                bannerEntrance.animateTo(1f, glideSpec)
             }
         }
     }
@@ -241,12 +240,11 @@ fun HomeScreen(
                 .padding(top = 6.dp)
                 .graphicsLayer {
                     val v = headerEntrance.value
-                    val clampedAlpha = v.coerceIn(0f, 1f)
-                    alpha = clampedAlpha
-                    val sScale = 0.88f + 0.12f * v
+                    alpha = v.coerceIn(0f, 1f)
+                    val sScale = 0.97f + 0.03f * v
                     scaleX = sScale
                     scaleY = sScale
-                    translationY = (1f - v) * 20.dp.toPx()
+                    translationY = (1f - v) * 16.dp.toPx()
                 },
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
@@ -313,10 +311,10 @@ fun HomeScreen(
                 .graphicsLayer {
                     val v = bannerEntrance.value
                     alpha = v.coerceIn(0f, 1f)
-                    val sScale = 0.88f + 0.12f * v
+                    val sScale = 0.97f + 0.03f * v
                     scaleX = sScale
                     scaleY = sScale
-                    translationY = (1f - v) * 28.dp.toPx()
+                    translationY = (1f - v) * 16.dp.toPx()
                 }
                 .testTag("home_gpa_summary_banner")
         ) {
@@ -626,12 +624,12 @@ private fun OtherServicesEntryCard(
             return@LaunchedEffect
         }
         if (entranceReady) {
-            delay(staggerIndex * 50L)
+            delay(staggerIndex * 36L)
             bloom.animateTo(
                 1f,
-                spring(
-                    dampingRatio = Spring.DampingRatioMediumBouncy,
-                    stiffness = 380f
+                tween(
+                    durationMillis = 460,
+                    easing = DarajaSpatialEasing
                 )
             )
         }
@@ -647,10 +645,10 @@ private fun OtherServicesEntryCard(
             .graphicsLayer {
                 val v = bloom.value
                 alpha = v.coerceIn(0f, 1f)
-                val sScale = 0.82f + 0.18f * v
+                val sScale = 0.94f + 0.06f * v
                 scaleX = sScale
                 scaleY = sScale
-                translationY = (1f - v) * 28.dp.toPx()
+                translationY = (1f - v) * 16.dp.toPx()
             }
             .testTag("home_quick_other_services")
     ) {
@@ -724,12 +722,12 @@ private fun DarajaServiceCard(
             return@LaunchedEffect
         }
         if (entranceReady) {
-            delay(staggerIndex * 50L)
+            delay(staggerIndex * 36L)
             bloom.animateTo(
                 1f,
-                spring(
-                    dampingRatio = Spring.DampingRatioMediumBouncy,
-                    stiffness = 380f
+                tween(
+                    durationMillis = 460,
+                    easing = DarajaSpatialEasing
                 )
             )
         }
@@ -749,10 +747,10 @@ private fun DarajaServiceCard(
             .graphicsLayer {
                 val v = bloom.value
                 alpha = v.coerceIn(0f, 1f)
-                val sScale = 0.82f + 0.18f * v
+                val sScale = 0.94f + 0.06f * v
                 scaleX = sScale
                 scaleY = sScale
-                translationY = (1f - v) * 28.dp.toPx()
+                translationY = (1f - v) * 16.dp.toPx()
             }
             .testTag(testTag)
     ) {
