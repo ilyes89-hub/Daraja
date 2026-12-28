@@ -51,6 +51,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.R
 import com.example.i18n.AppLanguage
 import com.example.i18n.BidiText
 import com.example.ui.components.AuroraStateIllustration
@@ -125,6 +126,7 @@ fun GradesScreen(
     ) {
         DarajaScreenHeader(
             title = strings.gradesScreenTitle,
+            leadingIconResId = R.drawable.ic_3d_library,
             lastSyncedIso = uiState.lastSyncedIso,
             isStaleOffline = uiState.isStaleOffline,
             onRefresh = onRefresh

@@ -96,6 +96,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.core.content.ContextCompat
 import com.example.i18n.BidiText
+import com.example.R
 import com.example.ui.theme.LocalDarajaPalette
 import com.example.updates.ApkDownloadState
 import com.example.updates.AppUpdateCheckScheduler
@@ -295,13 +296,13 @@ fun ContextualPermissionDialog(
                 verticalArrangement = Arrangement.spacedBy(14.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Daraja3DIconBadge(
-                    icon = icon,
-                    style = DarajaClayStyle.EMERALD_CLAY,
-                    size = 52.dp,
-                    cornerRadius = 16.dp,
-                    iconSize = 26.dp,
-                    elevation = 6.dp
+                Daraja3DPngIcon(
+                    resId = when (icon) {
+                        Icons.Rounded.NotificationsActive -> R.drawable.ic_3d_notifications
+                        Icons.Rounded.SystemUpdate -> R.drawable.ic_3d_updates
+                        else -> R.drawable.ic_3d_battery
+                    },
+                    size = 54.dp
                 )
                 Text(
                     text = title,
@@ -1161,13 +1162,9 @@ private fun GitHubUpdateStatusCard(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Daraja3DIconBadge(
-                            icon = Icons.Rounded.SystemUpdate,
-                            style = DarajaClayStyle.MINT_TEAL_CLAY,
-                            size = 42.dp,
-                            cornerRadius = 14.dp,
-                            iconSize = 21.dp,
-                            elevation = 5.dp
+                        Daraja3DPngIcon(
+                            resId = R.drawable.ic_3d_updates,
+                            size = 44.dp
                         )
                         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(

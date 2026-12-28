@@ -79,6 +79,7 @@ import androidx.compose.ui.unit.dp
 import com.example.api.BusLine
 import com.example.api.BusStartTime
 import com.example.i18n.AlgeriaWilayas
+import com.example.R
 import com.example.i18n.AppLanguage
 import com.example.i18n.BidiText
 import com.example.transport.LocationAndGeocodingHelper
@@ -90,6 +91,7 @@ import com.example.ui.components.darajaTactileScale
 import com.example.ui.components.rememberDarajaTactileController
 import com.example.ui.components.routeColorForIndex
 import com.example.ui.theme.LocalAppLanguage
+import com.example.ui.components.Daraja3DPngIcon
 import com.example.ui.theme.LocalDarajaPalette
 import com.example.ui.theme.LocalDarajaStrings
 import com.example.ui.theme.TabularGradeTextStyle
@@ -308,6 +310,10 @@ fun TransportScreen(
                     )
                 }
             }
+            Daraja3DPngIcon(
+                resId = R.drawable.ic_3d_transport,
+                size = 42.dp
+            )
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = strings.transportTitle,

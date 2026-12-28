@@ -390,6 +390,7 @@ fun DarajaScreenHeader(
     lastSyncedIso: String? = null,
     isStaleOffline: Boolean = false,
     onRefresh: (() -> Unit)? = null,
+    @androidx.annotation.DrawableRes leadingIconResId: Int? = null,
     modifier: Modifier = Modifier
 ) {
     val palette = com.example.ui.theme.LocalDarajaPalette.current
@@ -400,8 +401,14 @@ fun DarajaScreenHeader(
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            if (leadingIconResId != null) {
+                Daraja3DPngIcon(
+                    resId = leadingIconResId,
+                    size = 42.dp
+                )
+            }
             Text(
                 text = title,
                 style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),

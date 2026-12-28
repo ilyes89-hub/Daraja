@@ -71,9 +71,11 @@ import com.example.api.AbsenceRecord
 import com.example.api.AbsenceStanding
 import com.example.api.Enrollment
 import com.example.api.ModuleAbsenceGroup
+import com.example.R
 import com.example.i18n.AppLanguage
 import com.example.i18n.BidiText
 import com.example.ui.components.Daraja3DIconBadge
+import com.example.ui.components.Daraja3DPngIcon
 import com.example.ui.components.DarajaClayStyle
 import com.example.ui.components.GlassCard
 import com.example.ui.theme.LocalAppLanguage
@@ -196,13 +198,9 @@ fun AbsencesScreen(
                 }
             }
 
-            Daraja3DIconBadge(
-                icon = Icons.Rounded.EventBusy,
-                style = DarajaClayStyle.SILVER_CLAY,
-                size = 46.dp,
-                cornerRadius = 15.dp,
-                iconSize = 23.dp,
-                elevation = 7.dp
+            Daraja3DPngIcon(
+                resId = R.drawable.ic_3d_absences,
+                size = 46.dp
             )
 
             Column(

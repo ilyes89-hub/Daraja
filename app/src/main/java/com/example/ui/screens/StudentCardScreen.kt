@@ -85,10 +85,12 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.api.ProgresEndpoints
+import com.example.R
 import com.example.i18n.AppLanguage
 import com.example.pdf.CardPdfExporter
 import com.example.pdf.ExportedPdfResult
 import com.example.pdf.TranscriptPdfExporter
+import com.example.ui.components.Daraja3DPngIcon
 import com.example.ui.components.DarajaLogoMark
 import com.example.ui.components.OfficialSourceHeader
 import com.example.ui.theme.LocalAppLanguage
@@ -322,11 +324,13 @@ fun StudentCardScreen(
                         }
                     }
 
-                    DarajaLogoMark(
-                        size = 28.dp,
-                        animated = false,
-                        showHalo = false,
-                        showSheen = false
+                    Daraja3DPngIcon(
+                        resId = when (activeTab) {
+                            OfficialCardTab.RESIDENCE -> R.drawable.ic_3d_residence
+                            OfficialCardTab.TRANSPORT -> R.drawable.ic_3d_transport
+                            OfficialCardTab.STUDENT -> R.drawable.ic_3d_student_card
+                        },
+                        size = 38.dp
                     )
 
                     Column(

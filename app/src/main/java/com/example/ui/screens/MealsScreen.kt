@@ -65,11 +65,13 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.api.MealReservation
+import com.example.R
 import com.example.i18n.AppLanguage
 import com.example.i18n.BidiText
 import com.example.meals.MealAutoBookConfig
 import com.example.ui.components.AuroraStateIllustration
 import com.example.ui.components.DarajaLoadingSkeleton
+import com.example.ui.components.Daraja3DPngIcon
 import com.example.ui.components.GlassCard
 import com.example.ui.components.MealAutoBookSection
 import com.example.ui.components.QrCodeCanvas
@@ -419,13 +421,9 @@ fun MealsScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    com.example.ui.components.Daraja3DIconBadge(
-                        icon = Icons.Rounded.Restaurant,
-                        style = com.example.ui.components.DarajaClayStyle.SILVER_CLAY,
-                        size = 44.dp,
-                        cornerRadius = 14.dp,
-                        iconSize = 22.dp,
-                        elevation = 6.dp
+                    Daraja3DPngIcon(
+                        resId = R.drawable.ic_3d_dining,
+                        size = 48.dp
                     )
                     Text(
                         text = when (lang) {
@@ -469,13 +467,9 @@ fun MealsScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    com.example.ui.components.Daraja3DIconBadge(
-                        icon = Icons.Rounded.AutoAwesome,
-                        style = com.example.ui.components.DarajaClayStyle.EMERALD_CLAY,
-                        size = 44.dp,
-                        cornerRadius = 14.dp,
-                        iconSize = 22.dp,
-                        elevation = 6.dp
+                    Daraja3DPngIcon(
+                        resId = R.drawable.ic_3d_auto_booking,
+                        size = 48.dp
                     )
                     Text(
                         text = when (lang) {

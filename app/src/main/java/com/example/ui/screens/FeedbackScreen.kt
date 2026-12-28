@@ -53,8 +53,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.BuildConfig
+import com.example.R
 import com.example.i18n.AppLanguage
 import com.example.i18n.BidiText
+import com.example.ui.components.Daraja3DPngIcon
 import com.example.ui.components.GlassCard
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.LocalDarajaPalette
@@ -144,6 +146,10 @@ fun FeedbackScreen(
                     )
                 }
             }
+            Daraja3DPngIcon(
+                resId = R.drawable.ic_3d_support,
+                size = 44.dp
+            )
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = when (lang) {

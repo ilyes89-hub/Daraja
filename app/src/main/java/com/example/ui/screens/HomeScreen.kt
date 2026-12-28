@@ -19,14 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.rounded.Badge
-import androidx.compose.material.icons.rounded.CalendarMonth
-import androidx.compose.material.icons.rounded.DirectionsBus
-import androidx.compose.material.icons.rounded.EventNote
-import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Restaurant
-import androidx.compose.material.icons.rounded.School
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -43,7 +36,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -52,8 +44,8 @@ import androidx.compose.ui.unit.sp
 import com.example.api.Enrollment
 import com.example.i18n.AppLanguage
 import com.example.i18n.BidiText
-import com.example.ui.components.Daraja3DIconBadge
-import com.example.ui.components.DarajaClayStyle
+import com.example.R
+import com.example.ui.components.Daraja3DPngIcon
 import com.example.ui.components.DarajaGlassCard
 import com.example.ui.components.DarajaSpatialEasing
 import com.example.ui.components.DarajaTab
@@ -232,7 +224,9 @@ fun HomeScreen(
     }
 
     Column(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(bottom = 16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         // Minimal Greeting Header (stagger index 0)
@@ -251,10 +245,19 @@ fun HomeScreen(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Column(
+            Row(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(3.dp)
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                Daraja3DPngIcon(
+                    resId = R.drawable.ic_3d_home,
+                    size = 42.dp
+                )
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
                 Text(
                     text = greetingTitle,
                     style = MaterialTheme.typography.headlineMedium.copy(
@@ -275,6 +278,7 @@ fun HomeScreen(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                }
                 }
             }
 
@@ -325,6 +329,11 @@ fun HomeScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                Daraja3DPngIcon(
+                    resId = R.drawable.ic_3d_academic_progress,
+                    size = 40.dp
+                )
+
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
@@ -410,8 +419,7 @@ fun HomeScreen(
                 horizontalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 DarajaServiceCard(
-                    icon = Icons.Rounded.School,
-                    clayStyle = DarajaClayStyle.EMERALD_CLAY,
+                    iconResId = R.drawable.ic_3d_library,
                     title = serviceGradesTitle,
                     subtitle = serviceGradesSub,
                     staggerIndex = 2,
@@ -422,8 +430,7 @@ fun HomeScreen(
                     modifier = Modifier.weight(1f)
                 )
                 DarajaServiceCard(
-                    icon = Icons.Rounded.EventNote,
-                    clayStyle = DarajaClayStyle.SILVER_CLAY,
+                    iconResId = R.drawable.ic_3d_exams_grades,
                     title = serviceExamsTitle,
                     subtitle = serviceExamsSub,
                     staggerIndex = 3,
@@ -439,8 +446,7 @@ fun HomeScreen(
                 horizontalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 DarajaServiceCard(
-                    icon = Icons.Rounded.CalendarMonth,
-                    clayStyle = DarajaClayStyle.MINT_TEAL_CLAY,
+                    iconResId = R.drawable.ic_3d_timetable,
                     title = serviceTimetableTitle,
                     subtitle = serviceTimetableSub,
                     staggerIndex = 4,
@@ -451,8 +457,7 @@ fun HomeScreen(
                     modifier = Modifier.weight(1f)
                 )
                 DarajaServiceCard(
-                    icon = Icons.Rounded.Badge,
-                    clayStyle = DarajaClayStyle.SILVER_CLAY,
+                    iconResId = R.drawable.ic_3d_student_card,
                     title = serviceCardTitle,
                     subtitle = serviceCardSub,
                     staggerIndex = 5,
@@ -468,8 +473,7 @@ fun HomeScreen(
                 horizontalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 DarajaServiceCard(
-                    icon = Icons.Rounded.DirectionsBus,
-                    clayStyle = DarajaClayStyle.SILVER_CLAY,
+                    iconResId = R.drawable.ic_3d_transport,
                     title = serviceTransportTitle,
                     subtitle = serviceTransportSub,
                     staggerIndex = 6,
@@ -480,8 +484,7 @@ fun HomeScreen(
                     modifier = Modifier.weight(1f)
                 )
                 DarajaServiceCard(
-                    icon = Icons.Rounded.Restaurant,
-                    clayStyle = DarajaClayStyle.EMERALD_CLAY,
+                    iconResId = R.drawable.ic_3d_dining,
                     title = serviceMealsTitle,
                     subtitle = serviceMealsSub,
                     staggerIndex = 7,
@@ -564,13 +567,9 @@ private fun OtherServicesEntryCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Daraja3DIconBadge(
-                icon = Icons.Rounded.GridView,
-                style = DarajaClayStyle.SILVER_CLAY,
-                size = 54.dp,
-                cornerRadius = 18.dp,
-                iconSize = 26.dp,
-                elevation = 8.dp
+            Daraja3DPngIcon(
+                resId = R.drawable.ic_3d_other_services,
+                size = 54.dp
             )
 
             Column(
@@ -610,8 +609,7 @@ private fun OtherServicesEntryCard(
 
 @Composable
 private fun DarajaServiceCard(
-    icon: ImageVector,
-    clayStyle: DarajaClayStyle,
+    @androidx.annotation.DrawableRes iconResId: Int,
     title: String,
     subtitle: String,
     staggerIndex: Int,
@@ -681,13 +679,9 @@ private fun DarajaServiceCard(
                 .padding(horizontal = 16.dp, vertical = 18.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Daraja3DIconBadge(
-                icon = icon,
-                style = clayStyle,
-                size = 54.dp,
-                cornerRadius = 18.dp,
-                iconSize = 26.dp,
-                elevation = 8.dp
+            Daraja3DPngIcon(
+                resId = iconResId,
+                size = 54.dp
             )
 
             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {

@@ -60,6 +60,8 @@ import android.os.PowerManager
 import android.provider.Settings
 import androidx.compose.material.icons.rounded.AlarmOn
 import androidx.compose.material.icons.rounded.BatteryChargingFull
+import com.example.R
+import com.example.ui.components.Daraja3DPngIcon
 import com.example.ui.components.DarajaClayStyle
 import com.example.ui.components.darajaSectionReveal
 import com.example.ui.components.darajaTactile
@@ -288,7 +290,8 @@ fun SettingsScreen(
         DarajaScreenHeader(
             title = if (isArabic) "الإعدادات" else strings.settingsScreenTitle,
             lastSyncedIso = uiState.lastSyncedIso,
-            isStaleOffline = uiState.isStaleOffline
+            isStaleOffline = uiState.isStaleOffline,
+            leadingIconResId = R.drawable.ic_3d_settings
         )
 
         // ══════════════════════════════════════════════════════════════════
@@ -325,13 +328,9 @@ fun SettingsScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    com.example.ui.components.Daraja3DIconBadge(
-                        icon = Icons.Rounded.Badge,
-                        style = DarajaClayStyle.EMERALD_CLAY,
-                        size = 42.dp,
-                        cornerRadius = 13.dp,
-                        iconSize = 21.dp,
-                        elevation = 5.dp
+                    Daraja3DPngIcon(
+                        resId = R.drawable.ic_3d_profile,
+                        size = 42.dp
                     )
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
@@ -375,14 +374,10 @@ fun SettingsScreen(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         modifier = Modifier.weight(1f)
                     ) {
-                        com.example.ui.components.Daraja3DIconBadge(
-                            icon = Icons.Rounded.Fingerprint,
-                            style = DarajaClayStyle.MINT_TEAL_CLAY,
-                            size = 42.dp,
-                            cornerRadius = 13.dp,
-                            iconSize = 21.dp,
-                            elevation = 5.dp
-                        )
+                        Daraja3DPngIcon(
+                        resId = R.drawable.ic_3d_security,
+                        size = 42.dp
+                    )
                         Column {
                             Text(
                                 text = when (lang) {
@@ -422,13 +417,9 @@ fun SettingsScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    com.example.ui.components.Daraja3DIconBadge(
-                        icon = Icons.Rounded.Lock,
-                        style = DarajaClayStyle.SILVER_CLAY,
-                        size = 42.dp,
-                        cornerRadius = 13.dp,
-                        iconSize = 20.dp,
-                        elevation = 5.dp
+                    Daraja3DPngIcon(
+                        resId = R.drawable.ic_3d_security,
+                        size = 42.dp
                     )
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
@@ -547,14 +538,10 @@ fun SettingsScreen(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         modifier = Modifier.weight(1f)
                     ) {
-                        com.example.ui.components.Daraja3DIconBadge(
-                            icon = Icons.Rounded.Shield,
-                            style = DarajaClayStyle.SILVER_CLAY,
-                            size = 42.dp,
-                            cornerRadius = 13.dp,
-                            iconSize = 20.dp,
-                            elevation = 5.dp
-                        )
+                        Daraja3DPngIcon(
+                        resId = R.drawable.ic_3d_security,
+                        size = 42.dp
+                    )
                         Column {
                             Text(
                                 text = strings.screenshotProtectionActive,
@@ -656,14 +643,10 @@ fun SettingsScreen(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         modifier = Modifier.weight(1f)
                     ) {
-                        com.example.ui.components.Daraja3DIconBadge(
-                            icon = Icons.Rounded.Notifications,
-                            style = DarajaClayStyle.EMERALD_CLAY,
-                            size = 42.dp,
-                            cornerRadius = 13.dp,
-                            iconSize = 21.dp,
-                            elevation = 5.dp
-                        )
+                        Daraja3DPngIcon(
+                        resId = R.drawable.ic_3d_notifications,
+                        size = 42.dp
+                    )
                         Column {
                             Text(
                                 text = strings.backgroundGradeCheckTitle,
@@ -735,14 +718,10 @@ fun SettingsScreen(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         modifier = Modifier.weight(1f)
                     ) {
-                        com.example.ui.components.Daraja3DIconBadge(
-                            icon = Icons.Rounded.VolumeUp,
-                            style = DarajaClayStyle.SILVER_CLAY,
-                            size = 42.dp,
-                            cornerRadius = 13.dp,
-                            iconSize = 21.dp,
-                            elevation = 5.dp
-                        )
+                        Daraja3DPngIcon(
+                        resId = R.drawable.ic_3d_sound,
+                        size = 42.dp
+                    )
                         Column {
                             Text(
                                 text = when (lang) {
@@ -793,13 +772,9 @@ fun SettingsScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    com.example.ui.components.Daraja3DIconBadge(
-                        icon = Icons.Rounded.BatteryChargingFull,
-                        style = if (allPermsReady) DarajaClayStyle.EMERALD_CLAY else DarajaClayStyle.SILVER_CLAY,
-                        size = 42.dp,
-                        cornerRadius = 13.dp,
-                        iconSize = 21.dp,
-                        elevation = 5.dp
+                    Daraja3DPngIcon(
+                        resId = R.drawable.ic_3d_battery,
+                        size = 42.dp
                     )
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
@@ -891,14 +866,10 @@ fun SettingsScreen(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         modifier = Modifier.weight(1f)
                     ) {
-                        com.example.ui.components.Daraja3DIconBadge(
-                            icon = Icons.Rounded.DarkMode,
-                            style = DarajaClayStyle.EMERALD_CLAY,
-                            size = 42.dp,
-                            cornerRadius = 13.dp,
-                            iconSize = 21.dp,
-                            elevation = 5.dp
-                        )
+                        Daraja3DPngIcon(
+                        resId = R.drawable.ic_3d_theme,
+                        size = 42.dp
+                    )
                         Column {
                             Text(
                                 text = when (lang) {
@@ -997,14 +968,10 @@ fun SettingsScreen(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         modifier = Modifier.weight(1f)
                     ) {
-                        com.example.ui.components.Daraja3DIconBadge(
-                            icon = Icons.Rounded.VolumeUp,
-                            style = DarajaClayStyle.MINT_TEAL_CLAY,
-                            size = 42.dp,
-                            cornerRadius = 13.dp,
-                            iconSize = 21.dp,
-                            elevation = 5.dp
-                        )
+                        Daraja3DPngIcon(
+                        resId = R.drawable.ic_3d_sound,
+                        size = 42.dp
+                    )
                         Column {
                             Text(
                                 text = when (lang) {
@@ -1052,14 +1019,10 @@ fun SettingsScreen(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         modifier = Modifier.weight(1f)
                     ) {
-                        com.example.ui.components.Daraja3DIconBadge(
-                            icon = Icons.Rounded.Language,
-                            style = DarajaClayStyle.SILVER_CLAY,
-                            size = 42.dp,
-                            cornerRadius = 13.dp,
-                            iconSize = 21.dp,
-                            elevation = 5.dp
-                        )
+                        Daraja3DPngIcon(
+                        resId = R.drawable.ic_3d_language,
+                        size = 42.dp
+                    )
                         Column {
                             Text(
                                 text = strings.languageSection,
@@ -1111,14 +1074,10 @@ fun SettingsScreen(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         modifier = Modifier.weight(1f)
                     ) {
-                        com.example.ui.components.Daraja3DIconBadge(
-                            icon = Icons.Rounded.Palette,
-                            style = DarajaClayStyle.EMERALD_CLAY,
-                            size = 42.dp,
-                            cornerRadius = 13.dp,
-                            iconSize = 21.dp,
-                            elevation = 5.dp
-                        )
+                        Daraja3DPngIcon(
+                        resId = R.drawable.ic_3d_palette,
+                        size = 42.dp
+                    )
                         Column {
                             Text(
                                 text = when (lang) {
@@ -1191,13 +1150,9 @@ fun SettingsScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    com.example.ui.components.Daraja3DIconBadge(
-                        icon = Icons.Rounded.PictureAsPdf,
-                        style = DarajaClayStyle.SILVER_CLAY,
-                        size = 42.dp,
-                        cornerRadius = 13.dp,
-                        iconSize = 21.dp,
-                        elevation = 5.dp
+                    Daraja3DPngIcon(
+                        resId = R.drawable.ic_3d_certificate,
+                        size = 42.dp
                     )
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
@@ -1237,13 +1192,9 @@ fun SettingsScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    com.example.ui.components.Daraja3DIconBadge(
-                        icon = Icons.Rounded.School,
-                        style = DarajaClayStyle.EMERALD_CLAY,
-                        size = 42.dp,
-                        cornerRadius = 13.dp,
-                        iconSize = 21.dp,
-                        elevation = 5.dp
+                    Daraja3DPngIcon(
+                        resId = R.drawable.ic_3d_scholarship,
+                        size = 42.dp
                     )
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
@@ -1283,13 +1234,9 @@ fun SettingsScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    com.example.ui.components.Daraja3DIconBadge(
-                        icon = Icons.Rounded.CalendarMonth,
-                        style = DarajaClayStyle.MINT_TEAL_CLAY,
-                        size = 42.dp,
-                        cornerRadius = 13.dp,
-                        iconSize = 21.dp,
-                        elevation = 5.dp
+                    Daraja3DPngIcon(
+                        resId = R.drawable.ic_3d_timetable,
+                        size = 42.dp
                     )
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
@@ -1347,13 +1294,9 @@ fun SettingsScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    com.example.ui.components.Daraja3DIconBadge(
-                        icon = Icons.Rounded.Feedback,
-                        style = DarajaClayStyle.EMERALD_CLAY,
-                        size = 42.dp,
-                        cornerRadius = 13.dp,
-                        iconSize = 20.dp,
-                        elevation = 5.dp
+                    Daraja3DPngIcon(
+                        resId = R.drawable.ic_3d_support,
+                        size = 42.dp
                     )
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
@@ -1425,13 +1368,9 @@ fun SettingsScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    com.example.ui.components.Daraja3DIconBadge(
-                        icon = Icons.AutoMirrored.Rounded.Send,
-                        style = DarajaClayStyle.TELEGRAM_BLUE_CLAY,
-                        size = 42.dp,
-                        cornerRadius = 13.dp,
-                        iconSize = 20.dp,
-                        elevation = 5.dp
+                    Daraja3DPngIcon(
+                        resId = R.drawable.ic_3d_telegram,
+                        size = 42.dp
                     )
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
@@ -1530,20 +1469,10 @@ fun SettingsScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .size(42.dp)
-                            .clip(RoundedCornerShape(13.dp))
-                            .background(palette.greenSoft)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.AutoAwesome,
-                            contentDescription = null,
-                            tint = palette.green,
-                            modifier = Modifier.size(21.dp)
-                        )
-                    }
+                    Daraja3DPngIcon(
+                        resId = R.drawable.ic_3d_updates,
+                        size = 42.dp
+                    )
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = when (lang) {
@@ -2326,14 +2255,10 @@ private fun DarajaTelegramPreviewDialog(
                                 center = center
                             )
                         }
-                        com.example.ui.components.Daraja3DIconBadge(
-                            icon = Icons.AutoMirrored.Rounded.Send,
-                            style = DarajaClayStyle.TELEGRAM_BLUE_CLAY,
-                            size = 62.dp,
-                            cornerRadius = 20.dp,
-                            iconSize = 30.dp,
-                            elevation = 10.dp
-                        )
+                        Daraja3DPngIcon(
+                        resId = R.drawable.ic_3d_telegram,
+                        size = 68.dp
+                    )
                     }
 
                     // Title + @daraja_app handle badge

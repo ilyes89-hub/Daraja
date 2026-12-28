@@ -48,6 +48,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.R
 import com.example.i18n.AppLanguage
 import com.example.i18n.BidiText
 import com.example.ui.components.AuroraStateIllustration
@@ -118,6 +119,7 @@ fun ExamsScreen(
     ) {
         DarajaScreenHeader(
             title = strings.examsScreenTitle,
+            leadingIconResId = R.drawable.ic_3d_exams_grades,
             lastSyncedIso = uiState.lastSyncedIso,
             isStaleOffline = uiState.isStaleOffline,
             onRefresh = onRefresh
@@ -507,6 +509,7 @@ fun TimetableScreen(
     ) {
         DarajaScreenHeader(
             title = title,
+            leadingIconResId = R.drawable.ic_3d_timetable,
             lastSyncedIso = uiState.lastSyncedIso,
             isStaleOffline = uiState.isStaleOffline,
             onRefresh = onRefresh
@@ -834,6 +837,7 @@ fun TranscriptsScreen(
     ) {
         DarajaScreenHeader(
             title = strings.transcriptsScreenTitle,
+            leadingIconResId = R.drawable.ic_3d_pdf_export,
             lastSyncedIso = uiState.lastSyncedIso,
             isStaleOffline = uiState.isStaleOffline,
             onRefresh = onRefresh

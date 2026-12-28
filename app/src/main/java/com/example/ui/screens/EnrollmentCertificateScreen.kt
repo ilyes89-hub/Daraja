@@ -57,6 +57,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.api.Enrollment
+import com.example.R
 import com.example.i18n.AppLanguage
 import com.example.i18n.BidiText
 import com.example.network.StudentMediaCache
@@ -64,6 +65,7 @@ import com.example.pdf.EnrollmentCertificatePdfExporter
 import com.example.pdf.ExportedPdfResult
 import com.example.pdf.TranscriptPdfExporter
 import com.example.ui.components.Daraja3DIconBadge
+import com.example.ui.components.Daraja3DPngIcon
 import com.example.ui.components.DarajaClayStyle
 import com.example.ui.components.GlassCard
 import com.example.ui.theme.LocalAppLanguage
@@ -149,13 +151,9 @@ fun EnrollmentCertificateScreen(
                     )
                 }
             }
-            Daraja3DIconBadge(
-                icon = Icons.Rounded.PictureAsPdf,
-                style = DarajaClayStyle.EMERALD_CLAY,
-                size = 44.dp,
-                cornerRadius = 14.dp,
-                iconSize = 22.dp,
-                elevation = 6.dp
+            Daraja3DPngIcon(
+                resId = R.drawable.ic_3d_certificate,
+                size = 46.dp
             )
             Column(modifier = Modifier.weight(1f)) {
                 Text(

@@ -7,8 +7,10 @@ import android.os.Vibrator
 import android.os.VibratorManager
 import android.view.SoundEffectConstants
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -66,6 +68,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.scale
@@ -667,10 +670,11 @@ fun GlassLanguageDropdownButton(
 }
 
 /**
- * Signature frosted spatial depth page transition for tabs & sub-screens:
- * - Outgoing screen recedes softly backward (`scale: 1f -> 0.955f`, `alpha: 1f -> 0.72f`, subtle RTL-aware drift)
- * - Incoming screen rises smoothly into focus (`translationY: 22.dp -> 0.dp`, RTL-aware `translationX: ±14.dp -> 0.dp`,
- *   `scale: 0.955f -> 1f`, `alpha: 0f -> 1f`) over `340ms` using `DarajaSpatialEasing`
+ * Clean sequential exit -> silky enter page transition for tabs & sub-screens (zero ghost overlap):
+ * - Outgoing screen vanishes crisply first (`100ms` fadeOut + slight scaleOut `0.985f`, `FastOutLinearInEasing`)
+ * - Incoming screen enters right as exit clears (`80ms` delay, `220ms` fadeIn + subtle RTL-aware slide
+ *   `±4.5%` + gentle `0.98f -> 1f` scaleIn using `DarajaSpatialEasing`)
+ * - Uses `clipToBounds()` + `SizeTransform(clip = true)` so cards never bleed or overlap mid-transition
  * - Respects `rememberReducedMotion()`
  */
 @Composable
@@ -682,49 +686,55 @@ fun <T> DarajaSpatialPageTransition(
 ) {
     val reducedMotion = rememberReducedMotion()
     val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    val density = LocalDensity.current
-    val slideXPx = with(density) { 14.dp.roundToPx() }
-    val slideYPx = with(density) { 22.dp.roundToPx() }
-    val exitDriftPx = with(density) { 10.dp.roundToPx() }
-    val enterOffsetX = if (isRtl) -slideXPx else slideXPx
-    val exitOffsetX = if (isRtl) exitDriftPx else -exitDriftPx
 
     AnimatedContent(
         targetState = targetState,
-        modifier = modifier,
+        modifier = modifier.clipToBounds(),
         contentKey = contentKey,
         transitionSpec = {
             if (reducedMotion) {
                 fadeIn(animationSpec = tween(durationMillis = 120))
-                    .togetherWith(fadeOut(animationSpec = tween(durationMillis = 90)))
+                    .togetherWith(fadeOut(animationSpec = tween(durationMillis = 80)))
+                    .using(SizeTransform(clip = true))
             } else {
-                (fadeIn(animationSpec = tween(durationMillis = 300, easing = DarajaSpatialEasing)) +
-                    slideInVertically(
-                        animationSpec = tween(durationMillis = 340, easing = DarajaSpatialEasing),
-                        initialOffsetY = { slideYPx }
-                    ) +
-                    slideInHorizontally(
-                        animationSpec = tween(durationMillis = 340, easing = DarajaSpatialEasing),
-                        initialOffsetX = { enterOffsetX }
-                    ) +
-                    scaleIn(
-                        initialScale = 0.955f,
-                        animationSpec = tween(durationMillis = 340, easing = DarajaSpatialEasing)
-                    ))
-                    .togetherWith(
-                        fadeOut(
-                            animationSpec = tween(durationMillis = 260, easing = DarajaSpatialEasing),
-                            targetAlpha = 0.72f
-                        ) +
-                            slideOutHorizontally(
-                                animationSpec = tween(durationMillis = 260, easing = DarajaSpatialEasing),
-                                targetOffsetX = { exitOffsetX }
-                            ) +
-                            scaleOut(
-                                targetScale = 0.955f,
-                                animationSpec = tween(durationMillis = 260, easing = DarajaSpatialEasing)
-                            )
+                val enter = fadeIn(
+                    animationSpec = tween(
+                        durationMillis = 220,
+                        delayMillis = 80,
+                        easing = DarajaSpatialEasing
                     )
+                ) + slideInHorizontally(
+                    animationSpec = tween(
+                        durationMillis = 240,
+                        delayMillis = 80,
+                        easing = DarajaSpatialEasing
+                    ),
+                    initialOffsetX = { fullWidth ->
+                        val dir = if (isRtl) -1 else 1
+                        dir * (fullWidth * 0.045f).toInt()
+                    }
+                ) + scaleIn(
+                    initialScale = 0.98f,
+                    animationSpec = tween(
+                        durationMillis = 240,
+                        delayMillis = 80,
+                        easing = DarajaSpatialEasing
+                    )
+                )
+                val exit = fadeOut(
+                    animationSpec = tween(
+                        durationMillis = 100,
+                        easing = FastOutLinearInEasing
+                    )
+                ) + scaleOut(
+                    targetScale = 0.985f,
+                    animationSpec = tween(
+                        durationMillis = 100,
+                        easing = FastOutLinearInEasing
+                    )
+                )
+                enter.togetherWith(exit)
+                    .using(SizeTransform(clip = true))
             }
         },
         label = "daraja_spatial_page_transition"

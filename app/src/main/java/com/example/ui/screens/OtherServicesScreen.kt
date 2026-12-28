@@ -21,10 +21,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.rounded.AccountBalanceWallet
-import androidx.compose.material.icons.rounded.Description
-import androidx.compose.material.icons.rounded.EventBusy
-import androidx.compose.material.icons.rounded.School
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -38,15 +34,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.i18n.AppLanguage
-import com.example.ui.components.Daraja3DIconBadge
-import com.example.ui.components.DarajaClayStyle
+import com.example.R
+import com.example.ui.components.Daraja3DPngIcon
 import com.example.ui.components.darajaSectionReveal
 import com.example.ui.components.darajaTactileScale
 import com.example.ui.components.rememberDarajaTactileController
@@ -116,6 +111,11 @@ fun OtherServicesScreen(
                 }
             }
 
+            Daraja3DPngIcon(
+                resId = R.drawable.ic_3d_other_services,
+                size = 44.dp
+            )
+
             Column(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(2.dp)
@@ -145,8 +145,7 @@ fun OtherServicesScreen(
         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
             // 1. Absences & Exclusions
             OtherServiceItemCard(
-                icon = Icons.Rounded.EventBusy,
-                clayStyle = DarajaClayStyle.SILVER_CLAY,
+                iconResId = R.drawable.ic_3d_absences,
                 borderColor = palette.border,
                 title = when (lang) {
                     AppLanguage.ARABIC -> "الغيابات والإقصاءات"
@@ -165,8 +164,7 @@ fun OtherServicesScreen(
 
             // 2. Scholarship Assistant (E-MINHA)
             OtherServiceItemCard(
-                icon = Icons.Rounded.AccountBalanceWallet,
-                clayStyle = DarajaClayStyle.EMERALD_CLAY,
+                iconResId = R.drawable.ic_3d_scholarship,
                 borderColor = palette.green.copy(alpha = 0.28f),
                 backgroundColor = palette.greenSoft,
                 title = when (lang) {
@@ -186,8 +184,7 @@ fun OtherServicesScreen(
 
             // 3. My Registrations & PDF Transcript
             OtherServiceItemCard(
-                icon = Icons.Rounded.School,
-                clayStyle = DarajaClayStyle.MINT_TEAL_CLAY,
+                iconResId = R.drawable.ic_3d_pdf_export,
                 borderColor = palette.border,
                 title = when (lang) {
                     AppLanguage.ARABIC -> "تسجيلاتي وكشف النقاط PDF"
@@ -206,8 +203,7 @@ fun OtherServicesScreen(
 
             // 4. School / Enrollment Certificate PDF
             OtherServiceItemCard(
-                icon = Icons.Rounded.Description,
-                clayStyle = DarajaClayStyle.SILVER_CLAY,
+                iconResId = R.drawable.ic_3d_certificate,
                 borderColor = palette.border,
                 title = when (lang) {
                     AppLanguage.ARABIC -> "شهادة التسجيل / شهادة مدرسية PDF"
@@ -229,8 +225,7 @@ fun OtherServicesScreen(
 
 @Composable
 private fun OtherServiceItemCard(
-    icon: ImageVector,
-    clayStyle: DarajaClayStyle,
+    @androidx.annotation.DrawableRes iconResId: Int,
     borderColor: Color,
     title: String,
     subtitle: String,
@@ -271,13 +266,9 @@ private fun OtherServiceItemCard(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Daraja3DIconBadge(
-            icon = icon,
-            style = clayStyle,
-            size = 54.dp,
-            cornerRadius = 18.dp,
-            iconSize = 26.dp,
-            elevation = 8.dp
+        Daraja3DPngIcon(
+            resId = iconResId,
+            size = 54.dp
         )
 
         Column(

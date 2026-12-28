@@ -50,11 +50,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.api.Enrollment
+import com.example.R
 import com.example.i18n.AppLanguage
 import com.example.i18n.BidiText
 import com.example.pdf.ExportedPdfResult
 import com.example.pdf.TranscriptPdfExporter
 import com.example.ui.components.GlassCard
+import com.example.ui.components.Daraja3DPngIcon
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.LocalDarajaPalette
 import com.example.ui.theme.LocalDarajaStrings
@@ -190,13 +192,9 @@ fun RegistrationsScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                com.example.ui.components.Daraja3DIconBadge(
-                    icon = Icons.Rounded.PictureAsPdf,
-                    style = com.example.ui.components.DarajaClayStyle.EMERALD_CLAY,
-                    size = 42.dp,
-                    cornerRadius = 14.dp,
-                    iconSize = 21.dp,
-                    elevation = 5.dp
+                Daraja3DPngIcon(
+                    resId = R.drawable.ic_3d_pdf_export,
+                    size = 44.dp
                 )
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(

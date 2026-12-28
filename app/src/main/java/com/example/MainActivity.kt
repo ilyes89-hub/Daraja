@@ -798,7 +798,7 @@ fun DarajaRootApp(
                             }
 
                             // Generous bottom padding so nothing is hidden behind the Floating Liquid-Glass Nav
-                            Spacer(modifier = Modifier.height(128.dp))
+                            Spacer(modifier = Modifier.height(148.dp))
                         }
                     }
 
