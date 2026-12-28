@@ -53,6 +53,7 @@ import com.example.transport.LocationAndGeocodingHelper
 import com.example.transport.StudentGpsLocation
 import com.example.ui.theme.AppThemeMode
 import com.example.ui.theme.DarajaAccentPalette
+import com.example.widgets.DarajaWidgetSnapshotStore
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
@@ -305,6 +306,7 @@ class DarajaViewModel(application: Application) : AndroidViewModel(application) 
     fun setLanguage(lang: AppLanguage) {
         encryptedCache.setLanguage(lang.code)
         _uiState.update { it.copy(language = lang) }
+        DarajaWidgetSnapshotStore.updateLanguage(getApplication(), lang)
     }
 
     fun setDarkTheme(isDark: Boolean) {
@@ -358,6 +360,7 @@ class DarajaViewModel(application: Application) : AndroidViewModel(application) 
     fun setPreferCustomTimetable(preferCustom: Boolean) {
         CustomTimetableStore.setPreferCustom(getApplication(), preferCustom)
         _uiState.update { it.copy(preferCustomTimetable = preferCustom) }
+        pushWidgetSnapshot()
     }
 
     fun saveCustomTimetableEntry(entry: CustomTimetableEntry) {
@@ -368,6 +371,7 @@ class DarajaViewModel(application: Application) : AndroidViewModel(application) 
         CustomTimetableStore.saveEntries(getApplication(), sorted)
         ClassReminderScheduler.schedule(getApplication(), entry)
         _uiState.update { it.copy(customTimetableEntries = sorted) }
+        pushWidgetSnapshot()
     }
 
     fun deleteCustomTimetableEntry(entryId: String) {
@@ -375,6 +379,7 @@ class DarajaViewModel(application: Application) : AndroidViewModel(application) 
         val updated = _uiState.value.customTimetableEntries.filterNot { it.id == entryId }
         CustomTimetableStore.saveEntries(getApplication(), updated)
         _uiState.update { it.copy(customTimetableEntries = updated) }
+        pushWidgetSnapshot()
     }
 
     fun toggleCustomClassReminder(entry: CustomTimetableEntry, enabled: Boolean) {
@@ -628,6 +633,7 @@ class DarajaViewModel(application: Application) : AndroidViewModel(application) 
             val uuid = encryptedCache.getUuid() ?: return@launch
             loadEnrollmentScopedData(uuid, enrollment, notifyOnDiff = false)
             _uiState.update { it.copy(isLoading = false, currentLoadingStep = null) }
+            pushWidgetSnapshot()
         }
     }
 
@@ -800,6 +806,7 @@ class DarajaViewModel(application: Application) : AndroidViewModel(application) 
             }
 
             _uiState.update { it.copy(isLoading = false, currentLoadingStep = null) }
+            pushWidgetSnapshot()
         }
     }
 
@@ -1261,6 +1268,7 @@ class DarajaViewModel(application: Application) : AndroidViewModel(application) 
 
             var loadedDepots = _uiState.value.onouDepots
             var loadedReservations = _uiState.value.mealReservations
+            var reservationsLoadedOk = false
 
             coroutineScope {
                 launch {
@@ -1293,7 +1301,10 @@ class DarajaViewModel(application: Application) : AndroidViewModel(application) 
                         errors.add(formatOnouFailure("ONOU login", rLoginErr))
                     }
                     when (rRes) {
-                        is ProgresResult.Success -> loadedReservations = rRes.data
+                        is ProgresResult.Success -> {
+                            loadedReservations = rRes.data
+                            reservationsLoadedOk = true
+                        }
                         is ProgresResult.Failure -> errors.add(formatOnouFailure("Reservations", rRes))
                     }
                 }
@@ -1309,6 +1320,7 @@ class DarajaViewModel(application: Application) : AndroidViewModel(application) 
                     mealsErrorMessage = errors.distinct().takeIf { list -> list.isNotEmpty() }?.joinToString("\n")
                 )
             }
+            pushWidgetSnapshot(mealsLoaded = if (reservationsLoadedOk) true else null)
         }
     }
 
@@ -1967,6 +1979,7 @@ class DarajaViewModel(application: Application) : AndroidViewModel(application) 
         MealAutoBookScheduler.cancel(getApplication())
         StudentMediaCache.clearAll(getApplication())
         encryptedCache.wipeAllSessionAndAcademicData()
+        DarajaWidgetSnapshotStore.clearOnLogout(getApplication())
         _uiState.update {
             DarajaUiState(
                 isLoggedIn = false,
@@ -1990,6 +2003,7 @@ class DarajaViewModel(application: Application) : AndroidViewModel(application) 
         PeriodicGradeCheckScheduler.cancel(getApplication())
         MealAutoBookScheduler.cancel(getApplication())
         encryptedCache.wipeAllSessionAndAcademicData()
+        DarajaWidgetSnapshotStore.clearOnLogout(getApplication())
         val notice = if (failure != null) {
             BannerNotice.ClassifiedFailure(
                 userMessage = failure.toUserFacingMessage(),
@@ -2003,6 +2017,24 @@ class DarajaViewModel(application: Application) : AndroidViewModel(application) 
                 isLoggedIn = false,
                 isLoading = false,
                 loginErrorNotice = notice
+            )
+        }
+    }
+
+    private fun pushWidgetSnapshot(mealsLoaded: Boolean? = null) {
+        val state = _uiState.value
+        runCatching {
+            DarajaWidgetSnapshotStore.saveSnapshot(
+                context = getApplication(),
+                isLoggedIn = state.isLoggedIn,
+                language = state.language,
+                examSchedule = state.examSchedule,
+                weeklySessions = state.weeklySessions,
+                customTimetableEntries = state.customTimetableEntries,
+                preferCustomTimetable = state.preferCustomTimetable,
+                mealReservations = state.mealReservations,
+                mealsLoaded = mealsLoaded,
+                examResults = state.examResults
             )
         }
     }

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Pearl-Mint (Light) Widget Palette -->
+    <color name="daraja_widget_card">#F4F9F6</color>
+    <color name="daraja_widget_surface">#E4EFE9</color>
+    <color name="daraja_widget_border">#C9DDD2</color>
+    <color name="daraja_widget_primary">#0D5C3D</color>
+    <color name="daraja_widget_accent">#10B981</color>
+    <color name="daraja_widget_text">#0C241A</color>
+    <color name="daraja_widget_muted">#4C6B5E</color>
+
+    <!-- Status Pills (Light) -->
+    <color name="daraja_widget_status_booked_bg">#D8F3E5</color>
+    <color name="daraja_widget_status_booked_fg">#0A5A3A</color>
+    <color name="daraja_widget_status_warn_bg">#FDF0D8</color>
+    <color name="daraja_widget_status_warn_fg">#8F5200</color>
+    <color name="daraja_widget_status_muted_bg">#E4EFE9</color>
+    <color name="daraja_widget_on_primary">#FFFFFF</color>
+</resources>

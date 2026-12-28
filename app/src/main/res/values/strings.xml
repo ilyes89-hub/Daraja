@@ -6,4 +6,16 @@
     <string name="not_published_yet">Not published yet</string>
     <string name="estimate_not_official">Estimate – not official</string>
     <string name="stale_offline">Stale – offline</string>
+
+    <!-- Home-Screen Widgets -->
+    <string name="widget_next_exam_label">Daraja • Next Exam</string>
+    <string name="widget_next_exam_desc">Shows your next upcoming exam, date, time, and room.</string>
+    <string name="widget_timetable_label">Daraja • Next Class</string>
+    <string name="widget_timetable_desc">Shows today\'s schedule and highlights your next upcoming class.</string>
+    <string name="widget_meal_label">Daraja • Meal Status</string>
+    <string name="widget_meal_desc">Shows today\'s official ONOU meal reservation status.</string>
+    <string name="widget_countdown_label">Daraja • Exam Countdown</string>
+    <string name="widget_countdown_desc">Bold countdown in days or hours to your nearest upcoming exam.</string>
+    <string name="widget_latest_grade_label">Daraja • Latest Grade</string>
+    <string name="widget_latest_grade_desc">Displays your most recently published exam score and module.</string>
 </resources>

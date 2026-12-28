@@ -143,12 +143,14 @@ class MainActivity : ComponentActivity() {
 
     private val viewModel: DarajaViewModel by viewModels()
     private var openUpdatesFromIntent by mutableStateOf(false)
+    private var widgetDestinationFromIntent by mutableStateOf<String?>(null)
     private var autoBookNetworkCallback: ConnectivityManager.NetworkCallback? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
         openUpdatesFromIntent = intent?.getBooleanExtra(AppUpdateCheckScheduler.EXTRA_OPEN_UPDATES, false) == true
+        widgetDestinationFromIntent = intent?.getStringExtra(com.example.widgets.DarajaWidgetSnapshotStore.EXTRA_WIDGET_DESTINATION)
         runCatching { com.example.notifications.NotificationSoundManager.ensureAllChannels(this) }
         runCatching { AppUpdateCheckScheduler.ensureUpdatesChannel(this) }
         runCatching { AppUpdateCheckScheduler.scheduleNext(this) }
@@ -222,7 +224,9 @@ class MainActivity : ComponentActivity() {
                     uiState = uiState,
                     viewModel = viewModel,
                     openUpdatesDeepLink = openUpdatesFromIntent,
-                    onConsumeUpdatesDeepLink = { openUpdatesFromIntent = false }
+                    onConsumeUpdatesDeepLink = { openUpdatesFromIntent = false },
+                    widgetDestination = widgetDestinationFromIntent,
+                    onConsumeWidgetDestination = { widgetDestinationFromIntent = null }
                 )
             }
         }
@@ -233,6 +237,9 @@ class MainActivity : ComponentActivity() {
         setIntent(intent)
         if (intent.getBooleanExtra(AppUpdateCheckScheduler.EXTRA_OPEN_UPDATES, false)) {
             openUpdatesFromIntent = true
+        }
+        intent.getStringExtra(com.example.widgets.DarajaWidgetSnapshotStore.EXTRA_WIDGET_DESTINATION)?.let { dest ->
+            widgetDestinationFromIntent = dest
         }
     }
 
@@ -276,7 +283,9 @@ fun DarajaRootApp(
     uiState: DarajaUiState,
     viewModel: DarajaViewModel,
     openUpdatesDeepLink: Boolean = false,
-    onConsumeUpdatesDeepLink: () -> Unit = {}
+    onConsumeUpdatesDeepLink: () -> Unit = {},
+    widgetDestination: String? = null,
+    onConsumeWidgetDestination: () -> Unit = {}
 ) {
     var selectedTab by rememberSaveable { mutableStateOf(DarajaTab.HOME) }
     var showSplash by rememberSaveable { mutableStateOf(true) }
@@ -336,6 +345,31 @@ fun DarajaRootApp(
         if (openUpdatesDeepLink && !showSplash) {
             showTopLevelUpdatesSheet = true
             onConsumeUpdatesDeepLink()
+        }
+    }
+
+    // Handle deep-link tap from any Daraja home-screen widget
+    LaunchedEffect(widgetDestination, showSplash, uiState.isLoggedIn) {
+        val dest = widgetDestination ?: return@LaunchedEffect
+        if (!showSplash && uiState.isLoggedIn) {
+            when (dest) {
+                com.example.widgets.DarajaWidgetSnapshotStore.DEST_EXAMS -> {
+                    viewModel.closeSubScreen()
+                    selectedTab = DarajaTab.EXAMS
+                }
+                com.example.widgets.DarajaWidgetSnapshotStore.DEST_TIMETABLE -> {
+                    viewModel.closeSubScreen()
+                    selectedTab = DarajaTab.TIMETABLE
+                }
+                com.example.widgets.DarajaWidgetSnapshotStore.DEST_GRADES -> {
+                    viewModel.closeSubScreen()
+                    selectedTab = DarajaTab.GRADES
+                }
+                com.example.widgets.DarajaWidgetSnapshotStore.DEST_MEALS -> {
+                    viewModel.openSubScreen(DarajaSubScreen.MEALS)
+                }
+            }
+            onConsumeWidgetDestination()
         }
     }
     var batteryUnrestricted by remember {
