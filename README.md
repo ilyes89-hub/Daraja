@@ -169,7 +169,7 @@
 ### التواصل مع المطوّر / Developer Contact
 
 **إلياس غيطي | Ilyes Ghiti**  
-📧 [`lyes.ghiti.2221@gmail.com`](mailto:lyes.ghiti.2221@gmail.com)
+📧 [`contact.daraja.app@gmail.com`](mailto:contact.daraja.app@gmail.com)
 
 **[GitHub Repository](https://github.com/ilyes89-hub/Daraja)** • **[Latest Release](https://github.com/ilyes89-hub/Daraja/releases/latest)**
 

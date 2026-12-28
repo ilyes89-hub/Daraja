@@ -7,6 +7,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -61,8 +62,12 @@ import com.example.ui.components.GlassCard
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.LocalDarajaPalette
 import com.example.ui.theme.LocalDarajaStrings
+import java.security.SecureRandom
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
-const val DEVELOPER_EMAIL = "lyes.ghiti.2221@gmail.com"
+const val DEVELOPER_EMAIL = "contact.daraja.app@gmail.com"
 
 @Composable
 fun FeedbackScreen(
@@ -88,31 +93,38 @@ fun FeedbackScreen(
 
     val sendEmail: (Boolean) -> Unit = { includeBody ->
         val category = categories.getOrElse(selectedCategoryIdx) { categories.first() }
-        val subject = "[$category] Daraja v${BuildConfig.VERSION_NAME}"
-        val body = if (includeBody) {
-            buildString {
-                append(message)
-                if (message.isNotEmpty()) {
-                    append("\n\n")
-                }
-                append("---\n")
-                append("Daraja v${BuildConfig.VERSION_NAME}\n")
-                append("Category: $category")
-            }
-        } else {
-            ""
-        }
+        val ticketId = generateFeedbackTicketId()
+        val subject = formatFeedbackEmailSubject(
+            lang = lang,
+            versionName = BuildConfig.VERSION_NAME,
+            ticketId = ticketId,
+            category = category
+        )
+        val body = formatFeedbackEmailBody(
+            lang = lang,
+            ticketId = ticketId,
+            category = category,
+            versionName = BuildConfig.VERSION_NAME,
+            versionCode = BuildConfig.VERSION_CODE,
+            userMessage = if (includeBody) message else ""
+        )
         val launched = launchDarajaEmailIntent(
             context = context,
             lang = lang,
             subject = subject,
             body = body
         )
-        if (!launched) {
-            statusMessage = when (lang) {
-                AppLanguage.ARABIC -> "لا يوجد تطبيق بريد — يمكنك نسخ البريد الإلكتروني أدناه"
-                AppLanguage.FRENCH -> "Aucune application e-mail trouvée — copiez l'adresse ci-dessous"
-                AppLanguage.ENGLISH -> "No email app found — copy the email below"
+        statusMessage = if (launched) {
+            when (lang) {
+                AppLanguage.ARABIC -> "تم تجهيز الرسالة — رقم التذكرة ${BidiText.ltr("#$ticketId")}"
+                AppLanguage.FRENCH -> "Message prêt — Ticket ${BidiText.ltr("#$ticketId")}"
+                AppLanguage.ENGLISH -> "Report ready — Ticket ${BidiText.ltr("#$ticketId")}"
+            }
+        } else {
+            when (lang) {
+                AppLanguage.ARABIC -> "لا يوجد تطبيق بريد — انسخ البريد أدناه وأرفق ${BidiText.ltr("#$ticketId")}"
+                AppLanguage.FRENCH -> "Aucune application e-mail trouvée — copiez l'adresse et indiquez ${BidiText.ltr("#$ticketId")}"
+                AppLanguage.ENGLISH -> "No email app found — copy the email below and include ${BidiText.ltr("#$ticketId")}"
             }
         }
     }
@@ -329,8 +341,80 @@ fun FeedbackScreen(
 }
 
 /**
+ * Generates a unique local ticket ID per feedback submission (`DRJ-YYYYMMDD-XXXX`).
+ * Uses `Locale.US` so date digits stay ASCII even under Arabic device locales.
+ */
+internal fun generateFeedbackTicketId(): String {
+    val dateStr = SimpleDateFormat("yyyyMMdd", Locale.US).format(Date())
+    val alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+    val random = SecureRandom()
+    val suffix = buildString(4) {
+        repeat(4) {
+            append(alphabet[random.nextInt(alphabet.length)])
+        }
+    }
+    return "DRJ-$dateStr-$suffix"
+}
+
+/**
+ * Formats the feedback email subject matching the active app language:
+ * `[درجة | v{VERSION}] #{TICKET_ID} — {CATEGORY}` (AR) or `[Daraja | v{VERSION}] #{TICKET_ID} — {CATEGORY}` (FR/EN).
+ */
+internal fun formatFeedbackEmailSubject(
+    lang: AppLanguage,
+    versionName: String,
+    ticketId: String,
+    category: String
+): String {
+    val brand = if (lang == AppLanguage.ARABIC) "درجة" else "Daraja"
+    return "[$brand | v$versionName] #$ticketId — $category"
+}
+
+/**
+ * Builds the feedback email body with non-sensitive diagnostic metadata followed by
+ * `----------------` and the exact verbatim user message (preserving Arabic/French/English text,
+ * punctuation, emojis, and line breaks). Never includes passwords, tokens, PINs, or student IDs.
+ */
+internal fun formatFeedbackEmailBody(
+    lang: AppLanguage,
+    ticketId: String,
+    category: String,
+    versionName: String = BuildConfig.VERSION_NAME,
+    versionCode: Int = BuildConfig.VERSION_CODE,
+    userMessage: String = ""
+): String {
+    val activeLangLabel = when (lang) {
+        AppLanguage.ARABIC -> "العربية (AR)"
+        AppLanguage.FRENCH -> "Français (FR)"
+        AppLanguage.ENGLISH -> "English (EN)"
+    }
+    val manufacturer = Build.MANUFACTURER?.trim().orEmpty()
+    val model = Build.MODEL?.trim().orEmpty()
+    val device = when {
+        manufacturer.isEmpty() && model.isEmpty() -> "Unknown"
+        manufacturer.isEmpty() -> model
+        model.isEmpty() -> manufacturer
+        model.startsWith(manufacturer, ignoreCase = true) -> model
+        else -> "$manufacturer $model"
+    }.replaceFirstChar { ch -> if (ch.isLowerCase()) ch.titlecase(Locale.US) else ch.toString() }
+    val androidVersion = Build.VERSION.RELEASE?.trim().orEmpty().ifEmpty { "Unknown" }
+
+    return buildString {
+        append("Ticket ID: #").append(ticketId).append('\n')
+        append("Category: ").append(category).append('\n')
+        append("App Version: v").append(versionName).append(" (build ").append(versionCode).append(")\n")
+        append("Language: ").append(activeLangLabel).append('\n')
+        append("Android: ").append(androidVersion).append('\n')
+        append("Device: ").append(device).append('\n')
+        append("----------------\n")
+        append(userMessage)
+    }
+}
+
+/**
  * Opens an email composer targeting [DEVELOPER_EMAIL] while preserving exact UTF-8 text
- * (Arabic characters, spaces, and line breaks) via Intent extras instead of raw query concatenation.
+ * (Arabic/French/English characters, emojis, spaces, and line breaks) via Intent extras
+ * rather than query-string concatenation (avoiding double-encoding or truncation).
  * Falls back safely to ACTION_SEND (`message/rfc822`) if no `mailto:` handler is available.
  */
 internal fun launchDarajaEmailIntent(
@@ -345,7 +429,7 @@ internal fun launchDarajaEmailIntent(
         AppLanguage.ENGLISH -> "Send Email"
     }
     val mailtoIntent = Intent(Intent.ACTION_SENDTO).apply {
-        data = Uri.parse("mailto:")
+        data = Uri.parse("mailto:$DEVELOPER_EMAIL")
         putExtra(Intent.EXTRA_EMAIL, arrayOf(DEVELOPER_EMAIL))
         putExtra(Intent.EXTRA_SUBJECT, subject)
         if (body.isNotEmpty()) {

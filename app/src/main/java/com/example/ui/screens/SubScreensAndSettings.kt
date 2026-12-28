@@ -1316,11 +1316,29 @@ fun SettingsScreen(
                     }
                     IconButton(
                         onClick = {
+                            val ticketId = generateFeedbackTicketId()
+                            val quickCategory = when (lang) {
+                                AppLanguage.ARABIC -> "تواصل عام"
+                                AppLanguage.FRENCH -> "Contact général"
+                                AppLanguage.ENGLISH -> "General Inquiry"
+                            }
                             launchDarajaEmailIntent(
                                 context = settingsContext,
                                 lang = lang,
-                                subject = "Daraja v$appVersionName",
-                                body = ""
+                                subject = formatFeedbackEmailSubject(
+                                    lang = lang,
+                                    versionName = appVersionName,
+                                    ticketId = ticketId,
+                                    category = quickCategory
+                                ),
+                                body = formatFeedbackEmailBody(
+                                    lang = lang,
+                                    ticketId = ticketId,
+                                    category = quickCategory,
+                                    versionName = appVersionName,
+                                    versionCode = BuildConfig.VERSION_CODE,
+                                    userMessage = ""
+                                )
                             )
                         },
                         modifier = Modifier
