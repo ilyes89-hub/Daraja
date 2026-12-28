@@ -180,6 +180,84 @@ data class ResolvedTimetableSchedule(
     val secondaryClasses: List<WidgetTimetableItem>
 )
 
+enum class WidgetTheme(
+    val code: String,
+    val labelAr: String,
+    val labelFr: String,
+    val labelEn: String
+) {
+    FOLLOW_APP("follow_app", "تلقائي", "Auto", "Follow App"),
+    EMERALD("emerald", "زمردي", "Émeraude", "Emerald"),
+    OBSIDIAN("obsidian", "داكن أوبسيديان", "Obsidienne", "Obsidian"),
+    PEARL("pearl", "لؤلؤي فاتح", "Perle claire", "Pearl"),
+    OCEAN("ocean", "محيطي", "Océan", "Ocean"),
+    VIOLET("violet", "بنفسجي", "Violet", "Violet"),
+    AMBER("amber", "كهرماني", "Ambre", "Amber");
+
+    fun label(lang: AppLanguage): String = when (lang) {
+        AppLanguage.ARABIC -> labelAr
+        AppLanguage.FRENCH -> labelFr
+        AppLanguage.ENGLISH -> labelEn
+    }
+
+    companion object {
+        fun fromCode(code: String?): WidgetTheme =
+            entries.firstOrNull { it.code == code } ?: FOLLOW_APP
+    }
+}
+
+enum class WidgetShape(
+    val code: String,
+    val cornerRadiusDp: Float,
+    val labelAr: String,
+    val labelFr: String,
+    val labelEn: String
+) {
+    SQUARE("square", 8f, "مربع", "Carré", "Square"),
+    ROUNDED("rounded", 22f, "دائري ناعم", "Arrondi", "Rounded"),
+    PILL("pill", 36f, "دائري بارز", "Pilule", "Pill");
+
+    fun label(lang: AppLanguage): String = when (lang) {
+        AppLanguage.ARABIC -> labelAr
+        AppLanguage.FRENCH -> labelFr
+        AppLanguage.ENGLISH -> labelEn
+    }
+
+    companion object {
+        fun fromCode(code: String?): WidgetShape =
+            entries.firstOrNull { it.code == code } ?: ROUNDED
+    }
+}
+
+enum class WidgetOpacity(
+    val code: String,
+    val alphaFactor: Float,
+    val labelAr: String,
+    val labelFr: String,
+    val labelEn: String
+) {
+    SOLID("solid", 1.0f, "معتم", "Opaque", "Solid"),
+    SOFT("soft", 0.88f, "ناعم", "Doux", "Soft"),
+    GLASS("glass", 0.72f, "شفاف زجاجي", "Verre", "Glass");
+
+    fun label(lang: AppLanguage): String = when (lang) {
+        AppLanguage.ARABIC -> labelAr
+        AppLanguage.FRENCH -> labelFr
+        AppLanguage.ENGLISH -> labelEn
+    }
+
+    companion object {
+        fun fromCode(code: String?): WidgetOpacity =
+            entries.firstOrNull { it.code == code } ?: SOLID
+    }
+}
+
+data class WidgetAppearance(
+    val theme: WidgetTheme = WidgetTheme.FOLLOW_APP,
+    val shape: WidgetShape = WidgetShape.ROUNDED,
+    val opacity: WidgetOpacity = WidgetOpacity.SOLID
+)
+
 /**
  * Lightweight, offline-first cache for Daraja Android home-screen widgets.
  * Stores strictly non-sensitive display fields ONLY — never passwords, PINs,
@@ -202,6 +280,9 @@ object DarajaWidgetSnapshotStore {
     private const val KEY_MEALS_JSON = "meals_json"
     private const val KEY_MEALS_LOADED = "meals_loaded"
     private const val KEY_LATEST_GRADE_JSON = "latest_grade_json"
+    private const val KEY_WIDGET_THEME = "widget_theme"
+    private const val KEY_WIDGET_SHAPE = "widget_shape"
+    private const val KEY_WIDGET_OPACITY = "widget_opacity"
 
     private val ALGIERS_TZ: TimeZone = TimeZone.getTimeZone("Africa/Algiers")
 
@@ -217,6 +298,29 @@ object DarajaWidgetSnapshotStore {
     fun getLastUpdatedMs(context: Context): Long =
         prefs(context).getLong(KEY_LAST_UPDATED_MS, 0L)
 
+    fun getWidgetAppearance(context: Context): WidgetAppearance {
+        val store = prefs(context)
+        return WidgetAppearance(
+            theme = WidgetTheme.fromCode(store.getString(KEY_WIDGET_THEME, WidgetTheme.FOLLOW_APP.code)),
+            shape = WidgetShape.fromCode(store.getString(KEY_WIDGET_SHAPE, WidgetShape.ROUNDED.code)),
+            opacity = WidgetOpacity.fromCode(store.getString(KEY_WIDGET_OPACITY, WidgetOpacity.SOLID.code))
+        )
+    }
+
+    fun updateWidgetAppearance(
+        context: Context,
+        theme: WidgetTheme,
+        shape: WidgetShape,
+        opacity: WidgetOpacity
+    ) {
+        prefs(context).edit()
+            .putString(KEY_WIDGET_THEME, theme.code)
+            .putString(KEY_WIDGET_SHAPE, shape.code)
+            .putString(KEY_WIDGET_OPACITY, opacity.code)
+            .apply()
+        broadcastRefreshAll(context)
+    }
+
     fun updateLanguage(context: Context, language: AppLanguage) {
         prefs(context).edit()
             .putString(KEY_LANG, language.code)
@@ -225,10 +329,17 @@ object DarajaWidgetSnapshotStore {
     }
 
     fun clearOnLogout(context: Context) {
-        val currentLang = prefs(context).getString(KEY_LANG, AppLanguage.ARABIC.code)
-        prefs(context).edit()
+        val store = prefs(context)
+        val currentLang = store.getString(KEY_LANG, AppLanguage.ARABIC.code)
+        val currentTheme = store.getString(KEY_WIDGET_THEME, WidgetTheme.FOLLOW_APP.code)
+        val currentShape = store.getString(KEY_WIDGET_SHAPE, WidgetShape.ROUNDED.code)
+        val currentOpacity = store.getString(KEY_WIDGET_OPACITY, WidgetOpacity.SOLID.code)
+        store.edit()
             .clear()
             .putString(KEY_LANG, currentLang ?: AppLanguage.ARABIC.code)
+            .putString(KEY_WIDGET_THEME, currentTheme ?: WidgetTheme.FOLLOW_APP.code)
+            .putString(KEY_WIDGET_SHAPE, currentShape ?: WidgetShape.ROUNDED.code)
+            .putString(KEY_WIDGET_OPACITY, currentOpacity ?: WidgetOpacity.SOLID.code)
             .putBoolean(KEY_LOGGED_IN, false)
             .apply()
         broadcastRefreshAll(context)

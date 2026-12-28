@@ -61,8 +61,10 @@ import android.provider.Settings
 import androidx.compose.material.icons.rounded.AlarmOn
 import androidx.compose.material.icons.rounded.BatteryChargingFull
 import com.example.R
+import androidx.compose.material.icons.rounded.Widgets
 import com.example.ui.components.Daraja3DPngIcon
 import com.example.ui.components.DarajaClayStyle
+import com.example.ui.components.WidgetCustomizationDialog
 import com.example.ui.components.darajaSectionReveal
 import com.example.ui.components.darajaTactile
 import androidx.compose.animation.core.Animatable
@@ -183,6 +185,8 @@ fun SettingsScreen(
     var showWhatsNewSheet by remember { mutableStateOf(false) }
     var showAccentSheet by remember { mutableStateOf(false) }
     var showSoundSheet by remember { mutableStateOf(false) }
+    var showWidgetCustomizationDialog by remember { mutableStateOf(false) }
+    var widgetAppearanceTick by remember { mutableStateOf(0) }
     val settingsContext = androidx.compose.ui.platform.LocalContext.current
     val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     val appVersionInfo = remember(settingsContext) {
@@ -1113,6 +1117,86 @@ fun SettingsScreen(
                         modifier = Modifier.size(22.dp)
                     )
                 }
+
+                HorizontalDivider(
+                    modifier = Modifier.padding(start = 54.dp),
+                    thickness = 0.5.dp,
+                    color = palette.border.copy(alpha = if (palette.isDark) 0.65f else 0.55f)
+                )
+
+                // تخصيص الـ Widgets (اللون / الشكل / الشفافية)
+                val currentWidgetAppearance = remember(settingsContext, widgetAppearanceTick) {
+                    com.example.widgets.DarajaWidgetSnapshotStore.getWidgetAppearance(settingsContext)
+                }
+                val widgetSummary = "${currentWidgetAppearance.theme.label(lang)} • ${currentWidgetAppearance.shape.label(lang)} • ${currentWidgetAppearance.opacity.label(lang)}"
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .clickable { showWidgetCustomizationDialog = true }
+                        .padding(vertical = 4.dp)
+                        .testTag("settings_widget_customize_row"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(42.dp)
+                                .clip(RoundedCornerShape(13.dp))
+                                .background(
+                                    Brush.verticalGradient(
+                                        if (palette.isDark) {
+                                            listOf(Color(0xFF1D6F52), Color(0xFF0F3B2B))
+                                        } else {
+                                            listOf(Color(0xFF24B47E), Color(0xFF0F6A4A))
+                                        }
+                                    )
+                                )
+                                .border(
+                                    1.dp,
+                                    Color.White.copy(alpha = if (palette.isDark) 0.20f else 0.45f),
+                                    RoundedCornerShape(13.dp)
+                                )
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Widgets,
+                                contentDescription = null,
+                                tint = Color(0xFFECFDF5),
+                                modifier = Modifier.size(21.dp)
+                            )
+                        }
+                        Column {
+                            Text(
+                                text = when (lang) {
+                                    AppLanguage.ARABIC -> "تخصيص الـ Widgets"
+                                    AppLanguage.FRENCH -> "Personnaliser les widgets"
+                                    AppLanguage.ENGLISH -> "Customize Widgets"
+                                },
+                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                                color = palette.ink
+                            )
+                            Text(
+                                text = widgetSummary,
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                color = palette.muted,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
+                        contentDescription = null,
+                        tint = palette.muted,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
             }
         }
 
@@ -1718,6 +1802,14 @@ fun SettingsScreen(
                     // No browser or Telegram client installed
                 }
             }
+        )
+    }
+
+    if (showWidgetCustomizationDialog) {
+        WidgetCustomizationDialog(
+            lang = lang,
+            onDismiss = { showWidgetCustomizationDialog = false },
+            onApplied = { widgetAppearanceTick += 1 }
         )
     }
 

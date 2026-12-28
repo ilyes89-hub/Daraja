@@ -1,6 +1,15 @@
 package com.example.widgets
 
 import android.content.Context
+import android.content.res.Configuration
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RectF
+import android.graphics.Shader
 import android.view.View
 import android.widget.RemoteViews
 import com.example.R
@@ -8,11 +17,405 @@ import com.example.i18n.AppLanguage
 import com.example.i18n.BidiText
 
 /**
+ * Exact high-contrast color specification shared between the home-screen `RemoteViews`
+ * bitmap renderer and the in-app Settings live preview card.
+ */
+data class WidgetThemeSpec(
+    val isLight: Boolean,
+    val bgTop: Int,
+    val bgBottom: Int,
+    val borderTop: Int,
+    val borderBottom: Int,
+    val surfaceFill: Int,
+    val surfaceBorder: Int,
+    val primary: Int,
+    val accent: Int,
+    val text: Int,
+    val muted: Int,
+    val bookedBg: Int,
+    val bookedFg: Int,
+    val warnBg: Int,
+    val warnFg: Int,
+    val neutralBg: Int,
+    val neutralFg: Int,
+    val logoBgTop: Int,
+    val logoBgBottom: Int,
+    val logoDiamond: Int
+)
+
+/**
  * Shared RemoteViews rendering utilities for all 5 Daraja home-screen widgets.
- * Localizes strings strictly from the saved app language (AR / FR / EN) and safely
- * handles empty, offline, and logged-out states without throwing or leaving blank views.
+ * Generates lightweight rounded gradient + highlight-border Bitmaps matching the
+ * user's chosen theme, corner shape, and opacity, and renders the iconic Daraja
+ * 3-bar + glowing diamond emblem prominently in every widget header.
  */
 object DarajaWidgetRenderer {
+
+    fun resolveThemeSpec(context: Context, theme: WidgetTheme): WidgetThemeSpec {
+        val effectiveTheme = if (theme == WidgetTheme.FOLLOW_APP) {
+            val nightMode = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
+            if (nightMode == Configuration.UI_MODE_NIGHT_YES) WidgetTheme.OBSIDIAN else WidgetTheme.PEARL
+        } else {
+            theme
+        }
+        return when (effectiveTheme) {
+            WidgetTheme.PEARL, WidgetTheme.FOLLOW_APP -> WidgetThemeSpec(
+                isLight = true,
+                bgTop = 0xFFFCFFFD.toInt(),
+                bgBottom = 0xFFEEF6F2.toInt(),
+                borderTop = 0xFFFFFFFF.toInt(),
+                borderBottom = 0xFFC2D8CE.toInt(),
+                surfaceFill = 0xFFE2EFE9.toInt(),
+                surfaceBorder = 0xFFD0E3D9.toInt(),
+                primary = 0xFF0D5C3D.toInt(),
+                accent = 0xFF10B981.toInt(),
+                text = 0xFF0C241A.toInt(),
+                muted = 0xFF4B6A5D.toInt(),
+                bookedBg = 0xFFD3F1E2.toInt(),
+                bookedFg = 0xFF0A5A3A.toInt(),
+                warnBg = 0xFFFCECCF.toInt(),
+                warnFg = 0xFF8A4F00.toInt(),
+                neutralBg = 0xFFE2ECE7.toInt(),
+                neutralFg = 0xFF4B6A5D.toInt(),
+                logoBgTop = 0xFF19875D.toInt(),
+                logoBgBottom = 0xFF0A4A31.toInt(),
+                logoDiamond = 0xFFA7F3D0.toInt()
+            )
+            WidgetTheme.EMERALD -> WidgetThemeSpec(
+                isLight = false,
+                bgTop = 0xFF116143.toInt(),
+                bgBottom = 0xFF082E20.toInt(),
+                borderTop = 0x666EE7B7.toInt(),
+                borderBottom = 0x2610B981.toInt(),
+                surfaceFill = 0x38051A12.toInt(),
+                surfaceBorder = 0x386EE7B7.toInt(),
+                primary = 0xFF6EE7B7.toInt(),
+                accent = 0xFF34D399.toInt(),
+                text = 0xFFECFDF5.toInt(),
+                muted = 0xFFB8E2D0.toInt(),
+                bookedBg = 0x4D34D399.toInt(),
+                bookedFg = 0xFFA7F3D0.toInt(),
+                warnBg = 0x4DF59E0B.toInt(),
+                warnFg = 0xFFFDE68A.toInt(),
+                neutralBg = 0x33FFFFFF.toInt(),
+                neutralFg = 0xFFD1FAE5.toInt(),
+                logoBgTop = 0xFF209B6C.toInt(),
+                logoBgBottom = 0xFF0C4C34.toInt(),
+                logoDiamond = 0xFFA7F3D0.toInt()
+            )
+            WidgetTheme.OBSIDIAN -> WidgetThemeSpec(
+                isLight = false,
+                bgTop = 0xFF11231B.toInt(),
+                bgBottom = 0xFF07110D.toInt(),
+                borderTop = 0x5534D399.toInt(),
+                borderBottom = 0x261F3D31.toInt(),
+                surfaceFill = 0xFF10251C.toInt(),
+                surfaceBorder = 0xFF1E3E31.toInt(),
+                primary = 0xFF34D399.toInt(),
+                accent = 0xFF10B981.toInt(),
+                text = 0xFFECFDF5.toInt(),
+                muted = 0xFF98B8AA.toInt(),
+                bookedBg = 0xFF123A2A.toInt(),
+                bookedFg = 0xFF6EE7B7.toInt(),
+                warnBg = 0xFF3B2A10.toInt(),
+                warnFg = 0xFFFCD34D.toInt(),
+                neutralBg = 0xFF162F25.toInt(),
+                neutralFg = 0xFF98B8AA.toInt(),
+                logoBgTop = 0xFF1D7A56.toInt(),
+                logoBgBottom = 0xFF0C3B29.toInt(),
+                logoDiamond = 0xFF6EE7B7.toInt()
+            )
+            WidgetTheme.OCEAN -> WidgetThemeSpec(
+                isLight = false,
+                bgTop = 0xFF112A46.toInt(),
+                bgBottom = 0xFF071525.toInt(),
+                borderTop = 0x5538BDF8.toInt(),
+                borderBottom = 0x260EA5E9.toInt(),
+                surfaceFill = 0xFF12304D.toInt(),
+                surfaceBorder = 0xFF1F4B73.toInt(),
+                primary = 0xFF38BDF8.toInt(),
+                accent = 0xFF22D3EE.toInt(),
+                text = 0xFFF0F9FF.toInt(),
+                muted = 0xFF9FC3DC.toInt(),
+                bookedBg = 0xFF0E3D4E.toInt(),
+                bookedFg = 0xFF67E8F9.toInt(),
+                warnBg = 0xFF3D2E11.toInt(),
+                warnFg = 0xFFFCD34D.toInt(),
+                neutralBg = 0xFF173654.toInt(),
+                neutralFg = 0xFF9FC3DC.toInt(),
+                logoBgTop = 0xFF0284C7.toInt(),
+                logoBgBottom = 0xFF0C4A6E.toInt(),
+                logoDiamond = 0xFF67E8F9.toInt()
+            )
+            WidgetTheme.VIOLET -> WidgetThemeSpec(
+                isLight = false,
+                bgTop = 0xFF281845.toInt(),
+                bgBottom = 0xFF120B23.toInt(),
+                borderTop = 0x55C4B5FD.toInt(),
+                borderBottom = 0x268B5CF6.toInt(),
+                surfaceFill = 0xFF2E1D4E.toInt(),
+                surfaceBorder = 0xFF472F75.toInt(),
+                primary = 0xFFC4B5FD.toInt(),
+                accent = 0xFFA78BFA.toInt(),
+                text = 0xFFF5F3FF.toInt(),
+                muted = 0xFFB8AAD9.toInt(),
+                bookedBg = 0xFF2E215E.toInt(),
+                bookedFg = 0xFFDDD6FE.toInt(),
+                warnBg = 0xFF422719.toInt(),
+                warnFg = 0xFFFCD34D.toInt(),
+                neutralBg = 0xFF352459.toInt(),
+                neutralFg = 0xFFB8AAD9.toInt(),
+                logoBgTop = 0xFF7C3AED.toInt(),
+                logoBgBottom = 0xFF4C1D95.toInt(),
+                logoDiamond = 0xFFDDD6FE.toInt()
+            )
+            WidgetTheme.AMBER -> WidgetThemeSpec(
+                isLight = false,
+                bgTop = 0xFF282420.toInt(),
+                bgBottom = 0xFF14110E.toInt(),
+                borderTop = 0x55FBBF24.toInt(),
+                borderBottom = 0x26D97706.toInt(),
+                surfaceFill = 0xFF302A23.toInt(),
+                surfaceBorder = 0xFF4A4035.toInt(),
+                primary = 0xFFFBBF24.toInt(),
+                accent = 0xFFF59E0B.toInt(),
+                text = 0xFFFFFBEB.toInt(),
+                muted = 0xFFC7BAA8.toInt(),
+                bookedBg = 0xFF1A3A2C.toInt(),
+                bookedFg = 0xFF6EE7B7.toInt(),
+                warnBg = 0xFF473110.toInt(),
+                warnFg = 0xFFFDE68A.toInt(),
+                neutralBg = 0xFF3A332B.toInt(),
+                neutralFg = 0xFFC7BAA8.toInt(),
+                logoBgTop = 0xFFD97706.toInt(),
+                logoBgBottom = 0xFF78350F.toInt(),
+                logoDiamond = 0xFFFDE68A.toInt()
+            )
+        }
+    }
+
+    private fun applyAlpha(color: Int, factor: Float): Int {
+        val baseAlpha = Color.alpha(color)
+        val outAlpha = (baseAlpha * factor).toInt().coerceIn(0, 255)
+        return Color.argb(outAlpha, Color.red(color), Color.green(color), Color.blue(color))
+    }
+
+    private fun emeraldPillRes(spec: WidgetThemeSpec): Int =
+        if (spec.isLight) R.drawable.widget_pill_emerald_light else R.drawable.widget_pill_emerald_dark
+
+    private fun amberPillRes(spec: WidgetThemeSpec): Int =
+        if (spec.isLight) R.drawable.widget_pill_amber_light else R.drawable.widget_pill_amber_dark
+
+    private fun mutedPillRes(spec: WidgetThemeSpec): Int =
+        if (spec.isLight) R.drawable.widget_pill_muted_light else R.drawable.widget_pill_muted_dark
+
+    private fun renderCardBackgroundBitmap(
+        context: Context,
+        spec: WidgetThemeSpec,
+        shape: WidgetShape,
+        opacity: WidgetOpacity,
+        widthDp: Float,
+        heightDp: Float
+    ): Bitmap? = try {
+        val scale = context.resources.displayMetrics.density.coerceIn(1.0f, 2.0f)
+        val w = (widthDp * scale).toInt().coerceIn(160, 720)
+        val h = (heightDp * scale).toInt().coerceIn(100, 420)
+        val radius = (shape.cornerRadiusDp * scale).coerceAtMost(minOf(w, h) * 0.44f)
+        val strokePx = (1.25f * scale).coerceAtLeast(1.5f)
+        val inset = strokePx / 2f
+
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        val rect = RectF(inset, inset, w - inset, h - inset)
+
+        val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = LinearGradient(
+                0f, 0f, w.toFloat() * 0.85f, h.toFloat(),
+                applyAlpha(spec.bgTop, opacity.alphaFactor),
+                applyAlpha(spec.bgBottom, opacity.alphaFactor),
+                Shader.TileMode.CLAMP
+            )
+        }
+        canvas.drawRoundRect(rect, radius, radius, fillPaint)
+
+        // Subtle top luminous ambient wash for frosted depth
+        val sheenPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = LinearGradient(
+                0f, 0f, 0f, h * 0.48f,
+                Color.argb(if (spec.isLight) 42 else 22, 255, 255, 255),
+                Color.TRANSPARENT,
+                Shader.TileMode.CLAMP
+            )
+        }
+        canvas.drawRoundRect(rect, radius, radius, sheenPaint)
+
+        val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = strokePx
+            shader = LinearGradient(
+                0f, 0f, w.toFloat(), h.toFloat(),
+                spec.borderTop,
+                spec.borderBottom,
+                Shader.TileMode.CLAMP
+            )
+        }
+        canvas.drawRoundRect(rect, radius, radius, borderPaint)
+        bmp
+    } catch (_: OutOfMemoryError) {
+        null
+    } catch (_: Exception) {
+        null
+    }
+
+    private fun renderSurfaceBitmap(
+        context: Context,
+        fillColor: Int,
+        borderColor: Int,
+        cornerDp: Float,
+        opacityFactor: Float,
+        widthDp: Float = 260f,
+        heightDp: Float = 76f
+    ): Bitmap? = try {
+        val scale = context.resources.displayMetrics.density.coerceIn(1.0f, 1.75f)
+        val w = (widthDp * scale).toInt().coerceIn(120, 560)
+        val h = (heightDp * scale).toInt().coerceIn(56, 220)
+        val radius = (cornerDp * scale).coerceAtMost(minOf(w, h) * 0.36f)
+        val strokePx = (1.0f * scale).coerceAtLeast(1f)
+        val inset = strokePx / 2f
+
+        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        val rect = RectF(inset, inset, w - inset, h - inset)
+
+        val fillAlpha = if (opacityFactor < 0.85f) (opacityFactor + 0.10f).coerceAtMost(1f) else 1f
+        val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = applyAlpha(fillColor, fillAlpha)
+        }
+        canvas.drawRoundRect(rect, radius, radius, fillPaint)
+
+        val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = strokePx
+            color = borderColor
+        }
+        canvas.drawRoundRect(rect, radius, radius, borderPaint)
+        bmp
+    } catch (_: OutOfMemoryError) {
+        null
+    } catch (_: Exception) {
+        null
+    }
+
+    private fun renderBrandEmblemBitmap(
+        context: Context,
+        spec: WidgetThemeSpec,
+        sizeDp: Float = 28f
+    ): Bitmap? = try {
+        val scale = context.resources.displayMetrics.density.coerceIn(1.5f, 3.0f)
+        val size = (sizeDp * scale).toInt().coerceIn(48, 112)
+        val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        val s = size.toFloat()
+
+        // Rounded squircle tile
+        val bgRect = RectF(s * 0.03f, s * 0.03f, s * 0.97f, s * 0.97f)
+        val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = LinearGradient(
+                0f, 0f, s, s,
+                spec.logoBgTop,
+                spec.logoBgBottom,
+                Shader.TileMode.CLAMP
+            )
+        }
+        canvas.drawRoundRect(bgRect, s * 0.28f, s * 0.28f, bgPaint)
+
+        // Subtle glass rim highlight
+        val rimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = (s * 0.035f).coerceAtLeast(1.2f)
+            color = Color.argb(95, 255, 255, 255)
+        }
+        canvas.drawRoundRect(bgRect, s * 0.28f, s * 0.28f, rimPaint)
+
+        // Soft glowing diamond accent above Step 1
+        val dx = s * 0.29f
+        val dy = s * 0.30f
+        val dr = s * 0.095f
+        val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = applyAlpha(spec.logoDiamond, 0.32f)
+        }
+        canvas.drawCircle(dx, dy, dr * 1.45f, glowPaint)
+
+        val diamond = Path().apply {
+            moveTo(dx, dy - dr)
+            lineTo(dx + dr, dy)
+            lineTo(dx, dy + dr)
+            lineTo(dx - dr, dy)
+            close()
+        }
+        val diamondPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = spec.logoDiamond }
+        canvas.drawPath(diamond, diamondPaint)
+
+        // 3 ascending stepped bars
+        val barRx = s * 0.055f
+        val bottom = s * 0.78f
+        val bar1 = RectF(s * 0.20f, s * 0.60f, s * 0.37f, bottom)
+        val bar2 = RectF(s * 0.415f, s * 0.45f, s * 0.585f, bottom)
+        val bar3 = RectF(s * 0.63f, s * 0.26f, s * 0.80f, bottom)
+
+        canvas.drawRoundRect(bar1, barRx, barRx, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.argb(185, 236, 253, 245)
+        })
+        canvas.drawRoundRect(bar2, barRx, barRx, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.argb(225, 236, 253, 245)
+        })
+        canvas.drawRoundRect(bar3, barRx, barRx, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+        })
+        bmp
+    } catch (_: OutOfMemoryError) {
+        null
+    } catch (_: Exception) {
+        null
+    }
+
+    private fun applyBaseTheme(
+        context: Context,
+        views: RemoteViews,
+        spec: WidgetThemeSpec,
+        appearance: WidgetAppearance,
+        widthDp: Float,
+        heightDp: Float,
+        surfaceIds: List<Int> = emptyList(),
+        surfaceBorderOverride: Int? = null
+    ) {
+        renderCardBackgroundBitmap(
+            context = context,
+            spec = spec,
+            shape = appearance.shape,
+            opacity = appearance.opacity,
+            widthDp = widthDp,
+            heightDp = heightDp
+        )?.let { views.setImageViewBitmap(R.id.widget_bg_image, it) }
+
+        renderBrandEmblemBitmap(context, spec)?.let {
+            views.setImageViewBitmap(R.id.widget_brand_logo, it)
+        }
+
+        if (surfaceIds.isNotEmpty()) {
+            val innerCorner = (appearance.shape.cornerRadiusDp * 0.65f).coerceIn(6f, 20f)
+            val surfBmp = renderSurfaceBitmap(
+                context = context,
+                fillColor = spec.surfaceFill,
+                borderColor = surfaceBorderOverride ?: spec.surfaceBorder,
+                cornerDp = innerCorner,
+                opacityFactor = appearance.opacity.alphaFactor
+            )
+            if (surfBmp != null) {
+                surfaceIds.forEach { id -> views.setImageViewBitmap(id, surfBmp) }
+            }
+        }
+    }
 
     private fun syncPrompt(lang: AppLanguage): String = when (lang) {
         AppLanguage.ARABIC -> "افتح درجة للمزامنة"
@@ -77,8 +480,28 @@ object DarajaWidgetRenderer {
     fun renderNextExam(context: Context): RemoteViews {
         val lang = DarajaWidgetSnapshotStore.getLanguage(context)
         val loggedIn = DarajaWidgetSnapshotStore.isLoggedIn(context)
+        val appearance = DarajaWidgetSnapshotStore.getWidgetAppearance(context)
+        val spec = resolveThemeSpec(context, appearance.theme)
         val resolved = DarajaWidgetSnapshotStore.resolveNextExam(context)
         val views = RemoteViews(context.packageName, R.layout.widget_next_exam)
+
+        applyBaseTheme(
+            context = context,
+            views = views,
+            spec = spec,
+            appearance = appearance,
+            widthDp = 300f,
+            heightDp = 140f,
+            surfaceIds = listOf(R.id.widget_surface_bg_image, R.id.widget_empty_bg_image)
+        )
+
+        views.setTextColor(R.id.widget_exam_header, spec.muted)
+        views.setTextColor(R.id.widget_exam_title, spec.text)
+        views.setTextColor(R.id.widget_exam_datetime, spec.primary)
+        views.setTextColor(R.id.widget_exam_room, spec.muted)
+        views.setTextColor(R.id.widget_exam_empty, spec.muted)
+        views.setTextColor(R.id.widget_exam_badge, spec.bookedFg)
+        views.setInt(R.id.widget_exam_badge, "setBackgroundResource", emeraldPillRes(spec))
 
         views.setTextViewText(
             R.id.widget_exam_header,
@@ -98,7 +521,7 @@ object DarajaWidgetRenderer {
 
         if (resolved == null) {
             views.setViewVisibility(R.id.widget_exam_content, View.GONE)
-            views.setViewVisibility(R.id.widget_exam_empty, View.VISIBLE)
+            views.setViewVisibility(R.id.widget_exam_empty_wrap, View.VISIBLE)
             views.setTextViewText(
                 R.id.widget_exam_empty,
                 if (!loggedIn) {
@@ -114,7 +537,7 @@ object DarajaWidgetRenderer {
         } else {
             val exam = resolved.exam
             views.setViewVisibility(R.id.widget_exam_content, View.VISIBLE)
-            views.setViewVisibility(R.id.widget_exam_empty, View.GONE)
+            views.setViewVisibility(R.id.widget_exam_empty_wrap, View.GONE)
             views.setTextViewText(R.id.widget_exam_title, exam.localizedTitle(lang))
 
             val timePart = listOf(exam.startTime.take(5), exam.endTime.take(5))
@@ -169,8 +592,30 @@ object DarajaWidgetRenderer {
     fun renderTimetable(context: Context): RemoteViews {
         val lang = DarajaWidgetSnapshotStore.getLanguage(context)
         val loggedIn = DarajaWidgetSnapshotStore.isLoggedIn(context)
+        val appearance = DarajaWidgetSnapshotStore.getWidgetAppearance(context)
+        val spec = resolveThemeSpec(context, appearance.theme)
         val resolved = DarajaWidgetSnapshotStore.resolveTodayTimetable(context)
         val views = RemoteViews(context.packageName, R.layout.widget_timetable)
+
+        applyBaseTheme(
+            context = context,
+            views = views,
+            spec = spec,
+            appearance = appearance,
+            widthDp = 300f,
+            heightDp = 140f,
+            surfaceIds = listOf(R.id.widget_surface_bg_image, R.id.widget_empty_bg_image)
+        )
+
+        views.setTextColor(R.id.widget_timetable_header, spec.muted)
+        views.setTextColor(R.id.widget_timetable_title, spec.text)
+        views.setTextColor(R.id.widget_timetable_meta, spec.primary)
+        views.setTextColor(R.id.widget_timetable_next1, spec.muted)
+        views.setTextColor(R.id.widget_timetable_next2, spec.muted)
+        views.setTextColor(R.id.widget_timetable_empty, spec.muted)
+        views.setTextColor(R.id.widget_timetable_day_pill, spec.bookedFg)
+        views.setInt(R.id.widget_timetable_day_pill, "setBackgroundResource", emeraldPillRes(spec))
+        views.setInt(R.id.widget_timetable_accent_bar, "setBackgroundColor", spec.accent)
 
         views.setTextViewText(
             R.id.widget_timetable_header,
@@ -193,7 +638,7 @@ object DarajaWidgetRenderer {
         val primary = resolved?.primaryClass
         if (resolved == null || primary == null) {
             views.setViewVisibility(R.id.widget_timetable_content, View.GONE)
-            views.setViewVisibility(R.id.widget_timetable_empty, View.VISIBLE)
+            views.setViewVisibility(R.id.widget_timetable_empty_wrap, View.VISIBLE)
             views.setTextViewText(
                 R.id.widget_timetable_empty,
                 if (!loggedIn) {
@@ -209,7 +654,7 @@ object DarajaWidgetRenderer {
             views.setTextViewText(R.id.widget_timetable_day_pill, "—")
         } else {
             views.setViewVisibility(R.id.widget_timetable_content, View.VISIBLE)
-            views.setViewVisibility(R.id.widget_timetable_empty, View.GONE)
+            views.setViewVisibility(R.id.widget_timetable_empty_wrap, View.GONE)
             views.setTextViewText(
                 R.id.widget_timetable_day_pill,
                 dayLabel(resolved.targetDayId, lang).ifBlank { "—" }
@@ -260,8 +705,26 @@ object DarajaWidgetRenderer {
 
     fun renderMealStatus(context: Context): RemoteViews {
         val lang = DarajaWidgetSnapshotStore.getLanguage(context)
+        val appearance = DarajaWidgetSnapshotStore.getWidgetAppearance(context)
+        val spec = resolveThemeSpec(context, appearance.theme)
         val status = DarajaWidgetSnapshotStore.resolveTodayMealStatus(context)
         val views = RemoteViews(context.packageName, R.layout.widget_meal_status)
+
+        applyBaseTheme(
+            context = context,
+            views = views,
+            spec = spec,
+            appearance = appearance,
+            widthDp = 240f,
+            heightDp = 140f,
+            surfaceIds = listOf(R.id.widget_surface_bg_image)
+        )
+
+        views.setTextColor(R.id.widget_meal_header, spec.muted)
+        views.setTextColor(R.id.widget_meal_date, spec.muted)
+        views.setTextColor(R.id.widget_meal_periods, spec.text)
+        views.setTextColor(R.id.widget_meal_sub, spec.muted)
+        views.setInt(R.id.widget_meal_icon, "setColorFilter", spec.primary)
 
         views.setTextViewText(
             R.id.widget_meal_header,
@@ -275,8 +738,8 @@ object DarajaWidgetRenderer {
 
         when (status.state) {
             WidgetMealState.BOOKED -> {
-                views.setInt(R.id.widget_meal_pill, "setBackgroundResource", R.drawable.widget_pill_emerald)
-                views.setTextColor(R.id.widget_meal_pill, context.getColor(R.color.daraja_widget_status_booked_fg))
+                views.setInt(R.id.widget_meal_pill, "setBackgroundResource", emeraldPillRes(spec))
+                views.setTextColor(R.id.widget_meal_pill, spec.bookedFg)
                 views.setTextViewText(
                     R.id.widget_meal_pill,
                     when (lang) {
@@ -299,8 +762,8 @@ object DarajaWidgetRenderer {
                 }
             }
             WidgetMealState.NOT_BOOKED -> {
-                views.setInt(R.id.widget_meal_pill, "setBackgroundResource", R.drawable.widget_pill_amber)
-                views.setTextColor(R.id.widget_meal_pill, context.getColor(R.color.daraja_widget_status_warn_fg))
+                views.setInt(R.id.widget_meal_pill, "setBackgroundResource", amberPillRes(spec))
+                views.setTextColor(R.id.widget_meal_pill, spec.warnFg)
                 views.setTextViewText(
                     R.id.widget_meal_pill,
                     when (lang) {
@@ -328,8 +791,8 @@ object DarajaWidgetRenderer {
                 )
             }
             WidgetMealState.UNAVAILABLE, WidgetMealState.LOGGED_OUT -> {
-                views.setInt(R.id.widget_meal_pill, "setBackgroundResource", R.drawable.widget_pill_muted)
-                views.setTextColor(R.id.widget_meal_pill, context.getColor(R.color.daraja_widget_muted))
+                views.setInt(R.id.widget_meal_pill, "setBackgroundResource", mutedPillRes(spec))
+                views.setTextColor(R.id.widget_meal_pill, spec.neutralFg)
                 views.setTextViewText(
                     R.id.widget_meal_pill,
                     when (lang) {
@@ -357,8 +820,26 @@ object DarajaWidgetRenderer {
     fun renderCountdown(context: Context): RemoteViews {
         val lang = DarajaWidgetSnapshotStore.getLanguage(context)
         val loggedIn = DarajaWidgetSnapshotStore.isLoggedIn(context)
+        val appearance = DarajaWidgetSnapshotStore.getWidgetAppearance(context)
+        val spec = resolveThemeSpec(context, appearance.theme)
         val resolved = DarajaWidgetSnapshotStore.resolveNextExam(context)
         val views = RemoteViews(context.packageName, R.layout.widget_exam_countdown)
+
+        applyBaseTheme(
+            context = context,
+            views = views,
+            spec = spec,
+            appearance = appearance,
+            widthDp = 160f,
+            heightDp = 160f,
+            surfaceIds = listOf(R.id.widget_surface_bg_image),
+            surfaceBorderOverride = spec.accent
+        )
+
+        views.setTextColor(R.id.widget_countdown_header, spec.muted)
+        views.setTextColor(R.id.widget_countdown_number, spec.primary)
+        views.setTextColor(R.id.widget_countdown_unit, spec.muted)
+        views.setTextColor(R.id.widget_countdown_module, spec.text)
 
         views.setTextViewText(
             R.id.widget_countdown_header,
@@ -431,8 +912,25 @@ object DarajaWidgetRenderer {
     fun renderLatestGrade(context: Context): RemoteViews {
         val lang = DarajaWidgetSnapshotStore.getLanguage(context)
         val loggedIn = DarajaWidgetSnapshotStore.isLoggedIn(context)
+        val appearance = DarajaWidgetSnapshotStore.getWidgetAppearance(context)
+        val spec = resolveThemeSpec(context, appearance.theme)
         val grade = DarajaWidgetSnapshotStore.resolveLatestGrade(context)
         val views = RemoteViews(context.packageName, R.layout.widget_latest_grade)
+
+        applyBaseTheme(
+            context = context,
+            views = views,
+            spec = spec,
+            appearance = appearance,
+            widthDp = 240f,
+            heightDp = 140f,
+            surfaceIds = listOf(R.id.widget_surface_bg_image, R.id.widget_empty_bg_image)
+        )
+
+        views.setTextColor(R.id.widget_grade_header, spec.muted)
+        views.setTextColor(R.id.widget_grade_module, spec.text)
+        views.setTextColor(R.id.widget_grade_denom, spec.muted)
+        views.setTextColor(R.id.widget_grade_empty, spec.muted)
 
         views.setTextViewText(
             R.id.widget_grade_header,
@@ -445,7 +943,7 @@ object DarajaWidgetRenderer {
 
         if (grade == null) {
             views.setViewVisibility(R.id.widget_grade_content, View.GONE)
-            views.setViewVisibility(R.id.widget_grade_empty, View.VISIBLE)
+            views.setViewVisibility(R.id.widget_grade_empty_wrap, View.VISIBLE)
             views.setTextViewText(
                 R.id.widget_grade_empty,
                 if (!loggedIn) {
@@ -461,7 +959,7 @@ object DarajaWidgetRenderer {
             views.setViewVisibility(R.id.widget_grade_status_pill, View.GONE)
         } else {
             views.setViewVisibility(R.id.widget_grade_content, View.VISIBLE)
-            views.setViewVisibility(R.id.widget_grade_empty, View.GONE)
+            views.setViewVisibility(R.id.widget_grade_empty_wrap, View.GONE)
             views.setViewVisibility(R.id.widget_grade_status_pill, View.VISIBLE)
 
             views.setTextViewText(R.id.widget_grade_score, BidiText.ltr(grade.scoreRaw))
@@ -469,13 +967,13 @@ object DarajaWidgetRenderer {
 
             val passed = grade.scoreNumeric >= 10.0
             if (passed) {
-                views.setInt(R.id.widget_grade_status_pill, "setBackgroundResource", R.drawable.widget_pill_emerald)
-                views.setTextColor(R.id.widget_grade_status_pill, context.getColor(R.color.daraja_widget_status_booked_fg))
-                views.setTextColor(R.id.widget_grade_score, context.getColor(R.color.daraja_widget_primary))
+                views.setInt(R.id.widget_grade_status_pill, "setBackgroundResource", emeraldPillRes(spec))
+                views.setTextColor(R.id.widget_grade_status_pill, spec.bookedFg)
+                views.setTextColor(R.id.widget_grade_score, spec.primary)
             } else {
-                views.setInt(R.id.widget_grade_status_pill, "setBackgroundResource", R.drawable.widget_pill_amber)
-                views.setTextColor(R.id.widget_grade_status_pill, context.getColor(R.color.daraja_widget_status_warn_fg))
-                views.setTextColor(R.id.widget_grade_score, context.getColor(R.color.daraja_widget_status_warn_fg))
+                views.setInt(R.id.widget_grade_status_pill, "setBackgroundResource", amberPillRes(spec))
+                views.setTextColor(R.id.widget_grade_status_pill, spec.warnFg)
+                views.setTextColor(R.id.widget_grade_score, spec.warnFg)
             }
 
             val badgeText = grade.sessionLabel.ifBlank {
