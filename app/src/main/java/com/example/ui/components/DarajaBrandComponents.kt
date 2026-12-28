@@ -78,8 +78,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.example.i18n.AppLanguage
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.LocalDarajaPalette
@@ -670,9 +668,9 @@ fun MiniStairsWave(
 }
 
 /**
- * Branded Automatic Slow-Network / Offline Wave Loader ("موجة الدرجات"):
- * - Shown automatically ONLY when the device is offline during a request
- *   or when a live API request takes longer than 1500ms.
+ * Centered frosted-glass slow-network / offline loader using the looping calligraphic
+ * [DarajaCalligraphicProgress] script (Arabic RTL `درجة` / Latin LTR `Daraja`), subtle wave bars,
+ * and a fullscreen translucent dimmed scrim (pairs with safe Android 12+ content blur in MainActivity).
  */
 @Composable
 fun DarajaSlowNetworkLoader(
@@ -680,12 +678,61 @@ fun DarajaSlowNetworkLoader(
     isOffline: Boolean = false,
     statusText: String? = null,
     subText: String? = null,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
-    if (!visible) return
     val palette = LocalDarajaPalette.current
     val lang = LocalAppLanguage.current
     val reducedMotion = rememberReducedMotion()
+
+    val overlayEasing = remember { CubicBezierEasing(0.22f, 1f, 0.36f, 1f) }
+    val overlayProgress = remember { Animatable(0f) }
+    val calligraphyProgress = remember { Animatable(if (reducedMotion) 1f else 0f) }
+    val calligraphyAlpha = remember { Animatable(1f) }
+    val scrimInteraction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+
+    LaunchedEffect(visible, reducedMotion) {
+        if (visible) {
+            if (reducedMotion) {
+                overlayProgress.snapTo(1f)
+            } else {
+                overlayProgress.animateTo(1f, tween(durationMillis = 220, easing = overlayEasing))
+            }
+        } else {
+            if (reducedMotion) {
+                overlayProgress.snapTo(0f)
+            } else {
+                overlayProgress.animateTo(0f, tween(durationMillis = 200, easing = overlayEasing))
+            }
+        }
+    }
+
+    // Seamless looping calligraphic stroke animation while loader is visible:
+    // draw 0->1 (1400ms) -> hold (320ms) -> fade out (260ms) -> gap (160ms) -> repeat
+    LaunchedEffect(visible, lang, reducedMotion) {
+        if (!visible) return@LaunchedEffect
+        if (reducedMotion) {
+            calligraphyProgress.snapTo(1f)
+            calligraphyAlpha.snapTo(1f)
+            return@LaunchedEffect
+        }
+        while (true) {
+            calligraphyProgress.snapTo(0f)
+            calligraphyAlpha.snapTo(1f)
+            calligraphyProgress.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = 1400, easing = FastOutSlowInEasing)
+            )
+            delay(320L)
+            calligraphyAlpha.animateTo(
+                targetValue = 0f,
+                animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing)
+            )
+            delay(160L)
+        }
+    }
+
+    if (!visible && overlayProgress.value <= 0.01f) return
 
     val resolvedStatus = statusText ?: if (isOffline) {
         when (lang) {
@@ -695,7 +742,7 @@ fun DarajaSlowNetworkLoader(
         }
     } else {
         when (lang) {
-            AppLanguage.ARABIC -> ""
+            AppLanguage.ARABIC -> "جارٍ التحميل..."
             AppLanguage.FRENCH -> "Chargement en cours"
             AppLanguage.ENGLISH -> "Loading data"
         }
@@ -714,139 +761,175 @@ fun DarajaSlowNetworkLoader(
         }
     }
 
-    val infinite = rememberInfiniteTransition(label = "wave_loader")
+    val infinite = rememberInfiniteTransition(label = "slow_loader_wave")
     val b1 by infinite.animateFloat(
         initialValue = 0.42f,
         targetValue = 1.0f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 680, easing = FastOutSlowInEasing),
+            animation = tween(durationMillis = 620, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse
         ),
-        label = "wave_b1"
+        label = "slow_wave_b1"
     )
     val b2 by infinite.animateFloat(
         initialValue = 0.42f,
         targetValue = 1.0f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 680, delayMillis = 150, easing = FastOutSlowInEasing),
+            animation = tween(durationMillis = 620, delayMillis = 130, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse
         ),
-        label = "wave_b2"
+        label = "slow_wave_b2"
     )
     val b3 by infinite.animateFloat(
         initialValue = 0.42f,
         targetValue = 1.0f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 680, delayMillis = 300, easing = FastOutSlowInEasing),
+            animation = tween(durationMillis = 620, delayMillis = 260, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse
         ),
-        label = "wave_b3"
-    )
-    val shadowScale by infinite.animateFloat(
-        initialValue = 0.78f,
-        targetValue = 1.08f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 900, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "wave_shadow"
+        label = "slow_wave_b3"
     )
 
+    val p = overlayProgress.value.coerceIn(0f, 1f)
+    val cardScale = 0.92f + 0.08f * p
+    val cardShape = RoundedCornerShape(28.dp)
+    val scrimColor = if (palette.isDark) {
+        Color(0xFF05130D).copy(alpha = 0.56f * p)
+    } else {
+        Color(0xFF0B251B).copy(alpha = 0.30f * p)
+    }
+    val cardBgColor = if (palette.isDark) {
+        Color(0xFF0D2018).copy(alpha = 0.92f)
+    } else {
+        Color(0xFFFCFFFD).copy(alpha = 0.94f)
+    }
+    val cardBorderBrush = if (palette.isDark) {
+        Brush.linearGradient(
+            colors = listOf(
+                Color(0xFF34D399).copy(alpha = 0.38f),
+                Color(0xFF34D399).copy(alpha = 0.14f),
+                Color.White.copy(alpha = 0.08f)
+            )
+        )
+    } else {
+        Brush.linearGradient(
+            colors = listOf(
+                Color.White.copy(alpha = 0.98f),
+                Color(0xFFD1FAE5).copy(alpha = 0.80f),
+                Color(0xFF0D5C3D).copy(alpha = 0.14f)
+            )
+        )
+    }
     val waveBrush = Brush.verticalGradient(
-        colors = listOf(Color(0xFF6FD49B), Color(0xFF1B6B4A))
+        colors = listOf(Color(0xFF34D399), Color(0xFF0F6A4A))
     )
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .fillMaxSize()
+            .background(scrimColor)
+            .clickable(
+                interactionSource = scrimInteraction,
+                indication = null,
+                enabled = true,
+                onClick = {}
+            )
+            .padding(horizontal = 24.dp)
+            .testTag("slow_network_wave_loader")
     ) {
-        Surface(
-            color = palette.surface.copy(alpha = if (palette.isDark) 0.94f else 0.95f),
-            shape = RoundedCornerShape(30.dp),
-            border = BorderStroke(1.dp, palette.border),
-            shadowElevation = 18.dp,
+        Box(
             modifier = Modifier
-                .widthIn(max = 268.dp)
-                .fillMaxWidth(0.84f)
-                .testTag("slow_network_wave_loader")
+                .wrapContentSize()
+                .widthIn(max = 296.dp)
+                .graphicsLayer {
+                    alpha = p
+                    scaleX = cardScale
+                    scaleY = cardScale
+                }
+                .shadow(
+                    elevation = 20.dp,
+                    shape = cardShape,
+                    ambientColor = Color(0xFF10B981).copy(alpha = 0.30f),
+                    spotColor = Color(0xFF0B5239).copy(alpha = if (palette.isDark) 0.50f else 0.22f)
+                )
+                .clip(cardShape)
+                .background(cardBgColor)
+                .border(BorderStroke(1.dp, cardBorderBrush), cardShape)
         ) {
-            Box(modifier = Modifier.fillMaxWidth()) {
-                IconButton(
-                    onClick = onDismiss,
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(6.dp)
+            IconButton(
+                onClick = onDismiss,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(6.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Close,
+                    contentDescription = "Close",
+                    tint = palette.muted,
+                    modifier = Modifier.size(19.dp)
+                )
+            }
+
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier
+                    .wrapContentSize()
+                    .padding(horizontal = 26.dp, vertical = 26.dp)
+            ) {
+                // Looping calligraphic Daraja script matching active app language (RTL Arabic / LTR Latin)
+                DarajaCalligraphicProgress(
+                    progress = calligraphyProgress.value,
+                    isArabic = lang == AppLanguage.ARABIC,
+                    modifier = Modifier.graphicsLayer {
+                        alpha = calligraphyAlpha.value.coerceIn(0f, 1f)
+                    }
+                )
+
+                // Subtle compact wave bars underneath calligraphy
+                Row(
+                    verticalAlignment = Alignment.Bottom,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    modifier = Modifier.height(22.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Close,
-                        contentDescription = "Close",
-                        tint = palette.muted,
-                        modifier = Modifier.size(20.dp)
+                    Box(
+                        modifier = Modifier
+                            .width(5.dp)
+                            .height((9f * (if (reducedMotion) 1f else b1)).coerceAtLeast(4f).dp)
+                            .clip(RoundedCornerShape(3.dp))
+                            .background(waveBrush)
+                    )
+                    Box(
+                        modifier = Modifier
+                            .width(5.dp)
+                            .height((15f * (if (reducedMotion) 1f else b2)).coerceAtLeast(6f).dp)
+                            .clip(RoundedCornerShape(3.dp))
+                            .background(waveBrush)
+                    )
+                    Box(
+                        modifier = Modifier
+                            .width(5.dp)
+                            .height((21f * (if (reducedMotion) 1f else b3)).coerceAtLeast(8f).dp)
+                            .clip(RoundedCornerShape(3.dp))
+                            .background(waveBrush)
                     )
                 }
 
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 24.dp, vertical = 28.dp)
-                ) {
-                    // 3 rising gradient wave bars (14.dp wide, 20 / 34 / 48.dp)
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Row(
-                            verticalAlignment = Alignment.Bottom,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.height(52.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .width(14.dp)
-                                    .height((20f * (if (reducedMotion) 1f else b1)).coerceAtLeast(10f).dp)
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .background(waveBrush)
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .width(14.dp)
-                                    .height((34f * (if (reducedMotion) 1f else b2)).coerceAtLeast(14f).dp)
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .background(waveBrush)
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .width(14.dp)
-                                    .height((48f * (if (reducedMotion) 1f else b3)).coerceAtLeast(18f).dp)
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .background(waveBrush)
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(10.dp))
-                        // Breathing ground shadow
-                        Box(
-                            modifier = Modifier
-                                .width(66.dp * (if (reducedMotion) 1f else shadowScale))
-                                .height(6.dp)
-                                .clip(RoundedCornerShape(999.dp))
-                                .background(Color(0xFF1B6B4A).copy(alpha = if (palette.isDark) 0.36f else 0.18f))
-                        )
-                    }
-
-                    if (resolvedStatus.isNotBlank()) {
-                        Text(
-                            text = resolvedStatus,
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                            color = palette.ink,
-                            textAlign = TextAlign.Center
-                        )
-                    }
+                if (resolvedStatus.isNotBlank()) {
                     Text(
-                        text = resolvedSub,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = palette.muted,
+                        text = resolvedStatus,
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                        color = palette.ink,
                         textAlign = TextAlign.Center
                     )
                 }
+                Text(
+                    text = resolvedSub,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.muted,
+                    textAlign = TextAlign.Center
+                )
             }
         }
     }

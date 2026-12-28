@@ -14,6 +14,9 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
@@ -66,6 +69,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -424,7 +428,7 @@ fun DarajaRootApp(
         }
     }
 
-    // Automatic Slow-Network / Offline Wave Loader ("موجة الدرجات"):
+    // Automatic Slow-Network / Offline Loader:
     // Triggered ONLY when offline during a live request, or when a request exceeds 1500ms.
     val isAnyRequestActive = uiState.isSigningIn ||
         uiState.isLoading ||
@@ -495,7 +499,30 @@ fun DarajaRootApp(
         LocalTactileFeedbackEnabled provides tactileFeedbackEnabled,
         LocalThemeWaveTrigger provides handleThemeWaveTrigger
     ) {
+    val isSlowLoaderVisible = showAutoSlowLoader && !showSplash
+    val reducedMotion = com.example.ui.components.rememberReducedMotion()
+    val backdropBlurRadius by animateDpAsState(
+        targetValue = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && isSlowLoaderVisible && !reducedMotion) {
+            10.dp
+        } else {
+            0.dp
+        },
+        animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+        label = "slow_loader_backdrop_blur"
+    )
+
     DarajaAmbientBackground {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .then(
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && backdropBlurRadius > 0.1.dp) {
+                        Modifier.blur(backdropBlurRadius)
+                    } else {
+                        Modifier
+                    }
+                )
+        ) {
         val boundaryError = uiState.globalErrorBoundaryMessage
         val showEntryMorph = boundaryError == null &&
             !(uiState.activeSubScreen == DarajaSubScreen.SERVER_CONTRACT_AUDIT && !uiState.isLoggedIn) &&
@@ -863,6 +890,8 @@ fun DarajaRootApp(
             )
         }
 
+        }
+
         // Global Language-Switch Transition Overlay (AR / FR / EN)
         DarajaLanguageTransitionOverlay(
             visible = langOverlayVisible,
@@ -872,17 +901,18 @@ fun DarajaRootApp(
                 .zIndex(120f)
         )
 
-        // Automatic Slow-Network / Offline Wave Loader
-        Box(modifier = Modifier.zIndex(110f)) {
-            DarajaSlowNetworkLoader(
-                visible = showAutoSlowLoader && !showSplash,
-                isOffline = isAutoLoaderOffline,
-                onDismiss = {
-                    dismissedLoaderForCurrentRequest = true
-                    showAutoSlowLoader = false
-                }
-            )
-        }
+        // Automatic Slow-Network / Offline Calligraphic Loader (outside blurred content box)
+        DarajaSlowNetworkLoader(
+            visible = isSlowLoaderVisible,
+            isOffline = isAutoLoaderOffline,
+            onDismiss = {
+                dismissedLoaderForCurrentRequest = true
+                showAutoSlowLoader = false
+            },
+            modifier = Modifier
+                .fillMaxSize()
+                .zIndex(110f)
+        )
 
         // First-Login Biometric Lock Opt-In Dialog
         if (uiState.showBiometricOptInDialog && !showSplash && uiState.isLoggedIn) {
