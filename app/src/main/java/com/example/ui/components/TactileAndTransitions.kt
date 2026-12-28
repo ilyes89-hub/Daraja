@@ -9,6 +9,7 @@ import android.view.SoundEffectConstants
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -65,6 +66,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
@@ -92,6 +94,8 @@ import com.example.i18n.AppLanguage
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.LocalDarajaPalette
 import kotlin.math.hypot
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /**
  * Shared silky easing matching the Pearl-Mint / Obsidian-Emerald design system.
@@ -184,29 +188,58 @@ fun rememberDarajaTactileController(): DarajaTactileController {
 }
 
 /**
- * Tactile press visual modifier: springs down to 0.965f with a subtle 2.dp vertical dip.
+ * Real-feel tactile press visual modifier:
+ * - Fast 70ms ease-out depression to `0.945f` with subtle `+2.dp` vertical press sink
+ * - Soft luminous specular sheen wash across the top surface on press (GPU `drawWithContent`)
+ * - Snappy physical spring rebound (`MediumBouncy`, `stiffness = 520f`) on release
+ * - Respects `rememberReducedMotion()`
  */
 fun Modifier.darajaTactileScale(
     interactionSource: MutableInteractionSource,
-    pressedScale: Float = 0.965f,
+    pressedScale: Float = 0.945f,
     pressedOffsetY: Dp = 2.dp
 ): Modifier = composed {
     val isPressed by interactionSource.collectIsPressedAsState()
+    val reducedMotion = rememberReducedMotion()
     val scale by animateFloatAsState(
-        targetValue = if (isPressed) pressedScale else 1f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMedium
-        ),
+        targetValue = when {
+            reducedMotion -> 1f
+            isPressed -> pressedScale
+            else -> 1f
+        },
+        animationSpec = if (isPressed) {
+            tween(durationMillis = 70, easing = FastOutSlowInEasing)
+        } else {
+            spring(
+                dampingRatio = Spring.DampingRatioMediumBouncy,
+                stiffness = 520f
+            )
+        },
         label = "daraja_tactile_scale"
     )
     val dip by animateFloatAsState(
-        targetValue = if (isPressed) 1f else 0f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioNoBouncy,
-            stiffness = Spring.StiffnessMedium
-        ),
+        targetValue = when {
+            reducedMotion -> 0f
+            isPressed -> 1f
+            else -> 0f
+        },
+        animationSpec = if (isPressed) {
+            tween(durationMillis = 70, easing = FastOutSlowInEasing)
+        } else {
+            spring(
+                dampingRatio = Spring.DampingRatioMediumBouncy,
+                stiffness = 520f
+            )
+        },
         label = "daraja_tactile_dip"
+    )
+    val sheenAlpha by animateFloatAsState(
+        targetValue = if (isPressed) 1f else 0f,
+        animationSpec = tween(
+            durationMillis = if (isPressed) 70 else 180,
+            easing = FastOutSlowInEasing
+        ),
+        label = "daraja_tactile_sheen"
     )
     this
         .graphicsLayer {
@@ -214,17 +247,34 @@ fun Modifier.darajaTactileScale(
             scaleY = scale
             translationY = (pressedOffsetY * dip).toPx()
         }
+        .drawWithContent {
+            drawContent()
+            if (sheenAlpha > 0.005f) {
+                drawRect(
+                    brush = Brush.verticalGradient(
+                        colors = listOf(
+                            Color.White.copy(alpha = 0.22f * sheenAlpha),
+                            Color.White.copy(alpha = 0.06f * sheenAlpha),
+                            Color.Transparent
+                        ),
+                        startY = 0f,
+                        endY = size.height * 0.62f
+                    )
+                )
+            }
+        }
 }
 
 /**
- * Complete tactile click modifier:
- * - Spring press physics (`scale = 0.965f`, `translationY = 2.dp`)
+ * Complete real-feel tactile click modifier:
+ * - Fast 70ms ease-out press sink (`scale = 0.945f`, `translationY = 2.dp`) + specular sheen wash
+ * - Snappy physical spring rebound (`MediumBouncy`, `stiffness = 520f`) on release
  * - Real Android haptic feedback (`HapticFeedbackType.TextHandleMove`) + soft click sound (`SoundEffectConstants.CLICK`)
  * - Automatically gated by `LocalTactileFeedbackEnabled` ("الصوت والاهتزاز اللمسي" in Settings)
  */
 fun Modifier.darajaTactile(
     enabled: Boolean = true,
-    pressedScale: Float = 0.96f,
+    pressedScale: Float = 0.945f,
     pressedOffsetY: Dp = 2.dp,
     playSound: Boolean = true,
     rippleColor: Color = Color.Unspecified,
@@ -617,50 +667,122 @@ fun GlassLanguageDropdownButton(
 }
 
 /**
- * Spatial transition wrapper:
- * coordinated 260ms fadeIn/fadeOut + RTL-aware subtle horizontal slide (±18.dp) + gentle scale (0.965f -> 1f)
- * using CubicBezierEasing(0.22f, 1f, 0.36f, 1f).
+ * Signature frosted spatial depth page transition for tabs & sub-screens:
+ * - Outgoing screen recedes softly backward (`scale: 1f -> 0.955f`, `alpha: 1f -> 0.72f`, subtle RTL-aware drift)
+ * - Incoming screen rises smoothly into focus (`translationY: 22.dp -> 0.dp`, RTL-aware `translationX: ±14.dp -> 0.dp`,
+ *   `scale: 0.955f -> 1f`, `alpha: 0f -> 1f`) over `340ms` using `DarajaSpatialEasing`
+ * - Respects `rememberReducedMotion()`
  */
 @Composable
-fun <T> SpatialScreenTransition(
+fun <T> DarajaSpatialPageTransition(
     targetState: T,
     modifier: Modifier = Modifier,
     contentKey: (T) -> Any? = { it },
     content: @Composable (T) -> Unit
 ) {
+    val reducedMotion = rememberReducedMotion()
     val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    val slidePx = with(LocalDensity.current) { 18.dp.roundToPx() }
-    val enterOffsetX = if (isRtl) -slidePx else slidePx
-    val exitOffsetX = if (isRtl) slidePx else -slidePx
+    val density = LocalDensity.current
+    val slideXPx = with(density) { 14.dp.roundToPx() }
+    val slideYPx = with(density) { 22.dp.roundToPx() }
+    val exitDriftPx = with(density) { 10.dp.roundToPx() }
+    val enterOffsetX = if (isRtl) -slideXPx else slideXPx
+    val exitOffsetX = if (isRtl) exitDriftPx else -exitDriftPx
 
     AnimatedContent(
         targetState = targetState,
         modifier = modifier,
         contentKey = contentKey,
         transitionSpec = {
-            (fadeIn(animationSpec = tween(durationMillis = 260, easing = DarajaSpatialEasing)) +
-                slideInHorizontally(
-                    animationSpec = tween(durationMillis = 320, easing = DarajaSpatialEasing),
-                    initialOffsetX = { enterOffsetX }
-                ) +
-                scaleIn(
-                    initialScale = 0.965f,
-                    animationSpec = tween(durationMillis = 320, easing = DarajaSpatialEasing)
-                ))
-                .togetherWith(
-                    fadeOut(animationSpec = tween(durationMillis = 260, easing = DarajaSpatialEasing)) +
-                        slideOutHorizontally(
+            if (reducedMotion) {
+                fadeIn(animationSpec = tween(durationMillis = 120))
+                    .togetherWith(fadeOut(animationSpec = tween(durationMillis = 90)))
+            } else {
+                (fadeIn(animationSpec = tween(durationMillis = 300, easing = DarajaSpatialEasing)) +
+                    slideInVertically(
+                        animationSpec = tween(durationMillis = 340, easing = DarajaSpatialEasing),
+                        initialOffsetY = { slideYPx }
+                    ) +
+                    slideInHorizontally(
+                        animationSpec = tween(durationMillis = 340, easing = DarajaSpatialEasing),
+                        initialOffsetX = { enterOffsetX }
+                    ) +
+                    scaleIn(
+                        initialScale = 0.955f,
+                        animationSpec = tween(durationMillis = 340, easing = DarajaSpatialEasing)
+                    ))
+                    .togetherWith(
+                        fadeOut(
                             animationSpec = tween(durationMillis = 260, easing = DarajaSpatialEasing),
-                            targetOffsetX = { exitOffsetX / 2 }
+                            targetAlpha = 0.72f
                         ) +
-                        scaleOut(
-                            targetScale = 0.985f,
-                            animationSpec = tween(durationMillis = 260, easing = DarajaSpatialEasing)
-                        )
-                )
+                            slideOutHorizontally(
+                                animationSpec = tween(durationMillis = 260, easing = DarajaSpatialEasing),
+                                targetOffsetX = { exitOffsetX }
+                            ) +
+                            scaleOut(
+                                targetScale = 0.955f,
+                                animationSpec = tween(durationMillis = 260, easing = DarajaSpatialEasing)
+                            )
+                    )
+            }
         },
-        label = "daraja_spatial_screen_transition"
+        label = "daraja_spatial_page_transition"
     ) { state ->
         content(state)
+    }
+}
+
+@Composable
+fun <T> SpatialScreenTransition(
+    targetState: T,
+    modifier: Modifier = Modifier,
+    contentKey: (T) -> Any? = { it },
+    content: @Composable (T) -> Unit
+) = DarajaSpatialPageTransition(
+    targetState = targetState,
+    modifier = modifier,
+    contentKey = contentKey,
+    content = content
+)
+
+/**
+ * Lightweight staggered section reveal modifier for cards inside opened sub-screens:
+ * `translationY: 12.dp -> 0.dp`, `alpha: 0f -> 1f`, `320ms` (`DarajaSpatialEasing`), staggered `32ms` per index.
+ * Respects `rememberReducedMotion()`.
+ */
+fun Modifier.darajaSectionReveal(
+    index: Int,
+    enabled: Boolean = true
+): Modifier = composed {
+    val reducedMotion = rememberReducedMotion()
+    val shouldAnimate = enabled && !reducedMotion
+    val progress = remember(index, shouldAnimate) { Animatable(if (shouldAnimate) 0f else 1f) }
+    LaunchedEffect(shouldAnimate) {
+        if (!shouldAnimate) {
+            progress.snapTo(1f)
+            return@LaunchedEffect
+        }
+        delay((index.coerceAtLeast(0) * 32L).coerceAtMost(320L))
+        progress.animateTo(1f, tween(durationMillis = 320, easing = DarajaSpatialEasing))
+    }
+    this.graphicsLayer {
+        val v = progress.value.coerceIn(0f, 1f)
+        alpha = v
+        translationY = (1f - v) * 12.dp.toPx()
+    }
+}
+
+@Composable
+fun DarajaSectionReveal(
+    index: Int,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    content: @Composable () -> Unit
+) {
+    androidx.compose.foundation.layout.Box(
+        modifier = modifier.darajaSectionReveal(index = index, enabled = enabled)
+    ) {
+        content()
     }
 }

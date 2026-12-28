@@ -60,6 +60,8 @@ import android.os.PowerManager
 import android.provider.Settings
 import androidx.compose.material.icons.rounded.AlarmOn
 import androidx.compose.material.icons.rounded.BatteryChargingFull
+import com.example.ui.components.DarajaClayStyle
+import com.example.ui.components.darajaSectionReveal
 import com.example.ui.components.darajaTactile
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
@@ -303,7 +305,9 @@ fun SettingsScreen(
             shape = RoundedCornerShape(24.dp),
             color = palette.surface.copy(alpha = if (palette.isDark) 0.92f else 0.96f),
             border = BorderStroke(1.dp, palette.border.copy(alpha = if (palette.isDark) 0.85f else 0.9f)),
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier
+                .fillMaxWidth()
+                .darajaSectionReveal(index = 0)
         ) {
             Column(
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 13.dp),
@@ -323,8 +327,7 @@ fun SettingsScreen(
                 ) {
                     com.example.ui.components.Daraja3DIconBadge(
                         icon = Icons.Rounded.Badge,
-                        topColor = Color(0xFF34C77B),
-                        bottomColor = Color(0xFF157A4B),
+                        style = DarajaClayStyle.EMERALD_CLAY,
                         size = 42.dp,
                         cornerRadius = 13.dp,
                         iconSize = 21.dp,
@@ -374,8 +377,7 @@ fun SettingsScreen(
                     ) {
                         com.example.ui.components.Daraja3DIconBadge(
                             icon = Icons.Rounded.Fingerprint,
-                            topColor = Color(0xFF2DD4BF),
-                            bottomColor = Color(0xFF0F766E),
+                            style = DarajaClayStyle.MINT_TEAL_CLAY,
                             size = 42.dp,
                             cornerRadius = 13.dp,
                             iconSize = 21.dp,
@@ -422,8 +424,7 @@ fun SettingsScreen(
                 ) {
                     com.example.ui.components.Daraja3DIconBadge(
                         icon = Icons.Rounded.Lock,
-                        topColor = Color(0xFFA77BFF),
-                        bottomColor = Color(0xFF6B3FD1),
+                        style = DarajaClayStyle.SILVER_CLAY,
                         size = 42.dp,
                         cornerRadius = 13.dp,
                         iconSize = 20.dp,
@@ -548,8 +549,7 @@ fun SettingsScreen(
                     ) {
                         com.example.ui.components.Daraja3DIconBadge(
                             icon = Icons.Rounded.Shield,
-                            topColor = Color(0xFF3FA9F5),
-                            bottomColor = Color(0xFF1865B5),
+                            style = DarajaClayStyle.SILVER_CLAY,
                             size = 42.dp,
                             cornerRadius = 13.dp,
                             iconSize = 20.dp,
@@ -595,8 +595,7 @@ fun SettingsScreen(
                 ) {
                     com.example.ui.components.Daraja3DIconBadge(
                         icon = Icons.AutoMirrored.Rounded.Logout,
-                        topColor = Color(0xFFFB7185),
-                        bottomColor = Color(0xFFBE2F4A),
+                        style = DarajaClayStyle.SILVER_CLAY,
                         size = 42.dp,
                         cornerRadius = 13.dp,
                         iconSize = 20.dp,
@@ -638,7 +637,9 @@ fun SettingsScreen(
             shape = RoundedCornerShape(24.dp),
             color = palette.surface.copy(alpha = if (palette.isDark) 0.92f else 0.96f),
             border = BorderStroke(1.dp, palette.border.copy(alpha = if (palette.isDark) 0.85f else 0.9f)),
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier
+                .fillMaxWidth()
+                .darajaSectionReveal(index = 1)
         ) {
             Column(
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 13.dp),
@@ -657,8 +658,7 @@ fun SettingsScreen(
                     ) {
                         com.example.ui.components.Daraja3DIconBadge(
                             icon = Icons.Rounded.Notifications,
-                            topColor = Color(0xFFFFA94D),
-                            bottomColor = Color(0xFFD96B16),
+                            style = DarajaClayStyle.EMERALD_CLAY,
                             size = 42.dp,
                             cornerRadius = 13.dp,
                             iconSize = 21.dp,
@@ -737,8 +737,7 @@ fun SettingsScreen(
                     ) {
                         com.example.ui.components.Daraja3DIconBadge(
                             icon = Icons.Rounded.VolumeUp,
-                            topColor = Color(0xFF3FA9F5),
-                            bottomColor = Color(0xFF1865B5),
+                            style = DarajaClayStyle.SILVER_CLAY,
                             size = 42.dp,
                             cornerRadius = 13.dp,
                             iconSize = 21.dp,
@@ -796,8 +795,7 @@ fun SettingsScreen(
                 ) {
                     com.example.ui.components.Daraja3DIconBadge(
                         icon = Icons.Rounded.BatteryChargingFull,
-                        topColor = if (allPermsReady) Color(0xFF34D399) else Color(0xFFFBBF24),
-                        bottomColor = if (allPermsReady) Color(0xFF047857) else Color(0xFFD97706),
+                        style = if (allPermsReady) DarajaClayStyle.EMERALD_CLAY else DarajaClayStyle.SILVER_CLAY,
                         size = 42.dp,
                         cornerRadius = 13.dp,
                         iconSize = 21.dp,
@@ -862,7 +860,9 @@ fun SettingsScreen(
             shape = RoundedCornerShape(24.dp),
             color = palette.surface.copy(alpha = if (palette.isDark) 0.92f else 0.96f),
             border = BorderStroke(1.dp, palette.border.copy(alpha = if (palette.isDark) 0.85f else 0.9f)),
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier
+                .fillMaxWidth()
+                .darajaSectionReveal(index = 2)
         ) {
             Column(
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 13.dp),
@@ -893,8 +893,7 @@ fun SettingsScreen(
                     ) {
                         com.example.ui.components.Daraja3DIconBadge(
                             icon = Icons.Rounded.DarkMode,
-                            topColor = Color(0xFF6366F1),
-                            bottomColor = Color(0xFF3730A3),
+                            style = DarajaClayStyle.EMERALD_CLAY,
                             size = 42.dp,
                             cornerRadius = 13.dp,
                             iconSize = 21.dp,
@@ -1000,8 +999,7 @@ fun SettingsScreen(
                     ) {
                         com.example.ui.components.Daraja3DIconBadge(
                             icon = Icons.Rounded.VolumeUp,
-                            topColor = palette.greenLight,
-                            bottomColor = palette.greenDark,
+                            style = DarajaClayStyle.MINT_TEAL_CLAY,
                             size = 42.dp,
                             cornerRadius = 13.dp,
                             iconSize = 21.dp,
@@ -1056,8 +1054,7 @@ fun SettingsScreen(
                     ) {
                         com.example.ui.components.Daraja3DIconBadge(
                             icon = Icons.Rounded.Language,
-                            topColor = Color(0xFF38BDF8),
-                            bottomColor = Color(0xFF0369A1),
+                            style = DarajaClayStyle.SILVER_CLAY,
                             size = 42.dp,
                             cornerRadius = 13.dp,
                             iconSize = 21.dp,
@@ -1116,8 +1113,7 @@ fun SettingsScreen(
                     ) {
                         com.example.ui.components.Daraja3DIconBadge(
                             icon = Icons.Rounded.Palette,
-                            topColor = Color(0xFFFB7185),
-                            bottomColor = Color(0xFFBE2F4A),
+                            style = DarajaClayStyle.EMERALD_CLAY,
                             size = 42.dp,
                             cornerRadius = 13.dp,
                             iconSize = 21.dp,
@@ -1175,7 +1171,9 @@ fun SettingsScreen(
             shape = RoundedCornerShape(24.dp),
             color = palette.surface.copy(alpha = if (palette.isDark) 0.92f else 0.96f),
             border = BorderStroke(1.dp, palette.border.copy(alpha = if (palette.isDark) 0.85f else 0.9f)),
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier
+                .fillMaxWidth()
+                .darajaSectionReveal(index = 3)
         ) {
             Column(
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 13.dp),
@@ -1195,8 +1193,7 @@ fun SettingsScreen(
                 ) {
                     com.example.ui.components.Daraja3DIconBadge(
                         icon = Icons.Rounded.PictureAsPdf,
-                        topColor = Color(0xFFFB7185),
-                        bottomColor = Color(0xFFBE2F4A),
+                        style = DarajaClayStyle.SILVER_CLAY,
                         size = 42.dp,
                         cornerRadius = 13.dp,
                         iconSize = 21.dp,
@@ -1242,8 +1239,7 @@ fun SettingsScreen(
                 ) {
                     com.example.ui.components.Daraja3DIconBadge(
                         icon = Icons.Rounded.School,
-                        topColor = Color(0xFF34C77B),
-                        bottomColor = Color(0xFF157A4B),
+                        style = DarajaClayStyle.EMERALD_CLAY,
                         size = 42.dp,
                         cornerRadius = 13.dp,
                         iconSize = 21.dp,
@@ -1289,8 +1285,7 @@ fun SettingsScreen(
                 ) {
                     com.example.ui.components.Daraja3DIconBadge(
                         icon = Icons.Rounded.CalendarMonth,
-                        topColor = Color(0xFFA77BFF),
-                        bottomColor = Color(0xFF6B3FD1),
+                        style = DarajaClayStyle.MINT_TEAL_CLAY,
                         size = 42.dp,
                         cornerRadius = 13.dp,
                         iconSize = 21.dp,
@@ -1332,7 +1327,9 @@ fun SettingsScreen(
             shape = RoundedCornerShape(24.dp),
             color = palette.surface.copy(alpha = if (palette.isDark) 0.92f else 0.96f),
             border = BorderStroke(1.dp, palette.border.copy(alpha = if (palette.isDark) 0.85f else 0.9f)),
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier
+                .fillMaxWidth()
+                .darajaSectionReveal(index = 4)
         ) {
             Column(
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 13.dp),
@@ -1352,8 +1349,7 @@ fun SettingsScreen(
                 ) {
                     com.example.ui.components.Daraja3DIconBadge(
                         icon = Icons.Rounded.Feedback,
-                        topColor = Color(0xFFFFA94D),
-                        bottomColor = Color(0xFFD96B16),
+                        style = DarajaClayStyle.EMERALD_CLAY,
                         size = 42.dp,
                         cornerRadius = 13.dp,
                         iconSize = 20.dp,
@@ -1431,8 +1427,7 @@ fun SettingsScreen(
                 ) {
                     com.example.ui.components.Daraja3DIconBadge(
                         icon = Icons.AutoMirrored.Rounded.Send,
-                        topColor = Color(0xFF37AEE2),
-                        bottomColor = Color(0xFF1E96C8),
+                        style = DarajaClayStyle.TELEGRAM_BLUE_CLAY,
                         size = 42.dp,
                         cornerRadius = 13.dp,
                         iconSize = 20.dp,
@@ -2333,8 +2328,7 @@ private fun DarajaTelegramPreviewDialog(
                         }
                         com.example.ui.components.Daraja3DIconBadge(
                             icon = Icons.AutoMirrored.Rounded.Send,
-                            topColor = Color(0xFF37AEE2),
-                            bottomColor = Color(0xFF1E96C8),
+                            style = DarajaClayStyle.TELEGRAM_BLUE_CLAY,
                             size = 62.dp,
                             cornerRadius = 20.dp,
                             iconSize = 30.dp,

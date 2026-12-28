@@ -44,19 +44,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.tween
-import androidx.compose.runtime.LaunchedEffect
 import com.example.i18n.AppLanguage
 import com.example.ui.components.Daraja3DIconBadge
-import com.example.ui.components.DarajaSpatialEasing
+import com.example.ui.components.DarajaClayStyle
+import com.example.ui.components.darajaSectionReveal
 import com.example.ui.components.darajaTactileScale
 import com.example.ui.components.rememberDarajaTactileController
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.LocalDarajaPalette
 import com.example.ui.theme.LocalDarajaStrings
 import com.example.viewmodel.DarajaSubScreen
-import kotlinx.coroutines.delay
 
 /**
  * Other Services ("خدمات أخرى") screen holding the 4 secondary university service cards
@@ -149,9 +146,8 @@ fun OtherServicesScreen(
             // 1. Absences & Exclusions
             OtherServiceItemCard(
                 icon = Icons.Rounded.EventBusy,
-                badgeTopColor = Color(0xFFF97316),
-                badgeBottomColor = Color(0xFFDC2626),
-                borderColor = Color(0xFFF97316).copy(alpha = 0.28f),
+                clayStyle = DarajaClayStyle.SILVER_CLAY,
+                borderColor = palette.border,
                 title = when (lang) {
                     AppLanguage.ARABIC -> "الغيابات والإقصاءات"
                     AppLanguage.FRENCH -> "Absences & Exclusions"
@@ -170,8 +166,7 @@ fun OtherServicesScreen(
             // 2. Scholarship Assistant (E-MINHA)
             OtherServiceItemCard(
                 icon = Icons.Rounded.AccountBalanceWallet,
-                badgeTopColor = palette.greenLight,
-                badgeBottomColor = palette.greenDark,
+                clayStyle = DarajaClayStyle.EMERALD_CLAY,
                 borderColor = palette.green.copy(alpha = 0.28f),
                 backgroundColor = palette.greenSoft,
                 title = when (lang) {
@@ -192,9 +187,8 @@ fun OtherServicesScreen(
             // 3. My Registrations & PDF Transcript
             OtherServiceItemCard(
                 icon = Icons.Rounded.School,
-                badgeTopColor = Color(0xFF38BDF8),
-                badgeBottomColor = Color(0xFF0284C7),
-                borderColor = Color(0xFF0284C7).copy(alpha = 0.24f),
+                clayStyle = DarajaClayStyle.MINT_TEAL_CLAY,
+                borderColor = palette.border,
                 title = when (lang) {
                     AppLanguage.ARABIC -> "تسجيلاتي وكشف النقاط PDF"
                     AppLanguage.FRENCH -> "Mes inscriptions & Relevé PDF"
@@ -213,9 +207,8 @@ fun OtherServicesScreen(
             // 4. School / Enrollment Certificate PDF
             OtherServiceItemCard(
                 icon = Icons.Rounded.Description,
-                badgeTopColor = Color(0xFFFB7185),
-                badgeBottomColor = Color(0xFFBE2F4A),
-                borderColor = Color(0xFFFB7185).copy(alpha = 0.26f),
+                clayStyle = DarajaClayStyle.SILVER_CLAY,
+                borderColor = palette.border,
                 title = when (lang) {
                     AppLanguage.ARABIC -> "شهادة التسجيل / شهادة مدرسية PDF"
                     AppLanguage.FRENCH -> "Certificat de scolarité PDF"
@@ -237,8 +230,7 @@ fun OtherServicesScreen(
 @Composable
 private fun OtherServiceItemCard(
     icon: ImageVector,
-    badgeTopColor: Color,
-    badgeBottomColor: Color,
+    clayStyle: DarajaClayStyle,
     borderColor: Color,
     title: String,
     subtitle: String,
@@ -250,21 +242,13 @@ private fun OtherServiceItemCard(
     val palette = LocalDarajaPalette.current
     val tactile = rememberDarajaTactileController()
     val interactionSource = remember { MutableInteractionSource() }
-    val bloom = remember { Animatable(0f) }
-    LaunchedEffect(Unit) {
-        delay(staggerIndex * 45L)
-        bloom.animateTo(1f, tween(durationMillis = 420, easing = DarajaSpatialEasing))
-    }
 
     val shape = RoundedCornerShape(24.dp)
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .graphicsLayer {
-                alpha = bloom.value
-                translationY = (1f - bloom.value) * 24f
-            }
-            .darajaTactileScale(interactionSource, pressedScale = 0.965f, pressedOffsetY = 2.dp)
+            .darajaSectionReveal(index = staggerIndex)
+            .darajaTactileScale(interactionSource, pressedScale = 0.945f, pressedOffsetY = 2.dp)
             .shadow(
                 elevation = if (palette.isDark) 10.dp else 6.dp,
                 shape = shape,
@@ -289,8 +273,7 @@ private fun OtherServiceItemCard(
     ) {
         Daraja3DIconBadge(
             icon = icon,
-            topColor = badgeTopColor,
-            bottomColor = badgeBottomColor,
+            style = clayStyle,
             size = 54.dp,
             cornerRadius = 18.dp,
             iconSize = 26.dp,

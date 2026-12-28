@@ -297,8 +297,7 @@ fun ContextualPermissionDialog(
             ) {
                 Daraja3DIconBadge(
                     icon = icon,
-                    topColor = Color(0xFF34D399),
-                    bottomColor = Color(0xFF047857),
+                    style = DarajaClayStyle.EMERALD_CLAY,
                     size = 52.dp,
                     cornerRadius = 16.dp,
                     iconSize = 26.dp,
@@ -354,63 +353,171 @@ fun ContextualPermissionDialog(
 }
 
 /**
- * Reusable tactile, soft-3D layered colorful icon badge built purely in Compose
- * (rich vertical gradient fill + soft tinted drop shadow + 1dp bright top-edge inner highlight
- * + crisp white rounded vector icon inside).
+ * Unified Soft-3D Matte Clay + Frosted Glass icon palette variants (Emerald & Brushed Silver system).
+ */
+enum class DarajaClayStyle {
+    EMERALD_CLAY,
+    SILVER_CLAY,
+    MINT_TEAL_CLAY,
+    TELEGRAM_BLUE_CLAY,
+    CUSTOM
+}
+
+/**
+ * Reusable Soft-3D Matte Clay + Frosted Glass squircle icon badge built purely with Compose layers:
+ * - Matte multi-stop vertical gradient body (Emerald Clay / Silver Clay / Mint-Teal Clay / Telegram Blue-Silver)
+ * - Soft ambient emerald-tinted drop shadow
+ * - Bright top-left frosted bevel rim (`1.dp` stroke)
+ * - Subtle bottom clay cushion lip (`#062A1C @ 14%`) for pillowy 3D depth
+ * - Crisp frosted glyph inside
  */
 @Composable
 fun Daraja3DIconBadge(
     icon: ImageVector,
-    topColor: Color,
-    bottomColor: Color,
+    topColor: Color = Color(0xFF24B47E),
+    bottomColor: Color = Color(0xFF09442D),
     modifier: Modifier = Modifier,
     size: androidx.compose.ui.unit.Dp = 48.dp,
     cornerRadius: androidx.compose.ui.unit.Dp = 16.dp,
     iconSize: androidx.compose.ui.unit.Dp = 25.dp,
-    elevation: androidx.compose.ui.unit.Dp = 8.dp
+    elevation: androidx.compose.ui.unit.Dp = 8.dp,
+    style: DarajaClayStyle = DarajaClayStyle.CUSTOM,
+    iconTintOverride: Color? = null
 ) {
+    val palette = LocalDarajaPalette.current
+    val isDark = palette.isDark
     val shape = RoundedCornerShape(cornerRadius)
+
+    val fillColors = when (style) {
+        DarajaClayStyle.EMERALD_CLAY -> if (isDark) {
+            listOf(Color(0xFF1D6F52), Color(0xFF14533D), Color(0xFF0F3B2B))
+        } else {
+            listOf(Color(0xFF24B47E), Color(0xFF0F6A4A), Color(0xFF09442D))
+        }
+        DarajaClayStyle.SILVER_CLAY -> if (isDark) {
+            listOf(Color(0xFF1B332A), Color(0xFF162B23), Color(0xFF12231D))
+        } else {
+            listOf(Color(0xFFFFFFFF), Color(0xFFE8F0EC), Color(0xFFCFDCD6))
+        }
+        DarajaClayStyle.MINT_TEAL_CLAY -> if (isDark) {
+            listOf(Color(0xFF1C5E59), Color(0xFF124340), Color(0xFF0D302E))
+        } else {
+            listOf(Color(0xFF2BBF9E), Color(0xFF0F766E), Color(0xFF0A4F4A))
+        }
+        DarajaClayStyle.TELEGRAM_BLUE_CLAY -> if (isDark) {
+            listOf(Color(0xFF2B8EC0), Color(0xFF1D6F9A), Color(0xFF145273))
+        } else {
+            listOf(Color(0xFF42B7EA), Color(0xFF229ED9), Color(0xFF1577A8))
+        }
+        DarajaClayStyle.CUSTOM -> listOf(topColor, bottomColor)
+    }
+
+    val glyphTint = iconTintOverride ?: when (style) {
+        DarajaClayStyle.EMERALD_CLAY -> if (isDark) Color(0xFFECFDF5) else Color(0xFFF4FBF8)
+        DarajaClayStyle.SILVER_CLAY -> if (isDark) Color(0xFF34D399) else Color(0xFF0D5C3D)
+        DarajaClayStyle.MINT_TEAL_CLAY -> if (isDark) Color(0xFF99F6E4) else Color(0xFFF2FDFA)
+        DarajaClayStyle.TELEGRAM_BLUE_CLAY -> if (isDark) Color(0xFFE0F2FE) else Color.White
+        DarajaClayStyle.CUSTOM -> Color.White
+    }
+
+    val shadowTint = when (style) {
+        DarajaClayStyle.TELEGRAM_BLUE_CLAY -> Color(0xFF1577A8)
+        DarajaClayStyle.SILVER_CLAY -> if (isDark) Color(0xFF050F0B) else Color(0xFF0D5C3D)
+        DarajaClayStyle.EMERALD_CLAY -> Color(0xFF0D5C3D)
+        DarajaClayStyle.MINT_TEAL_CLAY -> Color(0xFF0F766E)
+        DarajaClayStyle.CUSTOM -> bottomColor
+    }
+    val shadowAlpha = when (style) {
+        DarajaClayStyle.SILVER_CLAY -> if (isDark) 0.40f else 0.14f
+        DarajaClayStyle.TELEGRAM_BLUE_CLAY -> if (isDark) 0.36f else 0.24f
+        else -> if (isDark) 0.38f else 0.20f
+    }
+
+    val rimBrush = when (style) {
+        DarajaClayStyle.SILVER_CLAY -> if (isDark) {
+            Brush.linearGradient(
+                colors = listOf(
+                    Color(0xFF6EE7B7).copy(alpha = 0.30f),
+                    Color.White.copy(alpha = 0.08f),
+                    Color.Transparent
+                )
+            )
+        } else {
+            Brush.linearGradient(
+                colors = listOf(
+                    Color.White.copy(alpha = 0.94f),
+                    Color.White.copy(alpha = 0.42f),
+                    Color(0xFF062A1C).copy(alpha = 0.06f)
+                )
+            )
+        }
+        DarajaClayStyle.TELEGRAM_BLUE_CLAY -> Brush.linearGradient(
+            colors = listOf(
+                Color.White.copy(alpha = if (isDark) 0.36f else 0.72f),
+                Color.White.copy(alpha = 0.14f),
+                Color.Transparent
+            )
+        )
+        else -> Brush.linearGradient(
+            colors = listOf(
+                if (isDark) Color(0xFF34D399).copy(alpha = 0.42f) else Color.White.copy(alpha = 0.78f),
+                Color.White.copy(alpha = if (isDark) 0.10f else 0.18f),
+                Color.Transparent
+            )
+        )
+    }
+
+    val topSheenAlpha = when (style) {
+        DarajaClayStyle.SILVER_CLAY -> if (isDark) 0.08f else 0.56f
+        else -> if (isDark) 0.14f else 0.22f
+    }
+    val bottomLipAlpha = if (isDark) 0.28f else 0.14f
+
     Box(
         modifier = modifier
             .size(size)
             .shadow(
-                elevation = elevation,
+                elevation = if (style == DarajaClayStyle.SILVER_CLAY && !isDark) (elevation * 0.75f).coerceAtLeast(3.dp) else elevation,
                 shape = shape,
-                ambientColor = bottomColor.copy(alpha = 0.44f),
-                spotColor = bottomColor.copy(alpha = 0.52f)
+                ambientColor = shadowTint.copy(alpha = shadowAlpha),
+                spotColor = shadowTint.copy(alpha = (shadowAlpha * 1.2f).coerceAtMost(0.50f))
             )
             .clip(shape)
             .background(
-                brush = Brush.verticalGradient(
-                    colors = listOf(topColor, bottomColor)
-                )
+                brush = Brush.verticalGradient(colors = fillColors)
             )
             .border(
-                border = BorderStroke(
-                    width = 1.dp,
-                    brush = Brush.verticalGradient(
-                        colors = listOf(
-                            Color.White.copy(alpha = 0.68f),
-                            Color.White.copy(alpha = 0.14f),
-                            Color.Transparent
-                        )
-                    )
-                ),
+                border = BorderStroke(width = 1.dp, brush = rimBrush),
                 shape = shape
             ),
         contentAlignment = Alignment.Center
     ) {
-        // Subtle inner top-edge sheen for tactile 3D glass depth
+        // Top-edge frosted clay specular sheen
         Box(
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .fillMaxWidth()
-                .height(size * 0.44f)
+                .height(size * 0.46f)
                 .background(
                     Brush.verticalGradient(
                         colors = listOf(
-                            Color.White.copy(alpha = 0.24f),
+                            Color.White.copy(alpha = topSheenAlpha),
                             Color.Transparent
+                        )
+                    )
+                )
+        )
+        // Subtle bottom clay cushion lip for pillowy 3D depth
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .height(size * 0.20f)
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            Color.Transparent,
+                            Color(0xFF062A1C).copy(alpha = bottomLipAlpha)
                         )
                     )
                 )
@@ -418,7 +525,7 @@ fun Daraja3DIconBadge(
         Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = Color.White,
+            tint = glyphTint,
             modifier = Modifier.size(iconSize)
         )
     }
@@ -1056,8 +1163,7 @@ private fun GitHubUpdateStatusCard(
                     ) {
                         Daraja3DIconBadge(
                             icon = Icons.Rounded.SystemUpdate,
-                            topColor = Color(0xFF3FA9F5),
-                            bottomColor = Color(0xFF1865B5),
+                            style = DarajaClayStyle.MINT_TEAL_CLAY,
                             size = 42.dp,
                             cornerRadius = 14.dp,
                             iconSize = 21.dp,
@@ -1162,8 +1268,7 @@ private fun GitHubUpdateStatusCard(
                     ) {
                         Daraja3DIconBadge(
                             icon = Icons.Rounded.VerifiedUser,
-                            topColor = Color(0xFF34D399),
-                            bottomColor = Color(0xFF047857),
+                            style = DarajaClayStyle.EMERALD_CLAY,
                             size = 42.dp,
                             cornerRadius = 14.dp,
                             iconSize = 21.dp,
@@ -1268,8 +1373,7 @@ private fun GitHubUpdateStatusCard(
                     ) {
                         Daraja3DIconBadge(
                             icon = Icons.Rounded.Download,
-                            topColor = Color(0xFF34D399),
-                            bottomColor = Color(0xFF047857),
+                            style = DarajaClayStyle.EMERALD_CLAY,
                             size = 44.dp,
                             cornerRadius = 14.dp,
                             iconSize = 22.dp,
@@ -1551,8 +1655,7 @@ private fun GitHubUpdateStatusCard(
                 ) {
                     Daraja3DIconBadge(
                         icon = Icons.Rounded.VerifiedUser,
-                        topColor = Color(0xFF34D399),
-                        bottomColor = Color(0xFF047857),
+                        style = DarajaClayStyle.EMERALD_CLAY,
                         size = 42.dp,
                         cornerRadius = 14.dp,
                         iconSize = 21.dp,

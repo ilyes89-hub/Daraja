@@ -192,8 +192,7 @@ fun RegistrationsScreen(
             ) {
                 com.example.ui.components.Daraja3DIconBadge(
                     icon = Icons.Rounded.PictureAsPdf,
-                    topColor = Color(0xFFFB7185),
-                    bottomColor = Color(0xFFBE2F4A),
+                    style = com.example.ui.components.DarajaClayStyle.EMERALD_CLAY,
                     size = 42.dp,
                     cornerRadius = 14.dp,
                     iconSize = 21.dp,

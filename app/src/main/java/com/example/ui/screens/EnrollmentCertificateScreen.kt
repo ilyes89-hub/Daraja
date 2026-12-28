@@ -64,6 +64,7 @@ import com.example.pdf.EnrollmentCertificatePdfExporter
 import com.example.pdf.ExportedPdfResult
 import com.example.pdf.TranscriptPdfExporter
 import com.example.ui.components.Daraja3DIconBadge
+import com.example.ui.components.DarajaClayStyle
 import com.example.ui.components.GlassCard
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.LocalDarajaPalette
@@ -150,8 +151,7 @@ fun EnrollmentCertificateScreen(
             }
             Daraja3DIconBadge(
                 icon = Icons.Rounded.PictureAsPdf,
-                topColor = Color(0xFFFB7185),
-                bottomColor = Color(0xFFBE2F4A),
+                style = DarajaClayStyle.EMERALD_CLAY,
                 size = 44.dp,
                 cornerRadius = 14.dp,
                 iconSize = 22.dp,
@@ -192,8 +192,7 @@ fun EnrollmentCertificateScreen(
                 ) {
                     Daraja3DIconBadge(
                         icon = Icons.Rounded.School,
-                        topColor = Color(0xFF94A3B8),
-                        bottomColor = Color(0xFF475569)
+                        style = DarajaClayStyle.SILVER_CLAY
                     )
                     Text(
                         text = if (isArabic) "لا توجد سنوات تسجيل محمّلة حالياً" else "No enrollment records loaded yet",
@@ -217,8 +216,7 @@ fun EnrollmentCertificateScreen(
                     ) {
                         Daraja3DIconBadge(
                             icon = Icons.Rounded.CalendarMonth,
-                            topColor = Color(0xFF3FA9F5),
-                            bottomColor = Color(0xFF1865B5),
+                            style = DarajaClayStyle.MINT_TEAL_CLAY,
                             size = 34.dp,
                             cornerRadius = 11.dp,
                             iconSize = 18.dp,

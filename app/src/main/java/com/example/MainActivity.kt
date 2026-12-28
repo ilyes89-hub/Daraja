@@ -612,7 +612,7 @@ fun DarajaRootApp(
                                 Spacer(modifier = Modifier.height(12.dp))
                             }
 
-                            SpatialScreenTransition(
+                            com.example.ui.components.DarajaSpatialPageTransition(
                                 targetState = uiState.activeSubScreen to selectedTab,
                                 contentKey = { (sub, tab) -> if (sub != DarajaSubScreen.NONE) "sub_${sub.name}" else "tab_${tab.name}" }
                             ) { (activeSub, activeTab) ->

@@ -188,10 +188,13 @@ fun ReleaseNoteSectionCard(
             ) {
                 Daraja3DIconBadge(
                     icon = badge.icon,
-                    topColor = badge.topColor,
-                    bottomColor = badge.bottomColor,
+                    style = when (kotlin.math.abs(section.heading.hashCode()) % 3) {
+                        0 -> DarajaClayStyle.EMERALD_CLAY
+                        1 -> DarajaClayStyle.SILVER_CLAY
+                        else -> DarajaClayStyle.MINT_TEAL_CLAY
+                    },
                     size = 42.dp,
-                    cornerRadius = 14.dp,
+                    cornerRadius = 13.dp,
                     iconSize = 21.dp,
                     elevation = 6.dp
                 )

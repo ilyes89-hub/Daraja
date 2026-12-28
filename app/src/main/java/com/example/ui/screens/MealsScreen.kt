@@ -421,8 +421,7 @@ fun MealsScreen(
                 ) {
                     com.example.ui.components.Daraja3DIconBadge(
                         icon = Icons.Rounded.Restaurant,
-                        topColor = Color(0xFFFFA94D),
-                        bottomColor = Color(0xFFD96B16),
+                        style = com.example.ui.components.DarajaClayStyle.SILVER_CLAY,
                         size = 44.dp,
                         cornerRadius = 14.dp,
                         iconSize = 22.dp,
@@ -472,8 +471,7 @@ fun MealsScreen(
                 ) {
                     com.example.ui.components.Daraja3DIconBadge(
                         icon = Icons.Rounded.AutoAwesome,
-                        topColor = Color(0xFF34C77B),
-                        bottomColor = Color(0xFF157A4B),
+                        style = com.example.ui.components.DarajaClayStyle.EMERALD_CLAY,
                         size = 44.dp,
                         cornerRadius = 14.dp,
                         iconSize = 22.dp,

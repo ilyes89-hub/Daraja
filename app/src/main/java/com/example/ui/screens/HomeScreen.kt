@@ -52,6 +52,8 @@ import androidx.compose.ui.unit.sp
 import com.example.api.Enrollment
 import com.example.i18n.AppLanguage
 import com.example.i18n.BidiText
+import com.example.ui.components.Daraja3DIconBadge
+import com.example.ui.components.DarajaClayStyle
 import com.example.ui.components.DarajaGlassCard
 import com.example.ui.components.DarajaSpatialEasing
 import com.example.ui.components.DarajaTab
@@ -409,8 +411,7 @@ fun HomeScreen(
             ) {
                 DarajaServiceCard(
                     icon = Icons.Rounded.School,
-                    iconTint = if (palette.isDark) Color(0xFF6EE7B7) else Color(0xFF047857),
-                    accentGlow = Color(0xFF10B981),
+                    clayStyle = DarajaClayStyle.EMERALD_CLAY,
                     title = serviceGradesTitle,
                     subtitle = serviceGradesSub,
                     staggerIndex = 2,
@@ -422,8 +423,7 @@ fun HomeScreen(
                 )
                 DarajaServiceCard(
                     icon = Icons.Rounded.EventNote,
-                    iconTint = if (palette.isDark) Color(0xFFC4B5FD) else Color(0xFF6D28D9),
-                    accentGlow = Color(0xFF8B5CF6),
+                    clayStyle = DarajaClayStyle.SILVER_CLAY,
                     title = serviceExamsTitle,
                     subtitle = serviceExamsSub,
                     staggerIndex = 3,
@@ -440,8 +440,7 @@ fun HomeScreen(
             ) {
                 DarajaServiceCard(
                     icon = Icons.Rounded.CalendarMonth,
-                    iconTint = if (palette.isDark) Color(0xFF7DD3FC) else Color(0xFF0369A1),
-                    accentGlow = Color(0xFF0EA5E9),
+                    clayStyle = DarajaClayStyle.MINT_TEAL_CLAY,
                     title = serviceTimetableTitle,
                     subtitle = serviceTimetableSub,
                     staggerIndex = 4,
@@ -453,8 +452,7 @@ fun HomeScreen(
                 )
                 DarajaServiceCard(
                     icon = Icons.Rounded.Badge,
-                    iconTint = palette.green,
-                    accentGlow = palette.greenLight,
+                    clayStyle = DarajaClayStyle.SILVER_CLAY,
                     title = serviceCardTitle,
                     subtitle = serviceCardSub,
                     staggerIndex = 5,
@@ -471,8 +469,7 @@ fun HomeScreen(
             ) {
                 DarajaServiceCard(
                     icon = Icons.Rounded.DirectionsBus,
-                    iconTint = if (palette.isDark) Color(0xFF5EEAD4) else Color(0xFF0F766E),
-                    accentGlow = Color(0xFF14B8A6),
+                    clayStyle = DarajaClayStyle.SILVER_CLAY,
                     title = serviceTransportTitle,
                     subtitle = serviceTransportSub,
                     staggerIndex = 6,
@@ -484,8 +481,7 @@ fun HomeScreen(
                 )
                 DarajaServiceCard(
                     icon = Icons.Rounded.Restaurant,
-                    iconTint = if (palette.isDark) Color(0xFFFCD34D) else Color(0xFFB45309),
-                    accentGlow = Color(0xFFF59E0B),
+                    clayStyle = DarajaClayStyle.EMERALD_CLAY,
                     title = serviceMealsTitle,
                     subtitle = serviceMealsSub,
                     staggerIndex = 7,
@@ -515,95 +511,6 @@ fun HomeScreen(
                 onClick = { onOpenSubScreen(DarajaSubScreen.OTHER_SERVICES) }
             )
         }
-    }
-}
-
-/**
- * Exact 54x54.dp (18.dp radius) soft-3D neumorphic icon tile matching `.icon-3d-tile` from the prototype:
- * - Light: linear-gradient(145deg, White@0.95f -> #E2F3EB@0.72f) + crisp white inner highlight + layered shadow
- * - Dark: linear-gradient(145deg, #1C3C30@0.90f -> #0C1A14@0.90f) + emerald sheen border + deep shadow
- */
-@Composable
-private fun Neumorphic3DIconTile(
-    icon: ImageVector,
-    iconTint: Color,
-    accentGlow: Color,
-    modifier: Modifier = Modifier
-) {
-    val palette = LocalDarajaPalette.current
-    val shape = RoundedCornerShape(18.dp)
-
-    val tileBrush = if (palette.isDark) {
-        Brush.linearGradient(
-            colors = listOf(
-                Color(0xFF1C3C30).copy(alpha = 0.90f),
-                Color(0xFF0C1A14).copy(alpha = 0.92f)
-            ),
-            start = Offset(0f, 0f),
-            end = Offset(120f, 120f)
-        )
-    } else {
-        Brush.linearGradient(
-            colors = listOf(
-                Color.White.copy(alpha = 0.96f),
-                Color(0xFFE2F3EB).copy(alpha = 0.78f)
-            ),
-            start = Offset(0f, 0f),
-            end = Offset(120f, 120f)
-        )
-    }
-
-    val borderBrush = if (palette.isDark) {
-        Brush.verticalGradient(
-            colors = listOf(
-                accentGlow.copy(alpha = 0.34f),
-                Color.White.copy(alpha = 0.06f)
-            )
-        )
-    } else {
-        Brush.verticalGradient(
-            colors = listOf(
-                Color.White,
-                Color(0xFFCDE5DA).copy(alpha = 0.65f)
-            )
-        )
-    }
-
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = modifier
-            .size(54.dp)
-            .shadow(
-                elevation = if (palette.isDark) 10.dp else 7.dp,
-                shape = shape,
-                ambientColor = accentGlow.copy(alpha = if (palette.isDark) 0.24f else 0.22f),
-                spotColor = Color.Black.copy(alpha = if (palette.isDark) 0.45f else 0.12f)
-            )
-            .clip(shape)
-            .background(tileBrush)
-            .border(BorderStroke(1.2.dp, borderBrush), shape)
-    ) {
-        // Soft top-white inner gloss sheen
-        Box(
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .fillMaxWidth()
-                .height(24.dp)
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(
-                            Color.White.copy(alpha = if (palette.isDark) 0.10f else 0.72f),
-                            Color.Transparent
-                        )
-                    )
-                )
-        )
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = iconTint,
-            modifier = Modifier.size(26.dp)
-        )
     }
 }
 
@@ -657,10 +564,13 @@ private fun OtherServicesEntryCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Neumorphic3DIconTile(
+            Daraja3DIconBadge(
                 icon = Icons.Rounded.GridView,
-                iconTint = palette.green,
-                accentGlow = palette.greenLight
+                style = DarajaClayStyle.SILVER_CLAY,
+                size = 54.dp,
+                cornerRadius = 18.dp,
+                iconSize = 26.dp,
+                elevation = 8.dp
             )
 
             Column(
@@ -701,8 +611,7 @@ private fun OtherServicesEntryCard(
 @Composable
 private fun DarajaServiceCard(
     icon: ImageVector,
-    iconTint: Color,
-    accentGlow: Color,
+    clayStyle: DarajaClayStyle,
     title: String,
     subtitle: String,
     staggerIndex: Int,
@@ -761,7 +670,7 @@ private fun DarajaServiceCard(
                 .alpha(accentBarAlpha)
                 .background(
                     Brush.horizontalGradient(
-                        colors = listOf(accentGlow, palette.green)
+                        colors = listOf(palette.greenLight, palette.green)
                     )
                 )
         )
@@ -772,10 +681,13 @@ private fun DarajaServiceCard(
                 .padding(horizontal = 16.dp, vertical = 18.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Neumorphic3DIconTile(
+            Daraja3DIconBadge(
                 icon = icon,
-                iconTint = iconTint,
-                accentGlow = accentGlow
+                style = clayStyle,
+                size = 54.dp,
+                cornerRadius = 18.dp,
+                iconSize = 26.dp,
+                elevation = 8.dp
             )
 
             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {

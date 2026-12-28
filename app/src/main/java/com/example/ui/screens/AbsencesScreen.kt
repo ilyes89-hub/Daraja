@@ -74,6 +74,7 @@ import com.example.api.ModuleAbsenceGroup
 import com.example.i18n.AppLanguage
 import com.example.i18n.BidiText
 import com.example.ui.components.Daraja3DIconBadge
+import com.example.ui.components.DarajaClayStyle
 import com.example.ui.components.GlassCard
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.LocalDarajaPalette
@@ -197,8 +198,7 @@ fun AbsencesScreen(
 
             Daraja3DIconBadge(
                 icon = Icons.Rounded.EventBusy,
-                topColor = CoralTop,
-                bottomColor = CoralBottom,
+                style = DarajaClayStyle.SILVER_CLAY,
                 size = 46.dp,
                 cornerRadius = 15.dp,
                 iconSize = 23.dp,
@@ -590,8 +590,7 @@ fun AbsencesScreen(
                     ) {
                         Daraja3DIconBadge(
                             icon = Icons.Rounded.CloudOff,
-                            topColor = AmberTop,
-                            bottomColor = AmberBottom,
+                            style = DarajaClayStyle.SILVER_CLAY,
                             size = 54.dp,
                             cornerRadius = 18.dp,
                             iconSize = 27.dp
@@ -657,8 +656,7 @@ fun AbsencesScreen(
                     ) {
                         Daraja3DIconBadge(
                             icon = Icons.Rounded.VerifiedUser,
-                            topColor = EmeraldTop,
-                            bottomColor = EmeraldBottom,
+                            style = DarajaClayStyle.EMERALD_CLAY,
                             size = 56.dp,
                             cornerRadius = 18.dp,
                             iconSize = 28.dp
@@ -708,8 +706,7 @@ fun AbsencesScreen(
                     ) {
                         Daraja3DIconBadge(
                             icon = Icons.Rounded.CheckCircle,
-                            topColor = EmeraldTop,
-                            bottomColor = EmeraldBottom,
+                            style = DarajaClayStyle.EMERALD_CLAY,
                             size = 48.dp,
                             cornerRadius = 16.dp,
                             iconSize = 24.dp
@@ -770,8 +767,11 @@ private fun AbsenceStatCard(
         ) {
             Daraja3DIconBadge(
                 icon = icon,
-                topColor = topColor,
-                bottomColor = bottomColor,
+                style = when {
+                    icon == Icons.Rounded.VerifiedUser -> DarajaClayStyle.EMERALD_CLAY
+                    icon == Icons.Rounded.CalendarToday -> DarajaClayStyle.MINT_TEAL_CLAY
+                    else -> DarajaClayStyle.SILVER_CLAY
+                },
                 size = 44.dp,
                 cornerRadius = 14.dp,
                 iconSize = 22.dp,
@@ -880,8 +880,11 @@ private fun ModuleAbsenceCard(
             ) {
                 Daraja3DIconBadge(
                     icon = accentIcon,
-                    topColor = accentTop,
-                    bottomColor = accentBottom,
+                    style = when (group.standing) {
+                        AbsenceStanding.NORMAL -> DarajaClayStyle.MINT_TEAL_CLAY
+                        AbsenceStanding.WARNING -> DarajaClayStyle.SILVER_CLAY
+                        AbsenceStanding.EXCLUDED -> DarajaClayStyle.EMERALD_CLAY
+                    },
                     size = 42.dp,
                     cornerRadius = 14.dp,
                     iconSize = 21.dp,
