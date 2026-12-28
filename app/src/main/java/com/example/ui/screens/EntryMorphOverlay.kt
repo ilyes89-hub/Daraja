@@ -96,6 +96,7 @@ import com.example.i18n.AppLanguage
 import com.example.i18n.BidiText
 import com.example.network.NetworkFailureCategory
 import com.example.ui.components.DarajaAmbientBackground
+import com.example.ui.components.DarajaCalligraphicProgress
 import com.example.ui.components.DarajaGlassCard
 import com.example.ui.components.DarajaSpatialEasing
 import com.example.ui.components.DarajaWordmark
@@ -132,6 +133,10 @@ fun EntryMorphOverlay(
     onSelectLanguage: (AppLanguage) -> Unit = {},
     onToggleTheme: (Boolean) -> Unit = {},
     onSplashDismissed: () -> Unit = {},
+    homeLogoTargetCenterInRoot: Offset = Offset.Zero,
+    homeLogoTargetSizePx: Float = 0f,
+    onHomeEntranceStart: () -> Unit = {},
+    onHomeLogoReveal: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val strings = LocalDarajaStrings.current
@@ -160,6 +165,11 @@ fun EntryMorphOverlay(
     var loginLogoSlotCenterY by remember { mutableFloatStateOf(0f) }
     var splashBrandBaseTopY by remember { mutableFloatStateOf(0f) }
     var splashBrandHeight by remember { mutableFloatStateOf(0f) }
+    var splashTileCenterInRoot by remember { mutableStateOf(Offset.Zero) }
+    var splashTileSizePx by remember { mutableFloatStateOf(0f) }
+    var homeMorphStarted by remember { mutableStateOf(false) }
+    var homeEntranceFired by remember { mutableStateOf(false) }
+    var homeLogoRevealed by remember { mutableStateOf(false) }
 
     // Phase 1 animations (0ms–900ms): staggered stair bars (100ms, 260ms, 420ms) + ring + title
     val bar1 = remember { Animatable(if (reducedMotion || modeLogin) 1f else 0f) }
@@ -175,6 +185,7 @@ fun EntryMorphOverlay(
     val morphBurst = remember { Animatable(0f) }
     val overlayExitAlpha = remember { Animatable(1f) }
     val overlayExitScale = remember { Animatable(1f) }
+    val homeMorph = remember { Animatable(0f) }
 
     // Login fields staggered by 55ms each
     val fieldAnim0 = remember { Animatable(if (modeLogin && reducedMotion) 1f else 0f) }
@@ -192,6 +203,11 @@ fun EntryMorphOverlay(
         AppLanguage.ARABIC -> "جاري تهيئة بوابتك..."
         AppLanguage.FRENCH -> "Initialisation du portail..."
         AppLanguage.ENGLISH -> "Initializing your portal..."
+    }
+    val preparingAppLabel = when (lang) {
+        AppLanguage.ARABIC -> "جاري تهيئة التطبيق..."
+        AppLanguage.FRENCH -> "Préparation de l'application..."
+        AppLanguage.ENGLISH -> "Preparing the app..."
     }
     val subtitleLabel = when (lang) {
         AppLanguage.ARABIC -> "بوابة الطالب الجامعي الذكية"
@@ -224,6 +240,14 @@ fun EntryMorphOverlay(
                     modeLogin = true
                 } else if (!dismissStarted) {
                     dismissStarted = true
+                    if (!homeEntranceFired) {
+                        homeEntranceFired = true
+                        onHomeEntranceStart()
+                    }
+                    if (!homeLogoRevealed) {
+                        homeLogoRevealed = true
+                        onHomeLogoReveal()
+                    }
                     onSplashDismissed()
                 }
                 return@LaunchedEffect
@@ -259,13 +283,8 @@ fun EntryMorphOverlay(
                 if (!modeLogin) {
                     if (shouldShowLoginAfterSplash) {
                         modeLogin = true
-                    } else if (!dismissStarted) {
-                        dismissStarted = true
-                        launch {
-                            overlayExitScale.animateTo(1.04f, tween(380, easing = DarajaSpatialEasing))
-                        }
-                        overlayExitAlpha.animateTo(0f, tween(380, easing = DarajaSpatialEasing))
-                        onSplashDismissed()
+                    } else if (!homeMorphStarted) {
+                        homeMorphStarted = true
                     }
                 }
             }
@@ -323,6 +342,59 @@ fun EntryMorphOverlay(
         }
     }
 
+    // Orchestrate smooth 780ms Splash -> Home shared-logo morph with staggered Home reveal & zero double-logo flash
+    LaunchedEffect(homeMorphStarted) {
+        if (!homeMorphStarted || dismissStarted) return@LaunchedEffect
+        bar1.snapTo(1f)
+        bar2.snapTo(1f)
+        bar3.snapTo(1f)
+        diamondAlpha.snapTo(1f)
+        wordmarkProgress.snapTo(1f)
+        splashProgress.snapTo(1f)
+
+        if (reducedMotion) {
+            if (!homeEntranceFired) {
+                homeEntranceFired = true
+                onHomeEntranceStart()
+            }
+            if (!homeLogoRevealed) {
+                homeLogoRevealed = true
+                onHomeLogoReveal()
+            }
+            dismissStarted = true
+            onSplashDismissed()
+            return@LaunchedEffect
+        }
+
+        launch {
+            morphBurst.snapTo(0f)
+            morphBurst.animateTo(1f, tween(760, easing = DarajaSpatialEasing))
+        }
+        homeMorph.animateTo(
+            targetValue = 1f,
+            animationSpec = tween(durationMillis = 780, easing = DarajaSpatialEasing)
+        ) {
+            if (!homeEntranceFired && value >= 0.52f) {
+                homeEntranceFired = true
+                onHomeEntranceStart()
+            }
+            if (!homeLogoRevealed && value >= 0.85f) {
+                homeLogoRevealed = true
+                onHomeLogoReveal()
+            }
+        }
+        if (!homeEntranceFired) {
+            homeEntranceFired = true
+            onHomeEntranceStart()
+        }
+        if (!homeLogoRevealed) {
+            homeLogoRevealed = true
+            onHomeLogoReveal()
+        }
+        dismissStarted = true
+        onSplashDismissed()
+    }
+
     val errorLineText: String? = when (val notice = uiState.loginErrorNotice) {
         is BannerNotice.WrongCredentials -> strings.wrongCredentialsError
         is BannerNotice.SessionExpired -> strings.sessionExpiredError
@@ -375,15 +447,31 @@ fun EntryMorphOverlay(
         }
     }
 
-    DarajaAmbientBackground(
+    val hm = homeMorph.value.coerceIn(0f, 1f)
+    val bgAlpha = if (!shouldShowLoginAfterSplash) {
+        (1f - ((hm - 0.05f) / 0.85f).coerceIn(0f, 1f))
+    } else {
+        overlayExitAlpha.value
+    }
+
+    Box(
         modifier = modifier
             .fillMaxSize()
             .graphicsLayer {
-                alpha = overlayExitAlpha.value
-                scaleX = overlayExitScale.value
-                scaleY = overlayExitScale.value
+                if (shouldShowLoginAfterSplash) {
+                    alpha = overlayExitAlpha.value
+                    scaleX = overlayExitScale.value
+                    scaleY = overlayExitScale.value
+                }
             }
     ) {
+        // Backdrop dissolves independently during Splash -> Home morph so the gliding logo stays crisp
+        DarajaAmbientBackground(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer { alpha = bgAlpha }
+        ) {}
+
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
@@ -395,8 +483,41 @@ fun EntryMorphOverlay(
                 }
                 .testTag(if (!modeLogin) "daraja_splash_screen" else "daraja_entry_login")
         ) {
+            val containerW = maxWidth
             val containerH = maxHeight
             val m = morph.value
+            val isRtlLayout = LocalLayoutDirection.current == LayoutDirection.Rtl
+            val fallbackHomeTargetX = with(density) {
+                val inset = 31.dp.toPx() // 16dp padding + 15dp half logo
+                if (isRtlLayout) containerW.toPx() - inset else inset
+            }
+            val fallbackHomeTargetY = with(density) { 44.dp.toPx() }
+            val hasMeasuredSplashTile = splashTileSizePx > 0f
+            val resolvedHomeTargetCenter = if (homeLogoTargetCenterInRoot != Offset.Zero) {
+                homeLogoTargetCenterInRoot
+            } else {
+                Offset(fallbackHomeTargetX, fallbackHomeTargetY)
+            }
+            val homeLogoTx = if (!shouldShowLoginAfterSplash && hasMeasuredSplashTile) {
+                (resolvedHomeTargetCenter.x - splashTileCenterInRoot.x) * hm
+            } else 0f
+            val homeLogoTy = if (!shouldShowLoginAfterSplash && hasMeasuredSplashTile) {
+                (resolvedHomeTargetCenter.y - splashTileCenterInRoot.y) * hm
+            } else 0f
+            val targetHomeScale = if (homeLogoTargetSizePx > 0f && hasMeasuredSplashTile) {
+                (homeLogoTargetSizePx / splashTileSizePx).coerceIn(0.24f, 1f)
+            } else {
+                0.3125f // 30dp / 96dp
+            }
+            val homeLogoScale = if (!shouldShowLoginAfterSplash) {
+                1f + (targetHomeScale - 1f) * hm
+            } else 1f
+            val homeLogoOverlayAlpha = if (!shouldShowLoginAfterSplash && hm >= 0.85f) {
+                ((1f - hm) / 0.15f).coerceIn(0f, 1f)
+            } else 1f
+            val splashUiDissolve = if (!shouldShowLoginAfterSplash) {
+                (1f - hm * 2.2f).coerceIn(0f, 1f)
+            } else 1f
 
             // Fallback anchor calculation in px if slot hasn't laid out yet
             val fallbackTargetCenterY = with(density) { (containerH * 0.19f).toPx() }
@@ -416,7 +537,7 @@ fun EntryMorphOverlay(
 
             // Phase 1 expanding concentric emerald ripple ring behind the logo tile
             val er = entryRing.value
-            if (!modeLogin && er > 0.01f && er < 0.99f) {
+            if (!modeLogin && !homeMorphStarted && er > 0.01f && er < 0.99f) {
                 Canvas(
                     modifier = Modifier
                         .align(Alignment.TopCenter)
@@ -445,7 +566,7 @@ fun EntryMorphOverlay(
 
             // Phase 2 burst emerald rounded glow ring expanding during shared morph
             val mb = morphBurst.value
-            if (modeLogin && mb > 0.005f && mb < 0.995f) {
+            if ((modeLogin || homeMorphStarted) && mb > 0.005f && mb < 0.995f) {
                 val ringScale = 0.95f + (4.2f - 0.95f) * mb
                 val ringAlpha = ((1f - mb) * 0.88f).coerceIn(0f, 1f)
                 Box(
@@ -796,15 +917,36 @@ fun EntryMorphOverlay(
                     bar2Progress = bar2.value,
                     bar3Progress = bar3.value,
                     diamondAlpha = diamondAlpha.value,
-                    reducedMotion = reducedMotion
+                    reducedMotion = reducedMotion,
+                    modifier = Modifier
+                        .onGloballyPositioned { coords ->
+                            if (!homeMorphStarted && coords.size.width > 0) {
+                                val pos = coords.positionInRoot()
+                                splashTileCenterInRoot = Offset(
+                                    pos.x + coords.size.width / 2f,
+                                    pos.y + coords.size.height / 2f
+                                )
+                                splashTileSizePx = coords.size.width.toFloat()
+                            }
+                        }
+                        .graphicsLayer {
+                            if (!shouldShowLoginAfterSplash) {
+                                translationX = homeLogoTx
+                                translationY = homeLogoTy
+                                scaleX = homeLogoScale
+                                scaleY = homeLogoScale
+                                alpha = homeLogoOverlayAlpha
+                                transformOrigin = TransformOrigin(0.5f, 0.5f)
+                            }
+                        }
                 )
 
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                     modifier = Modifier.graphicsLayer {
-                        alpha = wordmarkProgress.value
-                        translationY = (1f - wordmarkProgress.value) * 16.dp.toPx()
+                        alpha = wordmarkProgress.value * splashUiDissolve
+                        translationY = (1f - wordmarkProgress.value) * 16.dp.toPx() + (hm * 18.dp.toPx())
                     }
                 ) {
                     DarajaWordmark(fontSize = 28.sp)
@@ -817,51 +959,68 @@ fun EntryMorphOverlay(
                 }
             }
 
-            // Splash bottom progress bar + initializing label + "تخطي" pill button
-            val footerAlpha = (1f - m * 1.45f).coerceIn(0f, 1f)
+            // Splash bottom progress (calligraphic stroke writer for returning users, clean bar for login) + label + Skip pill
+            val footerAlpha = if (shouldShowLoginAfterSplash) {
+                (1f - m * 1.45f).coerceIn(0f, 1f)
+            } else {
+                (1f - hm * 2.4f).coerceIn(0f, 1f)
+            }
             if (footerAlpha > 0.01f) {
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(if (shouldShowLoginAfterSplash) 10.dp else 8.dp),
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .padding(bottom = 38.dp)
                         .graphicsLayer {
                             alpha = footerAlpha
-                            translationY = m * 14.dp.toPx()
+                            translationY = (m + hm) * 14.dp.toPx()
                         }
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .width(120.dp)
-                            .height(5.dp)
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(
-                                if (palette.isDark) Color(0xFF34D399).copy(alpha = 0.20f)
-                                else Color(0xFF0D5C3D).copy(alpha = 0.14f)
-                            )
-                    ) {
+                    if (!shouldShowLoginAfterSplash) {
+                        DarajaCalligraphicProgress(
+                            progress = splashProgress.value,
+                            isArabic = lang == AppLanguage.ARABIC,
+                            modifier = Modifier.testTag("splash_calligraphic_loader")
+                        )
+                        Text(
+                            text = preparingAppLabel,
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = palette.muted
+                        )
+                    } else {
                         Box(
                             modifier = Modifier
-                                .fillMaxSize()
-                                .graphicsLayer {
-                                    scaleX = splashProgress.value.coerceIn(0f, 1f)
-                                    transformOrigin = TransformOrigin(0f, 0.5f)
-                                }
+                                .width(120.dp)
+                                .height(5.dp)
                                 .clip(RoundedCornerShape(999.dp))
                                 .background(
-                                    Brush.horizontalGradient(
-                                        colors = listOf(Color(0xFF10B981), Color(0xFF0D5C3D))
-                                    )
+                                    if (palette.isDark) Color(0xFF34D399).copy(alpha = 0.20f)
+                                    else Color(0xFF0D5C3D).copy(alpha = 0.14f)
                                 )
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .graphicsLayer {
+                                        scaleX = splashProgress.value.coerceIn(0f, 1f)
+                                        transformOrigin = TransformOrigin(0f, 0.5f)
+                                    }
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(
+                                        Brush.horizontalGradient(
+                                            colors = listOf(Color(0xFF10B981), Color(0xFF0D5C3D))
+                                        )
+                                    )
+                            )
+                        }
+
+                        Text(
+                            text = initLabel,
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            color = palette.muted
                         )
                     }
-
-                    Text(
-                        text = initLabel,
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                        color = palette.muted
-                    )
 
                     Box(
                         contentAlignment = Alignment.Center,
@@ -875,9 +1034,8 @@ fun EntryMorphOverlay(
                                     if (!modeLogin) {
                                         if (shouldShowLoginAfterSplash) {
                                             modeLogin = true
-                                        } else if (!dismissStarted) {
-                                            dismissStarted = true
-                                            onSplashDismissed()
+                                        } else if (!homeMorphStarted && !dismissStarted) {
+                                            homeMorphStarted = true
                                         }
                                     }
                                 }

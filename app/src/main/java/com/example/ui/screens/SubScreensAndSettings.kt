@@ -60,6 +60,28 @@ import android.provider.Settings
 import androidx.compose.material.icons.rounded.AlarmOn
 import androidx.compose.material.icons.rounded.BatteryChargingFull
 import com.example.ui.components.darajaTactile
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentSize
+import androidx.compose.material.icons.rounded.BugReport
+import androidx.compose.material.icons.rounded.Campaign
+import androidx.compose.material.icons.rounded.NewReleases
+import androidx.compose.material.icons.rounded.Update
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import kotlinx.coroutines.launch
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -152,6 +174,7 @@ fun SettingsScreen(
     var newPinValue by remember { mutableStateOf("") }
     var showDiagnostics by rememberSaveable { mutableStateOf(false) }
     var showAboutDialog by remember { mutableStateOf(false) }
+    var showTelegramDialog by remember { mutableStateOf(false) }
     var showWhatsNewSheet by remember { mutableStateOf(false) }
     var showAccentSheet by remember { mutableStateOf(false) }
     var showSoundSheet by remember { mutableStateOf(false) }
@@ -1324,15 +1347,7 @@ fun SettingsScreen(
                         .heightIn(min = 48.dp)
                         .clip(RoundedCornerShape(14.dp))
                         .darajaTactile(
-                            onClick = {
-                                try {
-                                    settingsContext.startActivity(
-                                        Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/daraja_app"))
-                                    )
-                                } catch (_: ActivityNotFoundException) {
-                                    // No browser or Telegram client installed
-                                }
-                            }
+                            onClick = { showTelegramDialog = true }
                         )
                         .padding(vertical = 4.dp)
                         .testTag("settings_open_telegram"),
@@ -1659,6 +1674,23 @@ fun SettingsScreen(
                         color = palette.green,
                         fontWeight = FontWeight.Bold
                     )
+                }
+            }
+        )
+    }
+
+    if (showTelegramDialog) {
+        DarajaTelegramPreviewDialog(
+            lang = lang,
+            onDismiss = { showTelegramDialog = false },
+            onVisitChannel = {
+                showTelegramDialog = false
+                try {
+                    settingsContext.startActivity(
+                        Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/daraja_app"))
+                    )
+                } catch (_: ActivityNotFoundException) {
+                    // No browser or Telegram client installed
                 }
             }
         )
@@ -2034,5 +2066,347 @@ private fun DarajaPillToggle(
                 .clip(CircleShape)
                 .background(Color.White)
         )
+    }
+}
+
+/**
+ * Centered frosted-glass preview popup for the Daraja Telegram Updates Channel (`@daraja_app`).
+ * Uses GPU-accelerated `graphicsLayer` scale (0.90f -> 1f) + alpha (0f -> 1f) entrance and exit.
+ */
+@Composable
+private fun DarajaTelegramPreviewDialog(
+    lang: AppLanguage,
+    onDismiss: () -> Unit,
+    onVisitChannel: () -> Unit
+) {
+    val palette = LocalDarajaPalette.current
+    val scope = rememberCoroutineScope()
+    val reducedMotion = com.example.ui.components.rememberReducedMotion()
+    val easing = remember { CubicBezierEasing(0.22f, 1f, 0.36f, 1f) }
+    val progress = remember { Animatable(if (reducedMotion) 1f else 0f) }
+    val scrimInteraction = remember { MutableInteractionSource() }
+    var isClosing by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        if (!reducedMotion) {
+            progress.animateTo(1f, tween(durationMillis = 260, easing = easing))
+        }
+    }
+
+    val closeWithAnimation: (() -> Unit) -> Unit = { afterClose ->
+        if (isClosing) {
+            Unit
+        } else if (reducedMotion) {
+            afterClose()
+        } else {
+            isClosing = true
+            scope.launch {
+                progress.animateTo(0f, tween(durationMillis = 190, easing = easing))
+                afterClose()
+            }
+        }
+    }
+
+    val title = when (lang) {
+        AppLanguage.ARABIC -> "قناة التحديثات على تلغرام"
+        AppLanguage.FRENCH -> "Chaîne Telegram des mises à jour"
+        AppLanguage.ENGLISH -> "Telegram Updates Channel"
+    }
+    val visitLabel = when (lang) {
+        AppLanguage.ARABIC -> "زيارة القناة"
+        AppLanguage.FRENCH -> "Visiter la chaîne"
+        AppLanguage.ENGLISH -> "Visit Channel"
+    }
+    val closeLabel = when (lang) {
+        AppLanguage.ARABIC -> "إغلاق"
+        AppLanguage.FRENCH -> "Fermer"
+        AppLanguage.ENGLISH -> "Close"
+    }
+
+    val benefits = when (lang) {
+        AppLanguage.ARABIC -> listOf(
+            Triple(Icons.Rounded.NewReleases, Color(0xFF229ED9), "أحدث الإصدارات والروابط المباشرة فور نزولها"),
+            Triple(Icons.Rounded.Update, Color(0xFF10B981), "ملخص التغييرات والإصلاحات في كل تحديث"),
+            Triple(Icons.Rounded.Campaign, Color(0xFFF59E0B), "أخبار الميزات القادمة وتنبيهات الصيانة"),
+            Triple(Icons.Rounded.BugReport, Color(0xFF8B5CF6), "مشاركة الاقتراحات والإبلاغ عن أي مشكلة")
+        )
+        AppLanguage.FRENCH -> listOf(
+            Triple(Icons.Rounded.NewReleases, Color(0xFF229ED9), "Dernières versions et liens directs dès leur sortie"),
+            Triple(Icons.Rounded.Update, Color(0xFF10B981), "Résumé des nouveautés et correctifs"),
+            Triple(Icons.Rounded.Campaign, Color(0xFFF59E0B), "Annonces des fonctionnalités à venir"),
+            Triple(Icons.Rounded.BugReport, Color(0xFF8B5CF6), "Suggestions et signalement de bugs")
+        )
+        AppLanguage.ENGLISH -> listOf(
+            Triple(Icons.Rounded.NewReleases, Color(0xFF229ED9), "Latest releases and direct download links"),
+            Triple(Icons.Rounded.Update, Color(0xFF10B981), "Clear changelog and fix summaries"),
+            Triple(Icons.Rounded.Campaign, Color(0xFFF59E0B), "Upcoming features and important notices"),
+            Triple(Icons.Rounded.BugReport, Color(0xFF8B5CF6), "Feedback and bug reporting")
+        )
+    }
+
+    val p = progress.value.coerceIn(0f, 1f)
+    val cardScale = 0.90f + 0.10f * p
+    val cardShape = RoundedCornerShape(28.dp)
+    val telegramBlue = Color(0xFF229ED9)
+    val scrimColor = if (palette.isDark) {
+        Color(0xFF040E0A).copy(alpha = 0.70f * p)
+    } else {
+        Color(0xFF0B251B).copy(alpha = 0.42f * p)
+    }
+    val cardBg = if (palette.isDark) {
+        Color(0xFF0E2119).copy(alpha = 0.96f)
+    } else {
+        Color(0xFFFCFFFD).copy(alpha = 0.97f)
+    }
+    val borderBrush = Brush.linearGradient(
+        colors = if (palette.isDark) {
+            listOf(
+                Color(0xFF37AEE2).copy(alpha = 0.42f),
+                Color(0xFF34D399).copy(alpha = 0.16f),
+                Color.White.copy(alpha = 0.08f)
+            )
+        } else {
+            listOf(
+                Color.White.copy(alpha = 0.98f),
+                Color(0xFFBAE6FD).copy(alpha = 0.85f),
+                Color(0xFF229ED9).copy(alpha = 0.16f)
+            )
+        }
+    )
+
+    Dialog(
+        onDismissRequest = { closeWithAnimation(onDismiss) },
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false
+        )
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .fillMaxSize()
+                .background(scrimColor)
+                .clickable(
+                    interactionSource = scrimInteraction,
+                    indication = null,
+                    onClick = { closeWithAnimation(onDismiss) }
+                )
+                .padding(horizontal = 24.dp)
+                .testTag("telegram_preview_dialog")
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 390.dp)
+                    .wrapContentSize()
+                    .graphicsLayer {
+                        alpha = p
+                        scaleX = cardScale
+                        scaleY = cardScale
+                    }
+                    .shadow(
+                        elevation = 24.dp,
+                        shape = cardShape,
+                        ambientColor = telegramBlue.copy(alpha = 0.30f),
+                        spotColor = Color(0xFF0B251B).copy(alpha = if (palette.isDark) 0.55f else 0.22f)
+                    )
+                    .clip(cardShape)
+                    .background(cardBg)
+                    .border(BorderStroke(1.dp, borderBrush), cardShape)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = {}
+                    )
+                    .padding(horizontal = 24.dp, vertical = 24.dp)
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    // Emblem with subtle radial Telegram-blue glow halo
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier.size(92.dp)
+                    ) {
+                        Canvas(modifier = Modifier.fillMaxSize()) {
+                            val r = size.minDimension / 2f
+                            drawCircle(
+                                brush = Brush.radialGradient(
+                                    colors = listOf(
+                                        telegramBlue.copy(alpha = if (palette.isDark) 0.38f else 0.26f),
+                                        telegramBlue.copy(alpha = if (palette.isDark) 0.12f else 0.08f),
+                                        Color.Transparent
+                                    ),
+                                    center = center,
+                                    radius = r
+                                ),
+                                radius = r,
+                                center = center
+                            )
+                        }
+                        com.example.ui.components.Daraja3DIconBadge(
+                            icon = Icons.AutoMirrored.Rounded.Send,
+                            topColor = Color(0xFF37AEE2),
+                            bottomColor = Color(0xFF1E96C8),
+                            size = 62.dp,
+                            cornerRadius = 20.dp,
+                            iconSize = 30.dp,
+                            elevation = 10.dp
+                        )
+                    }
+
+                    // Title + @daraja_app handle badge
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = title,
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                fontWeight = FontWeight.ExtraBold
+                            ),
+                            color = palette.ink,
+                            textAlign = TextAlign.Center
+                        )
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(telegramBlue.copy(alpha = if (palette.isDark) 0.20f else 0.12f))
+                                .border(
+                                    BorderStroke(1.dp, telegramBlue.copy(alpha = 0.30f)),
+                                    RoundedCornerShape(999.dp)
+                                )
+                                .padding(horizontal = 14.dp, vertical = 4.dp)
+                        ) {
+                            Text(
+                                text = BidiText.ltr("@daraja_app"),
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontWeight = FontWeight.ExtraBold
+                                ),
+                                color = if (palette.isDark) Color(0xFF7DD3FC) else Color(0xFF0284C7),
+                                maxLines = 1
+                            )
+                        }
+                    }
+
+                    // Benefit rows
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(palette.surface2.copy(alpha = if (palette.isDark) 0.72f else 0.85f))
+                            .border(BorderStroke(1.dp, palette.border), RoundedCornerShape(18.dp))
+                            .padding(horizontal = 12.dp, vertical = 12.dp)
+                    ) {
+                        benefits.forEach { (icon, tint, label) ->
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .size(30.dp)
+                                        .clip(CircleShape)
+                                        .background(tint.copy(alpha = if (palette.isDark) 0.22f else 0.13f))
+                                ) {
+                                    Icon(
+                                        imageVector = icon,
+                                        contentDescription = null,
+                                        tint = if (palette.isDark) tint.copy(alpha = 0.95f) else tint,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.bodySmall.copy(
+                                        fontWeight = FontWeight.SemiBold
+                                    ),
+                                    color = palette.ink,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+                    }
+
+                    // Action buttons
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(50.dp)
+                                .shadow(
+                                    elevation = 10.dp,
+                                    shape = RoundedCornerShape(16.dp),
+                                    ambientColor = telegramBlue.copy(alpha = 0.38f),
+                                    spotColor = Color(0xFF1E96C8).copy(alpha = 0.35f)
+                                )
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(
+                                    Brush.linearGradient(
+                                        colors = listOf(Color(0xFF37AEE2), Color(0xFF1E96C8)),
+                                        start = Offset.Zero,
+                                        end = Offset(400f, 120f)
+                                    )
+                                )
+                                .darajaTactile(
+                                    pressedScale = 0.97f,
+                                    onClick = { closeWithAnimation(onVisitChannel) }
+                                )
+                                .testTag("telegram_dialog_visit_button")
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.Send,
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = visitLabel,
+                                    style = MaterialTheme.typography.bodyMedium.copy(
+                                        fontWeight = FontWeight.ExtraBold
+                                    ),
+                                    color = Color.White
+                                )
+                            }
+                        }
+
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(42.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .darajaTactile(
+                                    pressedScale = 0.97f,
+                                    onClick = { closeWithAnimation(onDismiss) }
+                                )
+                                .testTag("telegram_dialog_close_button")
+                        ) {
+                            Text(
+                                text = closeLabel,
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    fontWeight = FontWeight.Bold
+                                ),
+                                color = palette.muted
+                            )
+                        }
+                    }
+                }
+            }
+        }
     }
 }

@@ -68,6 +68,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -380,7 +382,11 @@ fun DarajaWordmark(
  * Compact header brand row with stepped-stairs mark + "درجة | Daraja".
  */
 @Composable
-fun DarajaBrandMarkRow(modifier: Modifier = Modifier) {
+fun DarajaBrandMarkRow(
+    modifier: Modifier = Modifier,
+    logoAlpha: Float = 1f,
+    onLogoSlotPositioned: ((centerInRoot: Offset, sizePx: Float) -> Unit)? = null
+) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -389,7 +395,23 @@ fun DarajaBrandMarkRow(modifier: Modifier = Modifier) {
         DarajaLogoMark(
             size = 30.dp,
             animated = false,
-            showHalo = false
+            showHalo = false,
+            modifier = Modifier
+                .then(
+                    if (onLogoSlotPositioned != null) {
+                        Modifier.onGloballyPositioned { coords ->
+                            val pos = coords.positionInRoot()
+                            val center = Offset(
+                                pos.x + coords.size.width / 2f,
+                                pos.y + coords.size.height / 2f
+                            )
+                            onLogoSlotPositioned(center, coords.size.width.toFloat())
+                        }
+                    } else {
+                        Modifier
+                    }
+                )
+                .graphicsLayer { alpha = logoAlpha }
         )
         DarajaWordmark(fontSize = 17.sp, compact = true)
     }
@@ -408,6 +430,8 @@ fun DarajaTopHeaderBar(
     universityLogoBase64: String? = null,
     studentInitials: String? = null,
     showMediaAvatars: Boolean = false,
+    headerLogoAlpha: Float = 1f,
+    onHeaderLogoPositioned: ((centerInRoot: Offset, sizePx: Float) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val palette = LocalDarajaPalette.current
@@ -466,7 +490,10 @@ fun DarajaTopHeaderBar(
             .padding(bottom = 12.dp)
             .testTag("daraja_top_header")
     ) {
-        DarajaBrandMarkRow()
+        DarajaBrandMarkRow(
+            logoAlpha = headerLogoAlpha,
+            onLogoSlotPositioned = onHeaderLogoPositioned
+        )
 
         Row(
             verticalAlignment = Alignment.CenterVertically,

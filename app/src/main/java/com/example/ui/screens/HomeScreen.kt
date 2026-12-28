@@ -1,7 +1,9 @@
 package com.example.ui.screens
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -53,7 +55,6 @@ import com.example.api.Enrollment
 import com.example.i18n.AppLanguage
 import com.example.i18n.BidiText
 import com.example.ui.components.DarajaGlassCard
-import com.example.ui.components.DarajaSpatialEasing
 import com.example.ui.components.DarajaTab
 import com.example.ui.components.darajaTactile
 import com.example.ui.theme.LocalAppLanguage
@@ -62,6 +63,7 @@ import com.example.ui.theme.LocalDarajaStrings
 import com.example.viewmodel.DarajaSubScreen
 import com.example.viewmodel.DarajaUiState
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /**
  * Pearl-Mint / Obsidian-Emerald Home Dashboard matching the HTML prototype:
@@ -77,6 +79,9 @@ fun HomeScreen(
     onRefresh: () -> Unit,
     onOpenSubScreen: (DarajaSubScreen) -> Unit = {},
     onNavigateTab: (DarajaTab) -> Unit,
+    entranceReady: Boolean = true,
+    entranceAlreadyPlayed: Boolean = false,
+    onEntrancePlayed: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val strings = LocalDarajaStrings.current
@@ -190,15 +195,59 @@ fun HomeScreen(
         AppLanguage.ENGLISH -> "ONOU booking"
     }
 
+    val reducedMotion = com.example.ui.components.rememberReducedMotion()
+    val shouldAnimateEntrance = !entranceAlreadyPlayed && !reducedMotion
+
+    // Mark entrance as played once triggered so tab switches render instantly without replaying
+    LaunchedEffect(entranceReady) {
+        if (entranceReady && !entranceAlreadyPlayed) {
+            // Delay slightly past last stagger trigger so mid-frame recompositions stay smooth
+            delay(500L)
+            onEntrancePlayed()
+        }
+    }
+
+    val headerEntrance = remember { Animatable(if (shouldAnimateEntrance) 0f else 1f) }
+    val bannerEntrance = remember { Animatable(if (shouldAnimateEntrance) 0f else 1f) }
+    LaunchedEffect(entranceReady, shouldAnimateEntrance) {
+        if (!shouldAnimateEntrance) {
+            headerEntrance.snapTo(1f)
+            bannerEntrance.snapTo(1f)
+            return@LaunchedEffect
+        }
+        if (entranceReady) {
+            val springSpec = spring<Float>(
+                dampingRatio = Spring.DampingRatioMediumBouncy,
+                stiffness = 380f
+            )
+            launch {
+                headerEntrance.animateTo(1f, springSpec)
+            }
+            launch {
+                delay(50L)
+                bannerEntrance.animateTo(1f, springSpec)
+            }
+        }
+    }
+
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // Minimal Greeting Header
+        // Minimal Greeting Header (stagger index 0)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = 6.dp),
+                .padding(top = 6.dp)
+                .graphicsLayer {
+                    val v = headerEntrance.value
+                    val clampedAlpha = v.coerceIn(0f, 1f)
+                    alpha = clampedAlpha
+                    val sScale = 0.88f + 0.12f * v
+                    scaleX = sScale
+                    scaleY = sScale
+                    translationY = (1f - v) * 20.dp.toPx()
+                },
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
@@ -254,10 +303,6 @@ fun HomeScreen(
         }
 
         // Live GPA Summary Glass Banner (strictly bound to official PROGRES annualSummary)
-        val bannerBloom = remember { Animatable(0f) }
-        LaunchedEffect(Unit) {
-            bannerBloom.animateTo(1f, tween(durationMillis = 420, easing = DarajaSpatialEasing))
-        }
         DarajaGlassCard(
             cornerRadius = 24.dp,
             contentPadding = 14.dp,
@@ -266,8 +311,12 @@ fun HomeScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .graphicsLayer {
-                    alpha = bannerBloom.value
-                    translationY = (1f - bannerBloom.value) * 20f
+                    val v = bannerEntrance.value
+                    alpha = v.coerceIn(0f, 1f)
+                    val sScale = 0.88f + 0.12f * v
+                    scaleX = sScale
+                    scaleY = sScale
+                    translationY = (1f - v) * 28.dp.toPx()
                 }
                 .testTag("home_gpa_summary_banner")
         ) {
@@ -366,7 +415,9 @@ fun HomeScreen(
                     accentGlow = Color(0xFF10B981),
                     title = serviceGradesTitle,
                     subtitle = serviceGradesSub,
-                    staggerIndex = 0,
+                    staggerIndex = 2,
+                    entranceReady = entranceReady,
+                    animateEntrance = shouldAnimateEntrance,
                     testTag = "home_service_grades",
                     onClick = { onNavigateTab(DarajaTab.GRADES) },
                     modifier = Modifier.weight(1f)
@@ -377,7 +428,9 @@ fun HomeScreen(
                     accentGlow = Color(0xFF8B5CF6),
                     title = serviceExamsTitle,
                     subtitle = serviceExamsSub,
-                    staggerIndex = 1,
+                    staggerIndex = 3,
+                    entranceReady = entranceReady,
+                    animateEntrance = shouldAnimateEntrance,
                     testTag = "home_service_exams",
                     onClick = { onNavigateTab(DarajaTab.EXAMS) },
                     modifier = Modifier.weight(1f)
@@ -393,7 +446,9 @@ fun HomeScreen(
                     accentGlow = Color(0xFF0EA5E9),
                     title = serviceTimetableTitle,
                     subtitle = serviceTimetableSub,
-                    staggerIndex = 2,
+                    staggerIndex = 4,
+                    entranceReady = entranceReady,
+                    animateEntrance = shouldAnimateEntrance,
                     testTag = "home_service_timetable",
                     onClick = { onNavigateTab(DarajaTab.TIMETABLE) },
                     modifier = Modifier.weight(1f)
@@ -404,7 +459,9 @@ fun HomeScreen(
                     accentGlow = palette.greenLight,
                     title = serviceCardTitle,
                     subtitle = serviceCardSub,
-                    staggerIndex = 3,
+                    staggerIndex = 5,
+                    entranceReady = entranceReady,
+                    animateEntrance = shouldAnimateEntrance,
                     testTag = "home_quick_student_card",
                     onClick = { onOpenSubScreen(DarajaSubScreen.STUDENT_CARD) },
                     modifier = Modifier.weight(1f)
@@ -420,7 +477,9 @@ fun HomeScreen(
                     accentGlow = Color(0xFF14B8A6),
                     title = serviceTransportTitle,
                     subtitle = serviceTransportSub,
-                    staggerIndex = 4,
+                    staggerIndex = 6,
+                    entranceReady = entranceReady,
+                    animateEntrance = shouldAnimateEntrance,
                     testTag = "home_quick_transport",
                     onClick = { onOpenSubScreen(DarajaSubScreen.TRANSPORT) },
                     modifier = Modifier.weight(1f)
@@ -431,7 +490,9 @@ fun HomeScreen(
                     accentGlow = Color(0xFFF59E0B),
                     title = serviceMealsTitle,
                     subtitle = serviceMealsSub,
-                    staggerIndex = 5,
+                    staggerIndex = 7,
+                    entranceReady = entranceReady,
+                    animateEntrance = shouldAnimateEntrance,
                     testTag = "home_quick_meals",
                     onClick = { onOpenSubScreen(DarajaSubScreen.MEALS) },
                     modifier = Modifier.weight(1f)
@@ -450,7 +511,9 @@ fun HomeScreen(
                     AppLanguage.FRENCH -> "Absences, bourse, inscriptions & certificat"
                     AppLanguage.ENGLISH -> "Absences, scholarship, registrations & certificate"
                 },
-                staggerIndex = 6,
+                staggerIndex = 8,
+                entranceReady = entranceReady,
+                animateEntrance = shouldAnimateEntrance,
                 onClick = { onOpenSubScreen(DarajaSubScreen.OTHER_SERVICES) }
             )
         }
@@ -550,14 +613,28 @@ private fun Neumorphic3DIconTile(
 private fun OtherServicesEntryCard(
     title: String,
     subtitle: String,
-    staggerIndex: Int = 6,
+    staggerIndex: Int = 8,
+    entranceReady: Boolean = true,
+    animateEntrance: Boolean = false,
     onClick: () -> Unit
 ) {
     val palette = LocalDarajaPalette.current
-    val bloom = remember { Animatable(0f) }
-    LaunchedEffect(Unit) {
-        delay(staggerIndex * 40L)
-        bloom.animateTo(1f, tween(durationMillis = 420, easing = DarajaSpatialEasing))
+    val bloom = remember { Animatable(if (animateEntrance) 0f else 1f) }
+    LaunchedEffect(entranceReady, animateEntrance) {
+        if (!animateEntrance) {
+            bloom.snapTo(1f)
+            return@LaunchedEffect
+        }
+        if (entranceReady) {
+            delay(staggerIndex * 50L)
+            bloom.animateTo(
+                1f,
+                spring(
+                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                    stiffness = 380f
+                )
+            )
+        }
     }
 
     DarajaGlassCard(
@@ -568,8 +645,12 @@ private fun OtherServicesEntryCard(
         modifier = Modifier
             .fillMaxWidth()
             .graphicsLayer {
-                alpha = bloom.value
-                translationY = (1f - bloom.value) * 24f
+                val v = bloom.value
+                alpha = v.coerceIn(0f, 1f)
+                val sScale = 0.82f + 0.18f * v
+                scaleX = sScale
+                scaleY = sScale
+                translationY = (1f - v) * 28.dp.toPx()
             }
             .testTag("home_quick_other_services")
     ) {
@@ -627,6 +708,8 @@ private fun DarajaServiceCard(
     title: String,
     subtitle: String,
     staggerIndex: Int,
+    entranceReady: Boolean = true,
+    animateEntrance: Boolean = false,
     testTag: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
@@ -634,10 +717,22 @@ private fun DarajaServiceCard(
     val palette = LocalDarajaPalette.current
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
-    val bloom = remember { Animatable(0f) }
-    LaunchedEffect(Unit) {
-        delay(staggerIndex * 40L)
-        bloom.animateTo(1f, tween(durationMillis = 420, easing = DarajaSpatialEasing))
+    val bloom = remember { Animatable(if (animateEntrance) 0f else 1f) }
+    LaunchedEffect(entranceReady, animateEntrance) {
+        if (!animateEntrance) {
+            bloom.snapTo(1f)
+            return@LaunchedEffect
+        }
+        if (entranceReady) {
+            delay(staggerIndex * 50L)
+            bloom.animateTo(
+                1f,
+                spring(
+                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                    stiffness = 380f
+                )
+            )
+        }
     }
 
     val accentBarAlpha by animateFloatAsState(
@@ -652,8 +747,12 @@ private fun DarajaServiceCard(
         onClick = onClick,
         modifier = modifier
             .graphicsLayer {
-                alpha = bloom.value
-                translationY = (1f - bloom.value) * 24f
+                val v = bloom.value
+                alpha = v.coerceIn(0f, 1f)
+                val sScale = 0.82f + 0.18f * v
+                scaleX = sScale
+                scaleY = sScale
+                translationY = (1f - v) * 28.dp.toPx()
             }
             .testTag(testTag)
     ) {

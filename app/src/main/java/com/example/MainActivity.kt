@@ -57,7 +57,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -274,6 +276,11 @@ fun DarajaRootApp(
 ) {
     var selectedTab by rememberSaveable { mutableStateOf(DarajaTab.HOME) }
     var showSplash by rememberSaveable { mutableStateOf(true) }
+    var homeLogoCenterInRoot by remember { mutableStateOf(Offset.Zero) }
+    var homeLogoSizePx by remember { mutableFloatStateOf(0f) }
+    var homeLogoRevealed by remember { mutableStateOf(false) }
+    var homeEntranceReady by remember { mutableStateOf(false) }
+    var homeEntrancePlayed by rememberSaveable { mutableStateOf(false) }
     var showAutoSlowLoader by remember { mutableStateOf(false) }
     var isAutoLoaderOffline by remember { mutableStateOf(false) }
     var dismissedLoaderForCurrentRequest by remember { mutableStateOf(false) }
@@ -566,13 +573,19 @@ fun DarajaRootApp(
                                     ?: uiState.basicInfo?.nomArabe.orEmpty()
                                 "${first.firstOrNull() ?: ""}${last.firstOrNull() ?: ""}".uppercase()
                             }
+                            val headerLogoAlpha = if (uiState.isLoggedIn && showSplash && !homeLogoRevealed) 0f else 1f
                             DarajaTopHeaderBar(
                                 isOnline = !uiState.isStaleOffline,
                                 isSyncing = uiState.isLoading,
                                 studentPhotoBase64 = uiState.profileImageBase64,
                                 universityLogoBase64 = uiState.institutionLogoBase64,
                                 studentInitials = headerInitials,
-                                showMediaAvatars = true
+                                showMediaAvatars = true,
+                                headerLogoAlpha = headerLogoAlpha,
+                                onHeaderLogoPositioned = { center, sizePx ->
+                                    homeLogoCenterInRoot = center
+                                    homeLogoSizePx = sizePx
+                                }
                             )
 
                             if (uiState.isLoading) {
@@ -721,7 +734,10 @@ fun DarajaRootApp(
                                             onSelectEnrollment = viewModel::selectEnrollment,
                                             onRefresh = { viewModel.refreshAllOfficialData(false) },
                                             onOpenSubScreen = viewModel::openSubScreen,
-                                            onNavigateTab = { selectedTab = it }
+                                            onNavigateTab = { selectedTab = it },
+                                            entranceReady = homeEntranceReady || !showSplash,
+                                            entranceAlreadyPlayed = homeEntrancePlayed,
+                                            onEntrancePlayed = { homeEntrancePlayed = true }
                                         )
 
                                         DarajaTab.GRADES -> GradesScreen(
@@ -825,12 +841,22 @@ fun DarajaRootApp(
                 shouldShowLoginAfterSplash = !uiState.isLoggedIn,
                 startInLoginMode = launchStartInLoginMode,
                 onLogin = { u, p ->
+                    homeLogoRevealed = true
+                    homeEntranceReady = true
                     showSplash = false
                     viewModel.login(u, p)
                 },
                 onSelectLanguage = handleSelectLanguage,
                 onToggleTheme = viewModel::setDarkTheme,
-                onSplashDismissed = { showSplash = false },
+                onSplashDismissed = {
+                    homeLogoRevealed = true
+                    homeEntranceReady = true
+                    showSplash = false
+                },
+                homeLogoTargetCenterInRoot = homeLogoCenterInRoot,
+                homeLogoTargetSizePx = homeLogoSizePx,
+                onHomeEntranceStart = { homeEntranceReady = true },
+                onHomeLogoReveal = { homeLogoRevealed = true },
                 modifier = Modifier
                     .fillMaxSize()
                     .zIndex(50f)
