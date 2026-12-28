@@ -358,7 +358,8 @@ internal fun generateFeedbackTicketId(): String {
 
 /**
  * Formats the feedback email subject matching the active app language:
- * `[درجة | v{VERSION}] #{TICKET_ID} — {CATEGORY}` (AR) or `[Daraja | v{VERSION}] #{TICKET_ID} — {CATEGORY}` (FR/EN).
+ * `[درجة | ‎v{VERSION}‎] ‎#{TICKET_ID}‎ — {CATEGORY}` (AR, LRM-isolated) or
+ * `[Daraja | v{VERSION}] #{TICKET_ID} — {CATEGORY}` (FR/EN).
  */
 internal fun formatFeedbackEmailSubject(
     lang: AppLanguage,
@@ -366,14 +367,20 @@ internal fun formatFeedbackEmailSubject(
     ticketId: String,
     category: String
 ): String {
-    val brand = if (lang == AppLanguage.ARABIC) "درجة" else "Daraja"
-    return "[$brand | v$versionName] #$ticketId — $category"
+    val lrm = '\u200E'
+    return if (lang == AppLanguage.ARABIC) {
+        "[درجة | ${lrm}v$versionName$lrm] $lrm#$ticketId$lrm — $category"
+    } else {
+        "[Daraja | v$versionName] #$ticketId — $category"
+    }
 }
 
 /**
- * Builds the feedback email body with non-sensitive diagnostic metadata followed by
- * `----------------` and the exact verbatim user message (preserving Arabic/French/English text,
- * punctuation, emojis, and line breaks). Never includes passwords, tokens, PINs, or student IDs.
+ * Builds the feedback email body with the exact verbatim user message FIRST at the top
+ * (no trimming or truncation; preserving Arabic/French/English characters, emojis, and line breaks),
+ * followed by a clean divider and localized bulleted non-sensitive diagnostics using LRM (`\u200E`)
+ * isolation so Gmail renders Arabic/English without bidi flipping.
+ * Never includes passwords, tokens, PINs, or student IDs.
  */
 internal fun formatFeedbackEmailBody(
     lang: AppLanguage,
@@ -383,11 +390,8 @@ internal fun formatFeedbackEmailBody(
     versionCode: Int = BuildConfig.VERSION_CODE,
     userMessage: String = ""
 ): String {
-    val activeLangLabel = when (lang) {
-        AppLanguage.ARABIC -> "العربية (AR)"
-        AppLanguage.FRENCH -> "Français (FR)"
-        AppLanguage.ENGLISH -> "English (EN)"
-    }
+    val lrm = '\u200E'
+    val divider = "────────────────────"
     val manufacturer = Build.MANUFACTURER?.trim().orEmpty()
     val model = Build.MODEL?.trim().orEmpty()
     val device = when {
@@ -400,14 +404,40 @@ internal fun formatFeedbackEmailBody(
     val androidVersion = Build.VERSION.RELEASE?.trim().orEmpty().ifEmpty { "Unknown" }
 
     return buildString {
-        append("Ticket ID: #").append(ticketId).append('\n')
-        append("Category: ").append(category).append('\n')
-        append("App Version: v").append(versionName).append(" (build ").append(versionCode).append(")\n")
-        append("Language: ").append(activeLangLabel).append('\n')
-        append("Android: ").append(androidVersion).append('\n')
-        append("Device: ").append(device).append('\n')
-        append("----------------\n")
         append(userMessage)
+        if (userMessage.isNotEmpty()) {
+            append("\n\n")
+        }
+        append(divider).append('\n')
+        when (lang) {
+            AppLanguage.ARABIC -> {
+                append("تفاصيل الرسالة والتطبيق:\n")
+                append("• رقم التذكرة: ").append(lrm).append('#').append(ticketId).append(lrm).append('\n')
+                append("• التصنيف: ").append(category).append('\n')
+                append("• إصدار التطبيق: ").append(lrm).append('v').append(versionName).append(" (build ").append(versionCode).append(')').append(lrm).append('\n')
+                append("• لغة التطبيق: العربية (AR)\n")
+                append("• نظام أندرويد: ").append(lrm).append("Android ").append(androidVersion).append(lrm).append('\n')
+                append("• الجهاز: ").append(lrm).append(device).append(lrm)
+            }
+            AppLanguage.FRENCH -> {
+                append("Détails du message et de l'application :\n")
+                append("• Numéro du ticket : ").append(lrm).append('#').append(ticketId).append(lrm).append('\n')
+                append("• Catégorie : ").append(category).append('\n')
+                append("• Version : ").append(lrm).append('v').append(versionName).append(" (build ").append(versionCode).append(')').append(lrm).append('\n')
+                append("• Langue : Français (FR)\n")
+                append("• Système Android : ").append(lrm).append("Android ").append(androidVersion).append(lrm).append('\n')
+                append("• Appareil : ").append(lrm).append(device).append(lrm)
+            }
+            AppLanguage.ENGLISH -> {
+                append("Message & App Details:\n")
+                append("• Ticket ID: ").append(lrm).append('#').append(ticketId).append(lrm).append('\n')
+                append("• Category: ").append(category).append('\n')
+                append("• App Version: ").append(lrm).append('v').append(versionName).append(" (build ").append(versionCode).append(')').append(lrm).append('\n')
+                append("• Language: English (EN)\n")
+                append("• Android OS: ").append(lrm).append("Android ").append(androidVersion).append(lrm).append('\n')
+                append("• Device: ").append(lrm).append(device).append(lrm)
+            }
+        }
     }
 }
 
