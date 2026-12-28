@@ -413,8 +413,10 @@ internal fun formatFeedbackEmailBody(
 
 /**
  * Opens an email composer targeting [DEVELOPER_EMAIL] while preserving exact UTF-8 text
- * (Arabic/French/English characters, emojis, spaces, and line breaks) via Intent extras
- * rather than query-string concatenation (avoiding double-encoding or truncation).
+ * (Arabic/French/English characters, emojis, spaces, and line breaks).
+ * Encodes `subject` and `body` into the `mailto:` query string via [Uri.encode] (using `%20`
+ * for spaces, never `+`) because modern Android Gmail ignores `EXTRA_SUBJECT`/`EXTRA_TEXT`
+ * on a bare `mailto:<email>` URI; extras are also kept for clients that read them directly.
  * Falls back safely to ACTION_SEND (`message/rfc822`) if no `mailto:` handler is available.
  */
 internal fun launchDarajaEmailIntent(
@@ -428,9 +430,15 @@ internal fun launchDarajaEmailIntent(
         AppLanguage.FRENCH -> "Envoyer un e-mail"
         AppLanguage.ENGLISH -> "Send Email"
     }
+    val recipient = DEVELOPER_EMAIL
+    val encodedSubject = Uri.encode(subject)
+    val encodedBody = Uri.encode(body)
+    val mailtoUri = Uri.parse(
+        "mailto:$recipient?subject=$encodedSubject&body=$encodedBody"
+    )
     val mailtoIntent = Intent(Intent.ACTION_SENDTO).apply {
-        data = Uri.parse("mailto:$DEVELOPER_EMAIL")
-        putExtra(Intent.EXTRA_EMAIL, arrayOf(DEVELOPER_EMAIL))
+        data = mailtoUri
+        putExtra(Intent.EXTRA_EMAIL, arrayOf(recipient))
         putExtra(Intent.EXTRA_SUBJECT, subject)
         if (body.isNotEmpty()) {
             putExtra(Intent.EXTRA_TEXT, body)
