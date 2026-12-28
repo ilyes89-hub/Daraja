@@ -615,7 +615,7 @@ object DarajaWidgetRenderer {
         views.setTextColor(R.id.widget_timetable_empty, spec.muted)
         views.setTextColor(R.id.widget_timetable_day_pill, spec.bookedFg)
         views.setInt(R.id.widget_timetable_day_pill, "setBackgroundResource", emeraldPillRes(spec))
-        views.setInt(R.id.widget_timetable_accent_bar, "setBackgroundColor", spec.accent)
+        views.setInt(R.id.widget_timetable_accent_bar, "setColorFilter", spec.accent)
 
         views.setTextViewText(
             R.id.widget_timetable_header,

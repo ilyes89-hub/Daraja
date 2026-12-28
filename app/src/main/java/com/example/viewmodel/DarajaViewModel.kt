@@ -275,6 +275,7 @@ class DarajaViewModel(application: Application) : AndroidViewModel(application) 
     private var isAwaitingSystemBiometric: Boolean = false
 
     init {
+        pushTimetableWidgetSnapshot()
         if (encryptedCache.isLoggedIn()) {
             refreshAllOfficialData()
             startPeriodicBackgroundGradeCheck()
@@ -360,7 +361,7 @@ class DarajaViewModel(application: Application) : AndroidViewModel(application) 
     fun setPreferCustomTimetable(preferCustom: Boolean) {
         CustomTimetableStore.setPreferCustom(getApplication(), preferCustom)
         _uiState.update { it.copy(preferCustomTimetable = preferCustom) }
-        pushWidgetSnapshot()
+        pushTimetableWidgetSnapshot()
     }
 
     fun saveCustomTimetableEntry(entry: CustomTimetableEntry) {
@@ -371,7 +372,7 @@ class DarajaViewModel(application: Application) : AndroidViewModel(application) 
         CustomTimetableStore.saveEntries(getApplication(), sorted)
         ClassReminderScheduler.schedule(getApplication(), entry)
         _uiState.update { it.copy(customTimetableEntries = sorted) }
-        pushWidgetSnapshot()
+        pushTimetableWidgetSnapshot()
     }
 
     fun deleteCustomTimetableEntry(entryId: String) {
@@ -379,7 +380,7 @@ class DarajaViewModel(application: Application) : AndroidViewModel(application) 
         val updated = _uiState.value.customTimetableEntries.filterNot { it.id == entryId }
         CustomTimetableStore.saveEntries(getApplication(), updated)
         _uiState.update { it.copy(customTimetableEntries = updated) }
-        pushWidgetSnapshot()
+        pushTimetableWidgetSnapshot()
     }
 
     fun toggleCustomClassReminder(entry: CustomTimetableEntry, enabled: Boolean) {
@@ -953,6 +954,7 @@ class DarajaViewModel(application: Application) : AndroidViewModel(application) 
             when (val timeRes = apiClient.getWeeklyTimetable(cardId)) {
                 is ProgresResult.Success -> {
                     _uiState.update { it.copy(weeklySessions = timeRes.data) }
+                    pushTimetableWidgetSnapshot()
                     recordStepOutcome(step, StepStatus.SUCCESS, "${timeRes.data.size} session(s)", isPrimaryDataStep = false)
                 }
                 is ProgresResult.Failure -> {
@@ -2035,6 +2037,19 @@ class DarajaViewModel(application: Application) : AndroidViewModel(application) 
                 mealReservations = state.mealReservations,
                 mealsLoaded = mealsLoaded,
                 examResults = state.examResults
+            )
+        }
+    }
+
+    private fun pushTimetableWidgetSnapshot() {
+        val state = _uiState.value
+        runCatching {
+            DarajaWidgetSnapshotStore.saveTimetableSnapshot(
+                context = getApplication(),
+                language = state.language,
+                weeklySessions = state.weeklySessions,
+                customTimetableEntries = state.customTimetableEntries,
+                preferCustomTimetable = state.preferCustomTimetable
             )
         }
     }

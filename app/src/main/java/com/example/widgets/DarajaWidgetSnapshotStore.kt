@@ -379,36 +379,12 @@ object DarajaWidgetSnapshotStore {
             .take(30)
             .forEach { examsArr.put(it.toJson()) }
 
-        val timetableItems = if (preferCustomTimetable && customTimetableEntries.isNotEmpty()) {
-            customTimetableEntries.map { entry ->
-                WidgetTimetableItem(
-                    dayId = entry.dayId,
-                    startTime = entry.startTime.trim(),
-                    endTime = entry.endTime.trim(),
-                    moduleNameAr = entry.moduleName.trim(),
-                    moduleNameFr = entry.moduleName.trim(),
-                    type = entry.type.trim(),
-                    room = entry.room.trim()
-                )
-            }
-        } else {
-            weeklySessions.map { s ->
-                WidgetTimetableItem(
-                    dayId = s.jourId,
-                    startTime = s.plageHoraireHeureDebut.trim(),
-                    endTime = s.plageHoraireHeureFin.trim(),
-                    moduleNameAr = s.matiereAr.trim(),
-                    moduleNameFr = s.matiere.trim(),
-                    type = s.ap.trim(),
-                    room = s.refLieuDesignation?.trim().orEmpty()
-                )
-            }
-        }
-        val timetableArr = JSONArray()
-        timetableItems
-            .sortedWith(compareBy({ CustomTimetableStore.daySortOrder(it.dayId) }, { it.startTime }))
-            .take(60)
-            .forEach { timetableArr.put(it.toJson()) }
+        val timetableItems = buildTimetableItems(
+            weeklySessions = weeklySessions,
+            customTimetableEntries = customTimetableEntries,
+            preferCustomTimetable = preferCustomTimetable
+        )
+        val timetableArr = serializeTimetableItems(timetableItems)
 
         val effectiveMealsLoaded = mealsLoaded ?: store.getBoolean(KEY_MEALS_LOADED, false)
         val mealsArr = JSONArray()
@@ -455,6 +431,81 @@ object DarajaWidgetSnapshotStore {
 
         editor.apply()
         broadcastRefreshAll(appCtx)
+    }
+
+    /**
+     * Saves only the timetable snapshot and refreshes ONLY [DarajaTimetableWidgetProvider]
+     * (used on startup custom-timetable load, custom edits, and live `/seanceEmploi` updates).
+     */
+    fun saveTimetableSnapshot(
+        context: Context,
+        language: AppLanguage,
+        weeklySessions: List<CourseSession>,
+        customTimetableEntries: List<CustomTimetableEntry>,
+        preferCustomTimetable: Boolean
+    ) {
+        val appCtx = context.applicationContext
+        val timetableItems = buildTimetableItems(
+            weeklySessions = weeklySessions,
+            customTimetableEntries = customTimetableEntries,
+            preferCustomTimetable = preferCustomTimetable
+        )
+        val timetableArr = serializeTimetableItems(timetableItems)
+        prefs(appCtx).edit()
+            .putString(KEY_LANG, language.code)
+            .putString(KEY_TIMETABLE_JSON, timetableArr.toString())
+            .apply()
+        broadcastRefreshTimetable(appCtx)
+    }
+
+    private fun buildTimetableItems(
+        weeklySessions: List<CourseSession>,
+        customTimetableEntries: List<CustomTimetableEntry>,
+        preferCustomTimetable: Boolean
+    ): List<WidgetTimetableItem> {
+        val useCustom = (preferCustomTimetable && customTimetableEntries.isNotEmpty()) ||
+            (weeklySessions.isEmpty() && customTimetableEntries.isNotEmpty())
+        return if (useCustom) {
+            customTimetableEntries.map { entry ->
+                WidgetTimetableItem(
+                    dayId = entry.dayId,
+                    startTime = normalizeTimeDisplay(entry.startTime),
+                    endTime = normalizeTimeDisplay(entry.endTime),
+                    moduleNameAr = entry.moduleName.trim(),
+                    moduleNameFr = entry.moduleName.trim(),
+                    type = entry.type.trim(),
+                    room = entry.room.trim()
+                )
+            }
+        } else {
+            weeklySessions.map { s ->
+                WidgetTimetableItem(
+                    dayId = s.jourId,
+                    startTime = normalizeTimeDisplay(s.plageHoraireHeureDebut),
+                    endTime = normalizeTimeDisplay(s.plageHoraireHeureFin),
+                    moduleNameAr = s.matiereAr.trim(),
+                    moduleNameFr = s.matiere.trim(),
+                    type = s.ap.trim(),
+                    room = s.refLieuDesignation?.trim().orEmpty()
+                )
+            }
+        }
+    }
+
+    private fun serializeTimetableItems(items: List<WidgetTimetableItem>): JSONArray {
+        val arr = JSONArray()
+        items
+            .sortedWith(compareBy({ CustomTimetableStore.daySortOrder(it.dayId) }, { parseTimeMinutes(it.startTime) ?: Int.MAX_VALUE }))
+            .take(60)
+            .forEach { arr.put(it.toJson()) }
+        return arr
+    }
+
+    private fun normalizeTimeDisplay(raw: String): String {
+        val mins = parseTimeMinutes(raw) ?: return raw.trim()
+        val h = mins / 60
+        val m = mins % 60
+        return String.format(Locale.US, "%02d:%02d", h, m)
     }
 
     private fun pickLatestPublishedGrade(examResults: List<ExamResult>): WidgetLatestGrade? {
@@ -511,16 +562,34 @@ object DarajaWidgetSnapshotStore {
     }
 
     fun resolveTodayTimetable(context: Context, nowMs: Long = System.currentTimeMillis()): ResolvedTimetableSchedule? {
-        if (!isLoggedIn(context)) return null
-        val raw = prefs(context).getString(KEY_TIMETABLE_JSON, null) ?: return null
-        val items = runCatching {
-            val arr = JSONArray(raw)
-            buildList {
-                for (i in 0 until arr.length()) {
-                    arr.optJSONObject(i)?.let { add(WidgetTimetableItem.fromJson(it)) }
+        val raw = if (isLoggedIn(context)) prefs(context).getString(KEY_TIMETABLE_JSON, null) else null
+        var items = if (!raw.isNullOrBlank()) {
+            runCatching {
+                val arr = JSONArray(raw)
+                buildList {
+                    for (i in 0 until arr.length()) {
+                        arr.optJSONObject(i)?.let { add(WidgetTimetableItem.fromJson(it)) }
+                    }
                 }
+            }.getOrDefault(emptyList())
+        } else {
+            emptyList()
+        }
+
+        // Fall back to the student's local custom timetable if official timetable is empty or unavailable
+        if (items.isEmpty()) {
+            items = CustomTimetableStore.loadEntries(context).map { entry ->
+                WidgetTimetableItem(
+                    dayId = entry.dayId,
+                    startTime = normalizeTimeDisplay(entry.startTime),
+                    endTime = normalizeTimeDisplay(entry.endTime),
+                    moduleNameAr = entry.moduleName.trim(),
+                    moduleNameFr = entry.moduleName.trim(),
+                    type = entry.type.trim(),
+                    room = entry.room.trim()
+                )
             }
-        }.getOrDefault(emptyList())
+        }
         if (items.isEmpty()) return null
 
         val cal = Calendar.getInstance(ALGIERS_TZ).apply { timeInMillis = nowMs }
@@ -647,6 +716,21 @@ object DarajaWidgetSnapshotStore {
         }
     }
 
+    fun broadcastRefreshTimetable(context: Context) {
+        val appCtx = context.applicationContext
+        val mgr = AppWidgetManager.getInstance(appCtx) ?: return
+        runCatching {
+            val ids = mgr.getAppWidgetIds(ComponentName(appCtx, DarajaTimetableWidgetProvider::class.java))
+            if (ids.isNotEmpty()) {
+                val intent = Intent(appCtx, DarajaTimetableWidgetProvider::class.java).apply {
+                    action = AppWidgetManager.ACTION_APPWIDGET_UPDATE
+                    putExtra(AppWidgetManager.EXTRA_APPWIDGET_IDS, ids)
+                }
+                appCtx.sendBroadcast(intent)
+            }
+        }
+    }
+
     private fun parseExamStartMs(dateIso: String, timeRaw: String): Long? {
         val normalizedTime = timeRaw.trim().take(5).takeIf { it.matches(Regex("\\d{1,2}:\\d{2}")) } ?: "08:30"
         val paddedTime = if (normalizedTime.length == 4) "0$normalizedTime" else normalizedTime
@@ -659,12 +743,12 @@ object DarajaWidgetSnapshotStore {
         }.getOrNull()
     }
 
+    private val TIME_MINUTES_REGEX = Regex("(\\d{1,2})\\s*[:hH.]\\s*(\\d{2})")
+
     private fun parseTimeMinutes(timeRaw: String): Int? {
-        val clean = timeRaw.trim().take(5)
-        val parts = clean.split(":")
-        if (parts.size != 2) return null
-        val h = parts[0].toIntOrNull() ?: return null
-        val m = parts[1].toIntOrNull() ?: return null
+        val match = TIME_MINUTES_REGEX.find(timeRaw.trim()) ?: return null
+        val h = match.groupValues[1].toIntOrNull() ?: return null
+        val m = match.groupValues[2].toIntOrNull() ?: return null
         return if (h in 0..23 && m in 0..59) h * 60 + m else null
     }
 
