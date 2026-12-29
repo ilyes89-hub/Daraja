@@ -122,7 +122,7 @@ data class DarajaUiState(
     val isSigningIn: Boolean = false,
     val language: AppLanguage = AppLanguage.ARABIC,
     val isDarkTheme: Boolean = false,
-    val themeMode: AppThemeMode = AppThemeMode.SYSTEM,
+    val themeMode: AppThemeMode = AppThemeMode.LIGHT,
     val accentPalette: DarajaAccentPalette = DarajaAccentPalette.EMERALD,
     val notificationSound: DarajaNotificationSound = DarajaNotificationSound.ASCENDING,
     val isAppLocked: Boolean = false,

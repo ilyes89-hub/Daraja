@@ -248,7 +248,7 @@ class EncryptedAcademicCache(
             .apply()
     }
 
-    fun getThemeMode(): String = prefs.getString(KEY_THEME_MODE, "system") ?: "system"
+    fun getThemeMode(): String = prefs.getString(KEY_THEME_MODE, "light") ?: "light"
 
     fun setAccentPaletteCode(code: String) {
         prefs.edit().putString(KEY_ACCENT_PALETTE, code).apply()

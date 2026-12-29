@@ -11,9 +11,10 @@ enum class AppThemeMode(val code: String) {
 
     companion object {
         fun fromCode(code: String?): AppThemeMode = when (code?.lowercase()) {
-            "light" -> LIGHT
+            "system" -> SYSTEM
             "dark" -> DARK
-            else -> SYSTEM
+            "light" -> LIGHT
+            else -> LIGHT
         }
     }
 }
