@@ -109,6 +109,7 @@
 - **تخزين محلي مشفّر:** تُحفظ رموز الجلسة والبيانات الأكاديمية المخزنة مؤقتاً محلياً ومشفرة داخل **Android Keystore** على جهازك فقط.
 - **حماية بيومترية رسمية:** القفل الاختياري بالبصمة أو الوجه يعتمد على واجهة أندرويد الرسمية **`BiometricPrompt`** (لا يقرأ التطبيق أو ينسخ أو يخزن أي بيانات بيومترية أبداً).
 - **إصدارات مفتوحة وموقّعة:** تُبنى ملفات APK بشكل رسمي وموقّع (**`daraja-release.apk`**) وتُنشر بشفافية عبر صفحة **GitHub Releases**.
+- **سياسة الخصوصية الكاملة:** اطّلع على [`PRIVACY_POLICY.md`](PRIVACY_POLICY.md) لمزيد من التفاصيل.
 
 ---
 
@@ -152,6 +153,7 @@
 - **Encrypted local storage:** Session tokens and cached academic records are stored locally and encrypted inside **Android Keystore** on your device only.
 - **Biometric protection:** Optional Fingerprint / Face unlock uses Android's official **`BiometricPrompt`** API — biometric data is never read, copied, or stored by the app.
 - **Open, signed releases:** APKs are officially signed (**`daraja-release.apk`**) and distributed transparently through GitHub Releases.
+- **Full Privacy Policy:** Read [`PRIVACY_POLICY.md`](PRIVACY_POLICY.md) for full details.
 
 ### Installation
 1. Go to [**Latest Release**](https://github.com/ilyes89-hub/Daraja/releases/latest).

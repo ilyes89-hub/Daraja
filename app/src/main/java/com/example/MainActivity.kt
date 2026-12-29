@@ -17,6 +17,8 @@ import androidx.activity.viewModels
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
@@ -314,6 +316,10 @@ fun DarajaRootApp(
     var showUpdateCelebrationDialog by remember { mutableStateOf(false) }
     var resumeCheckTick by remember { mutableIntStateOf(0) }
     var showEminhaPortal by remember { mutableStateOf(false) }
+    var hasAcceptedPrivacyOnboarding by remember {
+        mutableStateOf(com.example.ui.screens.DarajaPrivacyPreferences.isAccepted(context))
+    }
+    var onboardingReadyToShow by rememberSaveable { mutableStateOf(false) }
     var notifGranted by remember {
         mutableStateOf(DarajaPermissionHelper.isNotificationGranted(context))
     }
@@ -958,6 +964,42 @@ fun DarajaRootApp(
 
         }
 
+        val showOnboardingOverlay = !hasAcceptedPrivacyOnboarding && onboardingReadyToShow
+        LaunchedEffect(hasAcceptedPrivacyOnboarding, showSplash, uiState.isLoggedIn, reducedMotion) {
+            if (hasAcceptedPrivacyOnboarding) {
+                onboardingReadyToShow = false
+                return@LaunchedEffect
+            }
+            if (!uiState.isLoggedIn) {
+                // Fresh/logged-out launch: let Splash calligraphy + morph into Login finish smoothly first
+                delay(if (reducedMotion) 480L else 3050L)
+                onboardingReadyToShow = true
+            } else if (!showSplash) {
+                // Updating logged-in user: show once right after Splash -> Home morph finishes
+                onboardingReadyToShow = true
+            }
+        }
+
+        // First-Time 5-Page Onboarding & Privacy Agreement Overlay (below language switch overlay at zIndex 120f)
+        androidx.compose.animation.AnimatedVisibility(
+            visible = showOnboardingOverlay,
+            enter = fadeIn(tween(320, easing = FastOutSlowInEasing)),
+            exit = fadeOut(tween(260, easing = FastOutSlowInEasing)),
+            modifier = Modifier
+                .fillMaxSize()
+                .zIndex(115f)
+        ) {
+            com.example.ui.screens.DarajaOnboardingScreen(
+                lang = uiState.language,
+                onSelectLanguage = handleSelectLanguage,
+                onAccepted = {
+                    hasAcceptedPrivacyOnboarding = true
+                    onboardingReadyToShow = false
+                },
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+
         // Global Language-Switch Transition Overlay (AR / FR / EN)
         DarajaLanguageTransitionOverlay(
             visible = langOverlayVisible,
@@ -969,7 +1011,7 @@ fun DarajaRootApp(
 
         // Automatic Slow-Network / Offline Calligraphic Loader (outside blurred content box)
         DarajaSlowNetworkLoader(
-            visible = isSlowLoaderVisible,
+            visible = isSlowLoaderVisible && !showOnboardingOverlay,
             isOffline = isAutoLoaderOffline || !isNetworkAvailable,
             onDismiss = {
                 if (!isNetworkAvailable || isAutoLoaderOffline) {
@@ -985,7 +1027,7 @@ fun DarajaRootApp(
         )
 
         // First-Login Biometric Lock Opt-In Dialog
-        if (uiState.showBiometricOptInDialog && !showSplash && uiState.isLoggedIn) {
+        if (uiState.showBiometricOptInDialog && !showSplash && uiState.isLoggedIn && hasAcceptedPrivacyOnboarding) {
             val palette = LocalDarajaPalette.current
             val optInTitle = when (uiState.language) {
                 AppLanguage.ARABIC -> "تفعيل القفل بالبصمة أو الوجه"

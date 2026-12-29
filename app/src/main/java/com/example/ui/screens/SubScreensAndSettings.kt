@@ -182,6 +182,7 @@ fun SettingsScreen(
     var showDiagnostics by rememberSaveable { mutableStateOf(false) }
     var showAboutDialog by remember { mutableStateOf(false) }
     var showTelegramDialog by remember { mutableStateOf(false) }
+    var showPrivacyPolicyDialog by remember { mutableStateOf(false) }
     var showWhatsNewSheet by remember { mutableStateOf(false) }
     var showAccentSheet by remember { mutableStateOf(false) }
     var showSoundSheet by remember { mutableStateOf(false) }
@@ -1503,6 +1504,58 @@ fun SettingsScreen(
                     thickness = 0.5.dp,
                     color = palette.border.copy(alpha = if (palette.isDark) 0.65f else 0.55f)
                 )
+
+                // سياسة الخصوصية
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .darajaTactile(
+                            onClick = { showPrivacyPolicyDialog = true }
+                        )
+                        .padding(vertical = 4.dp)
+                        .testTag("settings_open_privacy_policy"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Daraja3DPngIcon(
+                        resId = R.drawable.ic_3d_security,
+                        size = 42.dp
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = when (lang) {
+                                AppLanguage.ARABIC -> "سياسة الخصوصية"
+                                AppLanguage.FRENCH -> "Politique de confidentialité"
+                                AppLanguage.ENGLISH -> "Privacy Policy"
+                            },
+                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                            color = palette.ink
+                        )
+                        Text(
+                            text = when (lang) {
+                                AppLanguage.ARABIC -> "اتصال مباشر • بدون إعلانات أو تتبّع"
+                                AppLanguage.FRENCH -> "HTTPS direct • Sans pub ni traceur"
+                                AppLanguage.ENGLISH -> "Direct HTTPS • Zero ads or trackers"
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = palette.muted
+                        )
+                    }
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
+                        contentDescription = null,
+                        tint = palette.muted,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+
+                HorizontalDivider(
+                    modifier = Modifier.padding(start = 54.dp),
+                    thickness = 0.5.dp,
+                    color = palette.border.copy(alpha = if (palette.isDark) 0.65f else 0.55f)
+                )
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1810,6 +1863,13 @@ fun SettingsScreen(
             lang = lang,
             onDismiss = { showWidgetCustomizationDialog = false },
             onApplied = { widgetAppearanceTick += 1 }
+        )
+    }
+
+    if (showPrivacyPolicyDialog) {
+        DarajaPrivacyPolicyDialog(
+            lang = lang,
+            onDismiss = { showPrivacyPolicyDialog = false }
         )
     }
 
