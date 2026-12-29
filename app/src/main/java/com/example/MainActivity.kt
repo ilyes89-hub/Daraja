@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
+import android.widget.Toast
 import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
@@ -146,13 +147,25 @@ class MainActivity : ComponentActivity() {
     private val viewModel: DarajaViewModel by viewModels()
     private var openUpdatesFromIntent by mutableStateOf(false)
     private var widgetDestinationFromIntent by mutableStateOf<String?>(null)
+    private var pendingTimetableShareUri by mutableStateOf<String?>(null)
     private var autoBookNetworkCallback: ConnectivityManager.NetworkCallback? = null
+
+    private fun captureTimetableDeepLink(intent: Intent?) {
+        val uri = intent?.data ?: return
+        if (intent.action == Intent.ACTION_VIEW &&
+            uri.scheme.equals(com.example.timetable.DarajaTimetableShareCodec.DEEP_LINK_SCHEME, ignoreCase = true) &&
+            uri.host.equals(com.example.timetable.DarajaTimetableShareCodec.DEEP_LINK_HOST, ignoreCase = true)
+        ) {
+            pendingTimetableShareUri = uri.toString()
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
         openUpdatesFromIntent = intent?.getBooleanExtra(AppUpdateCheckScheduler.EXTRA_OPEN_UPDATES, false) == true
         widgetDestinationFromIntent = intent?.getStringExtra(com.example.widgets.DarajaWidgetSnapshotStore.EXTRA_WIDGET_DESTINATION)
+        captureTimetableDeepLink(intent)
         runCatching { com.example.notifications.NotificationSoundManager.ensureAllChannels(this) }
         runCatching { AppUpdateCheckScheduler.ensureUpdatesChannel(this) }
         runCatching { AppUpdateCheckScheduler.scheduleNext(this) }
@@ -228,7 +241,9 @@ class MainActivity : ComponentActivity() {
                     openUpdatesDeepLink = openUpdatesFromIntent,
                     onConsumeUpdatesDeepLink = { openUpdatesFromIntent = false },
                     widgetDestination = widgetDestinationFromIntent,
-                    onConsumeWidgetDestination = { widgetDestinationFromIntent = null }
+                    onConsumeWidgetDestination = { widgetDestinationFromIntent = null },
+                    timetableShareUri = pendingTimetableShareUri,
+                    onConsumeTimetableShareUri = { pendingTimetableShareUri = null }
                 )
             }
         }
@@ -243,6 +258,7 @@ class MainActivity : ComponentActivity() {
         intent.getStringExtra(com.example.widgets.DarajaWidgetSnapshotStore.EXTRA_WIDGET_DESTINATION)?.let { dest ->
             widgetDestinationFromIntent = dest
         }
+        captureTimetableDeepLink(intent)
     }
 
     override fun onStart() {
@@ -287,7 +303,9 @@ fun DarajaRootApp(
     openUpdatesDeepLink: Boolean = false,
     onConsumeUpdatesDeepLink: () -> Unit = {},
     widgetDestination: String? = null,
-    onConsumeWidgetDestination: () -> Unit = {}
+    onConsumeWidgetDestination: () -> Unit = {},
+    timetableShareUri: String? = null,
+    onConsumeTimetableShareUri: () -> Unit = {}
 ) {
     var selectedTab by rememberSaveable { mutableStateOf(DarajaTab.HOME) }
     var showSplash by rememberSaveable { mutableStateOf(true) }
@@ -320,6 +338,9 @@ fun DarajaRootApp(
         mutableStateOf(com.example.ui.screens.DarajaPrivacyPreferences.isAccepted(context))
     }
     var onboardingReadyToShow by rememberSaveable { mutableStateOf(false) }
+    var pendingDeepLinkTimetable by remember {
+        mutableStateOf<List<com.example.timetable.CustomTimetableEntry>?>(null)
+    }
     var notifGranted by remember {
         mutableStateOf(DarajaPermissionHelper.isNotificationGranted(context))
     }
@@ -377,6 +398,27 @@ fun DarajaRootApp(
             }
             onConsumeWidgetDestination()
         }
+    }
+
+    // Handle incoming serverless timetable clone link (daraja://timetable?d=...)
+    LaunchedEffect(timetableShareUri, showSplash, hasAcceptedPrivacyOnboarding, uiState.isLoggedIn) {
+        val rawUri = timetableShareUri ?: return@LaunchedEffect
+        val ready = hasAcceptedPrivacyOnboarding && (!showSplash || !uiState.isLoggedIn)
+        if (!ready) return@LaunchedEffect
+        when (val res = com.example.timetable.DarajaTimetableShareCodec.decode(rawUri)) {
+            is com.example.timetable.TimetableDecodeResult.Success -> {
+                pendingDeepLinkTimetable = res.entries
+            }
+            is com.example.timetable.TimetableDecodeResult.Failure -> {
+                val errMsg = when (uiState.language) {
+                    AppLanguage.ARABIC -> "رابط الجدول غير صالح أو تالف"
+                    AppLanguage.FRENCH -> "Lien d'emploi du temps invalide"
+                    AppLanguage.ENGLISH -> "Invalid or corrupted timetable link"
+                }
+                runCatching { Toast.makeText(context, errMsg, Toast.LENGTH_SHORT).show() }
+            }
+        }
+        onConsumeTimetableShareUri()
     }
     var batteryUnrestricted by remember {
         mutableStateOf(DarajaPermissionHelper.isBatteryUnrestricted(context))
@@ -784,7 +826,7 @@ fun DarajaRootApp(
                                 }
 
                                 DarajaSubScreen.ESTIMATED_AVERAGE -> {
-                                    EstimatedAverageSubScreen(
+                                    com.example.ui.screens.DarajaGpaCalculatorScreen(
                                         uiState = uiState,
                                         onBack = viewModel::closeSubScreen
                                     )
@@ -860,7 +902,8 @@ fun DarajaRootApp(
                                             onPreferCustomChange = viewModel::setPreferCustomTimetable,
                                             onSaveCustomEntry = viewModel::saveCustomTimetableEntry,
                                             onDeleteCustomEntry = viewModel::deleteCustomTimetableEntry,
-                                            onToggleCustomReminder = viewModel::toggleCustomClassReminder
+                                            onToggleCustomReminder = viewModel::toggleCustomClassReminder,
+                                            onImportTimetable = viewModel::replaceCustomTimetableEntries
                                         )
 
                                         DarajaTab.SETTINGS -> SettingsScreen(
@@ -1025,6 +1068,28 @@ fun DarajaRootApp(
                 .fillMaxSize()
                 .zIndex(110f)
         )
+
+        // Incoming daraja://timetable Deep-Link Preview & Confirmation Dialog
+        val deepLinkEntries = pendingDeepLinkTimetable
+        if (deepLinkEntries != null) {
+            com.example.ui.components.DarajaTimetablePreviewDialog(
+                lang = uiState.language,
+                entries = deepLinkEntries,
+                onDismiss = { pendingDeepLinkTimetable = null },
+                onConfirmImport = {
+                    viewModel.replaceCustomTimetableEntries(deepLinkEntries)
+                    pendingDeepLinkTimetable = null
+                    viewModel.closeSubScreen()
+                    selectedTab = DarajaTab.TIMETABLE
+                    val okMsg = when (uiState.language) {
+                        AppLanguage.ARABIC -> "تم استيراد وحفظ الجدول وتحديث الويدجت!"
+                        AppLanguage.FRENCH -> "Emploi du temps importé et widget mis à jour !"
+                        AppLanguage.ENGLISH -> "Timetable imported and widget updated!"
+                    }
+                    runCatching { Toast.makeText(context, okMsg, Toast.LENGTH_SHORT).show() }
+                }
+            )
+        }
 
         // First-Login Biometric Lock Opt-In Dialog
         if (uiState.showBiometricOptInDialog && !showSplash && uiState.isLoggedIn && hasAcceptedPrivacyOnboarding) {

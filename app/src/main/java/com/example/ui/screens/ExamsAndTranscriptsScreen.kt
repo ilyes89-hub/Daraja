@@ -1,6 +1,11 @@
 package com.example.ui.screens
 
+import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.ui.platform.LocalContext
+import com.example.ui.components.darajaTactile
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -420,12 +425,18 @@ fun TimetableScreen(
     onSaveCustomEntry: (com.example.timetable.CustomTimetableEntry) -> Unit = {},
     onDeleteCustomEntry: (String) -> Unit = {},
     onToggleCustomReminder: (com.example.timetable.CustomTimetableEntry, Boolean) -> Unit = { _, _ -> },
+    onImportTimetable: (List<com.example.timetable.CustomTimetableEntry>) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val strings = LocalDarajaStrings.current
     val palette = LocalDarajaPalette.current
     val lang = LocalAppLanguage.current
     val isArabic = lang == AppLanguage.ARABIC
+    val context = LocalContext.current
+
+    var showShareDialog by remember { mutableStateOf(false) }
+    var showImportDialog by remember { mutableStateOf(false) }
+    var pendingPreviewEntries by remember { mutableStateOf<List<com.example.timetable.CustomTimetableEntry>?>(null) }
 
     val title = when (lang) {
         AppLanguage.ARABIC -> "جدول التوقيت"
@@ -599,6 +610,87 @@ fun TimetableScreen(
                             fontWeight = if (active) FontWeight.Bold else FontWeight.Medium
                         ),
                         color = if (active) Color.White else palette.muted
+                    )
+                }
+            }
+        }
+
+        // Share & Import Weekly Timetable action row
+        val shareableEntries = remember(uiState.customTimetableEntries, uiState.weeklySessions, usePersonal, lang) {
+            com.example.timetable.DarajaTimetableShareCodec.buildShareEntries(
+                customEntries = uiState.customTimetableEntries,
+                officialSessions = uiState.weeklySessions,
+                preferCustom = usePersonal,
+                language = lang
+            )
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .weight(1f)
+                    .height(44.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(palette.greenSoft)
+                    .border(1.dp, palette.green.copy(alpha = 0.35f), RoundedCornerShape(14.dp))
+                    .darajaTactile(onClick = { showShareDialog = true })
+                    .testTag("timetable_share_button")
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Share,
+                        contentDescription = null,
+                        tint = palette.green,
+                        modifier = Modifier.size(17.dp)
+                    )
+                    Text(
+                        text = when (lang) {
+                            AppLanguage.ARABIC -> "مشاركة الجدول"
+                            AppLanguage.FRENCH -> "Partager"
+                            AppLanguage.ENGLISH -> "Share"
+                        },
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                        color = palette.green,
+                        maxLines = 1
+                    )
+                }
+            }
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .weight(1f)
+                    .height(44.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(palette.surface)
+                    .border(1.dp, palette.border, RoundedCornerShape(14.dp))
+                    .darajaTactile(onClick = { showImportDialog = true })
+                    .testTag("timetable_import_button")
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Download,
+                        contentDescription = null,
+                        tint = palette.ink,
+                        modifier = Modifier.size(17.dp)
+                    )
+                    Text(
+                        text = when (lang) {
+                            AppLanguage.ARABIC -> "استيراد جدول"
+                            AppLanguage.FRENCH -> "Importer"
+                            AppLanguage.ENGLISH -> "Import"
+                        },
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                        color = palette.ink,
+                        maxLines = 1
                     )
                 }
             }
@@ -813,6 +905,44 @@ fun TimetableScreen(
             }
         }
         }
+    }
+
+    if (showShareDialog) {
+        com.example.ui.components.DarajaTimetableShareDialog(
+            lang = lang,
+            entries = shareableEntries,
+            onDismiss = { showShareDialog = false }
+        )
+    }
+
+    if (showImportDialog) {
+        com.example.ui.components.DarajaTimetableImportDialog(
+            lang = lang,
+            onDismiss = { showImportDialog = false },
+            onDecoded = { entries ->
+                showImportDialog = false
+                pendingPreviewEntries = entries
+            }
+        )
+    }
+
+    val previewEntries = pendingPreviewEntries
+    if (previewEntries != null) {
+        com.example.ui.components.DarajaTimetablePreviewDialog(
+            lang = lang,
+            entries = previewEntries,
+            onDismiss = { pendingPreviewEntries = null },
+            onConfirmImport = {
+                onImportTimetable(previewEntries)
+                pendingPreviewEntries = null
+                val okMsg = when (lang) {
+                    AppLanguage.ARABIC -> "تم استيراد وحفظ الجدول وتحديث الويدجت!"
+                    AppLanguage.FRENCH -> "Emploi du temps importé et widget mis à jour !"
+                    AppLanguage.ENGLISH -> "Timetable imported and widget updated!"
+                }
+                runCatching { Toast.makeText(context, okMsg, Toast.LENGTH_SHORT).show() }
+            }
+        )
     }
 }
 

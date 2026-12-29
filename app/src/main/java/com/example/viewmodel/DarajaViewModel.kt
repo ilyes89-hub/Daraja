@@ -383,6 +383,23 @@ class DarajaViewModel(application: Application) : AndroidViewModel(application) 
         pushTimetableWidgetSnapshot()
     }
 
+    fun replaceCustomTimetableEntries(entries: List<CustomTimetableEntry>) {
+        val existing = _uiState.value.customTimetableEntries
+        existing.forEach { ClassReminderScheduler.cancel(getApplication(), it.id) }
+        val sorted = entries.sortedWith(
+            compareBy({ CustomTimetableStore.daySortOrder(it.dayId) }, { it.startTime })
+        )
+        CustomTimetableStore.saveEntries(getApplication(), sorted)
+        CustomTimetableStore.setPreferCustom(getApplication(), true)
+        _uiState.update {
+            it.copy(
+                customTimetableEntries = sorted,
+                preferCustomTimetable = true
+            )
+        }
+        pushTimetableWidgetSnapshot()
+    }
+
     fun toggleCustomClassReminder(entry: CustomTimetableEntry, enabled: Boolean) {
         saveCustomTimetableEntry(entry.copy(reminderEnabled = enabled))
     }
