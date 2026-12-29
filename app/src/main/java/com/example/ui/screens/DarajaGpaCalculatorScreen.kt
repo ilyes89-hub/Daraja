@@ -13,6 +13,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -21,7 +23,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -30,11 +31,10 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -84,7 +84,8 @@ import java.util.Locale
 import java.util.UUID
 
 /**
- * Algerian LMD weighting presets supported globally or per-module inside the GPA Calculator.
+ * CC/Exam weighting ratios applicable ONLY to modules whose structure includes both
+ * continuous assessment (TD and/or TP) and an exam (`TD_AND_EXAM`, `TP_AND_EXAM`, `TD_TP_AND_EXAM`).
  */
 enum class GpaWeightPreset(
     val code: String,
@@ -95,13 +96,11 @@ enum class GpaWeightPreset(
     val shortLabelEn: String
 ) {
     EXAM_60_CC_40("60_40", 0.60, 0.40, "60/40", "60/40", "60/40"),
-    EXAM_50_CC_50("50_50", 0.50, 0.50, "50/50", "50/50", "50/50"),
-    EXAM_100("100_0", 1.00, 0.00, "100% امتحان", "100% Exam", "100% Exam");
+    EXAM_50_CC_50("50_50", 0.50, 0.50, "50/50", "50/50", "50/50");
 
     fun next(): GpaWeightPreset = when (this) {
         EXAM_60_CC_40 -> EXAM_50_CC_50
-        EXAM_50_CC_50 -> EXAM_100
-        EXAM_100 -> EXAM_60_CC_40
+        EXAM_50_CC_50 -> EXAM_60_CC_40
     }
 
     fun label(lang: AppLanguage): String = when (lang) {
@@ -111,8 +110,66 @@ enum class GpaWeightPreset(
     }
 
     companion object {
-        fun fromCode(code: String?): GpaWeightPreset =
-            entries.firstOrNull { it.code == code } ?: EXAM_60_CC_40
+        fun fromCode(code: String?): GpaWeightPreset = when (code) {
+            EXAM_50_CC_50.code -> EXAM_50_CC_50
+            else -> EXAM_60_CC_40
+        }
+    }
+}
+
+/**
+ * Exact real evaluation structure of a module detected from PROGRES records
+ * (`continuousAssessments`/`apCode`, `examResults`, `courseCoefficients`).
+ */
+enum class ModuleEvalStructure(
+    val code: String,
+    val defaultHasTd: Boolean,
+    val defaultHasTp: Boolean,
+    val hasExam: Boolean
+) {
+    EXAM_ONLY("exam_only", defaultHasTd = false, defaultHasTp = false, hasExam = true),
+    TD_AND_EXAM("td_exam", defaultHasTd = true, defaultHasTp = false, hasExam = true),
+    TP_AND_EXAM("tp_exam", defaultHasTd = false, defaultHasTp = true, hasExam = true),
+    TD_TP_AND_EXAM("td_tp_exam", defaultHasTd = true, defaultHasTp = true, hasExam = true),
+    CC_ONLY("cc_only", defaultHasTd = true, defaultHasTp = false, hasExam = false);
+
+    val usesExamCcRatio: Boolean get() = hasExam && (defaultHasTd || defaultHasTp)
+
+    fun badgeLabel(
+        lang: AppLanguage,
+        hasTd: Boolean = defaultHasTd,
+        hasTp: Boolean = defaultHasTp
+    ): String = when (this) {
+        EXAM_ONLY -> when (lang) {
+            AppLanguage.ARABIC -> "امتحان 100%"
+            AppLanguage.FRENCH -> "Examen 100%"
+            AppLanguage.ENGLISH -> "Exam 100%"
+        }
+        TD_AND_EXAM -> when (lang) {
+            AppLanguage.ARABIC -> "TD + امتحان"
+            AppLanguage.FRENCH -> "TD + Examen"
+            AppLanguage.ENGLISH -> "TD + Exam"
+        }
+        TP_AND_EXAM -> when (lang) {
+            AppLanguage.ARABIC -> "TP + امتحان"
+            AppLanguage.FRENCH -> "TP + Examen"
+            AppLanguage.ENGLISH -> "TP + Exam"
+        }
+        TD_TP_AND_EXAM -> when (lang) {
+            AppLanguage.ARABIC -> "TD + TP + امتحان"
+            AppLanguage.FRENCH -> "TD + TP + Examen"
+            AppLanguage.ENGLISH -> "TD + TP + Exam"
+        }
+        CC_ONLY -> when {
+            hasTd && hasTp -> "TD + TP 100%"
+            hasTp -> "TP 100%"
+            else -> "TD 100%"
+        }
+    }
+
+    companion object {
+        fun fromCode(code: String?): ModuleEvalStructure? =
+            entries.firstOrNull { it.code == code }
     }
 }
 
@@ -132,10 +189,32 @@ data class GpaModuleRow(
     val tdText: String,
     val tpText: String,
     val examText: String,
-    val hasTp: Boolean,
-    val preset: GpaWeightPreset,
-    val isCustom: Boolean = false
+    val evalStructure: ModuleEvalStructure,
+    val hasTd: Boolean = evalStructure.defaultHasTd,
+    val hasTp: Boolean = evalStructure.defaultHasTp,
+    val preset: GpaWeightPreset = GpaWeightPreset.EXAM_60_CC_40,
+    val isCustom: Boolean = false,
+    val isManualOverride: Boolean = false
 ) {
+    /** Effective TD input visibility/usage strictly aligned with `evalStructure`. */
+    val effectiveHasTd: Boolean
+        get() = when (evalStructure) {
+            ModuleEvalStructure.EXAM_ONLY, ModuleEvalStructure.TP_AND_EXAM -> false
+            ModuleEvalStructure.TD_AND_EXAM, ModuleEvalStructure.TD_TP_AND_EXAM -> true
+            ModuleEvalStructure.CC_ONLY -> hasTd || !hasTp
+        }
+
+    /** Effective TP input visibility/usage strictly aligned with `evalStructure`. */
+    val effectiveHasTp: Boolean
+        get() = when (evalStructure) {
+            ModuleEvalStructure.EXAM_ONLY, ModuleEvalStructure.TD_AND_EXAM -> false
+            ModuleEvalStructure.TP_AND_EXAM, ModuleEvalStructure.TD_TP_AND_EXAM -> true
+            ModuleEvalStructure.CC_ONLY -> hasTp
+        }
+
+    val effectiveHasExam: Boolean
+        get() = evalStructure.hasExam
+
     fun localizedName(lang: AppLanguage): String = when (lang) {
         AppLanguage.ARABIC -> nameAr.ifBlank { nameFr }
         AppLanguage.FRENCH, AppLanguage.ENGLISH -> nameFr.ifBlank { nameAr }
@@ -158,28 +237,55 @@ data class GpaModuleRow(
         put("tdText", tdText)
         put("tpText", tpText)
         put("examText", examText)
-        put("hasTp", hasTp)
+        put("evalStructure", evalStructure.code)
+        put("hasTd", effectiveHasTd)
+        put("hasTp", effectiveHasTp)
         put("preset", preset.code)
         put("isCustom", isCustom)
+        put("isManualOverride", isManualOverride)
     }
 
     companion object {
-        fun fromJson(obj: JSONObject): GpaModuleRow = GpaModuleRow(
-            id = obj.optString("id").ifBlank { UUID.randomUUID().toString() },
-            nameAr = obj.optString("nameAr"),
-            nameFr = obj.optString("nameFr"),
-            unitKey = obj.optString("unitKey"),
-            unitNameAr = obj.optString("unitNameAr"),
-            unitNameFr = obj.optString("unitNameFr"),
-            coefText = obj.optString("coefText", "1"),
-            credits = obj.optDouble("credits", 0.0).takeIf { it.isFinite() && it >= 0.0 } ?: 0.0,
-            tdText = obj.optString("tdText"),
-            tpText = obj.optString("tpText"),
-            examText = obj.optString("examText"),
-            hasTp = obj.optBoolean("hasTp", false),
-            preset = GpaWeightPreset.fromCode(obj.optString("preset")),
-            isCustom = obj.optBoolean("isCustom", false)
-        )
+        fun fromJson(obj: JSONObject): GpaModuleRow {
+            val savedHasTp = obj.optBoolean("hasTp", false)
+            val savedHasTd = obj.optBoolean("hasTd", !savedHasTp)
+            val savedStructure = ModuleEvalStructure.fromCode(obj.optString("evalStructure"))
+                ?: when {
+                    obj.optString("preset") == "100_0" -> ModuleEvalStructure.EXAM_ONLY
+                    savedHasTd && savedHasTp -> ModuleEvalStructure.TD_TP_AND_EXAM
+                    savedHasTp -> ModuleEvalStructure.TP_AND_EXAM
+                    else -> ModuleEvalStructure.TD_AND_EXAM
+                }
+            val resolvedHasTd = when (savedStructure) {
+                ModuleEvalStructure.EXAM_ONLY, ModuleEvalStructure.TP_AND_EXAM -> false
+                ModuleEvalStructure.TD_AND_EXAM, ModuleEvalStructure.TD_TP_AND_EXAM -> true
+                ModuleEvalStructure.CC_ONLY -> savedHasTd || !savedHasTp
+            }
+            val resolvedHasTp = when (savedStructure) {
+                ModuleEvalStructure.EXAM_ONLY, ModuleEvalStructure.TD_AND_EXAM -> false
+                ModuleEvalStructure.TP_AND_EXAM, ModuleEvalStructure.TD_TP_AND_EXAM -> true
+                ModuleEvalStructure.CC_ONLY -> savedHasTp
+            }
+            return GpaModuleRow(
+                id = obj.optString("id").ifBlank { UUID.randomUUID().toString() },
+                nameAr = obj.optString("nameAr"),
+                nameFr = obj.optString("nameFr"),
+                unitKey = obj.optString("unitKey"),
+                unitNameAr = obj.optString("unitNameAr"),
+                unitNameFr = obj.optString("unitNameFr"),
+                coefText = obj.optString("coefText", "1"),
+                credits = obj.optDouble("credits", 0.0).takeIf { it.isFinite() && it >= 0.0 } ?: 0.0,
+                tdText = obj.optString("tdText"),
+                tpText = obj.optString("tpText"),
+                examText = obj.optString("examText"),
+                evalStructure = savedStructure,
+                hasTd = resolvedHasTd,
+                hasTp = resolvedHasTp,
+                preset = GpaWeightPreset.fromCode(obj.optString("preset")),
+                isCustom = obj.optBoolean("isCustom", false),
+                isManualOverride = obj.optBoolean("isManualOverride", false)
+            )
+        }
     }
 }
 
@@ -187,6 +293,8 @@ enum class ModuleCalcSource {
     FULL,
     EXAM_ONLY,
     CC_ONLY,
+    INCOMPLETE_CC,
+    INCOMPLETE_EXAM,
     EMPTY
 }
 
@@ -291,34 +399,110 @@ object DarajaGpaMath {
     fun format2(value: Double): String =
         String.format(Locale.US, "%.2f", round2(value))
 
+    /**
+     * Applies the global CC/Exam ratio (`60/40` or `50/50`) STRICTLY to modules whose
+     * evaluation structure includes TD/TP + Exam. Never mutates `EXAM_ONLY` or `CC_ONLY`.
+     */
+    fun applyGlobalWeight(rows: List<GpaModuleRow>, ratio: GpaWeightPreset): List<GpaModuleRow> =
+        rows.map { row ->
+            if (row.evalStructure.usesExamCcRatio) {
+                row.copy(preset = ratio)
+            } else {
+                row
+            }
+        }
+
+    /**
+     * Detects the exact evaluation structure from real PROGRES records.
+     */
+    fun detectEvalStructure(
+        hasTdRecord: Boolean,
+        hasTpRecord: Boolean,
+        hasExamRecord: Boolean,
+        examWeight: Double?,
+        ccWeight: Double
+    ): Triple<ModuleEvalStructure, Boolean, Boolean> {
+        val hasWeights = (examWeight ?: 0.0) + ccWeight > 0.0
+        val weightExpectsExam = hasWeights && (examWeight ?: 0.0) > 0.0
+        val weightExpectsCc = hasWeights && ccWeight > 0.0
+        val includeExam = hasExamRecord || weightExpectsExam
+
+        return when {
+            hasTdRecord && hasTpRecord && includeExam ->
+                Triple(ModuleEvalStructure.TD_TP_AND_EXAM, true, true)
+            hasTdRecord && hasTpRecord && !includeExam ->
+                Triple(ModuleEvalStructure.CC_ONLY, true, true)
+            hasTdRecord && !hasTpRecord && includeExam ->
+                Triple(ModuleEvalStructure.TD_AND_EXAM, true, false)
+            hasTdRecord && !hasTpRecord && !includeExam ->
+                Triple(ModuleEvalStructure.CC_ONLY, true, false)
+            !hasTdRecord && hasTpRecord && includeExam ->
+                Triple(ModuleEvalStructure.TP_AND_EXAM, false, true)
+            !hasTdRecord && hasTpRecord && !includeExam ->
+                Triple(ModuleEvalStructure.CC_ONLY, false, true)
+            // No TD and no TP record in PROGRES
+            hasExamRecord && !weightExpectsCc ->
+                Triple(ModuleEvalStructure.EXAM_ONLY, false, false)
+            hasExamRecord && weightExpectsCc ->
+                Triple(ModuleEvalStructure.TD_AND_EXAM, true, false)
+            weightExpectsCc && !weightExpectsExam ->
+                Triple(ModuleEvalStructure.CC_ONLY, true, false)
+            weightExpectsCc && weightExpectsExam ->
+                Triple(ModuleEvalStructure.TD_AND_EXAM, true, false)
+            else ->
+                Triple(ModuleEvalStructure.EXAM_ONLY, false, false)
+        }
+    }
+
     fun computeModule(row: GpaModuleRow): ModuleCalcResult {
         val coef = parseCoef(row.coefText)
-        val td = parseGrade(row.tdText)
-        val tp = if (row.hasTp) parseGrade(row.tpText) else null
-        val ex = parseGrade(row.examText)
+        val useTd = row.effectiveHasTd
+        val useTp = row.effectiveHasTp
+        val useExam = row.effectiveHasExam
 
-        val invalidInput = isGradeOutOfRangeOrBad(row.tdText) ||
-            (row.hasTp && isGradeOutOfRangeOrBad(row.tpText)) ||
-            isGradeOutOfRangeOrBad(row.examText)
+        val td = if (useTd) parseGrade(row.tdText) else null
+        val tp = if (useTp) parseGrade(row.tpText) else null
+        val ex = if (useExam) parseGrade(row.examText) else null
+
+        val invalidInput = (useTd && isGradeOutOfRangeOrBad(row.tdText)) ||
+            (useTp && isGradeOutOfRangeOrBad(row.tpText)) ||
+            (useExam && isGradeOutOfRangeOrBad(row.examText))
 
         val cc: Double? = when {
-            td != null && tp != null -> (td + tp) / 2.0
-            td != null -> td
-            tp != null -> tp
+            useTd && useTp -> when {
+                td != null && tp != null -> (td + tp) / 2.0
+                td != null -> td
+                tp != null -> tp
+                else -> null
+            }
+            useTd -> td
+            useTp -> tp
             else -> null
         }
 
-        val (avgRaw, source) = when {
-            row.preset == GpaWeightPreset.EXAM_100 -> {
+        val (avgRaw, source) = when (row.evalStructure) {
+            ModuleEvalStructure.EXAM_ONLY -> {
                 if (ex != null) ex to ModuleCalcSource.EXAM_ONLY
                 else null to ModuleCalcSource.EMPTY
             }
-            ex != null && cc != null -> {
-                (ex * row.preset.examWeight + cc * row.preset.ccWeight) to ModuleCalcSource.FULL
+            ModuleEvalStructure.CC_ONLY -> {
+                if (cc != null) cc to ModuleCalcSource.CC_ONLY
+                else null to ModuleCalcSource.EMPTY
             }
-            ex != null -> ex to ModuleCalcSource.EXAM_ONLY
-            cc != null -> cc to ModuleCalcSource.CC_ONLY
-            else -> null to ModuleCalcSource.EMPTY
+            ModuleEvalStructure.TD_AND_EXAM,
+            ModuleEvalStructure.TP_AND_EXAM,
+            ModuleEvalStructure.TD_TP_AND_EXAM -> {
+                val ratio = row.preset
+                when {
+                    ex != null && cc != null ->
+                        (ex * ratio.examWeight + cc * ratio.ccWeight) to ModuleCalcSource.FULL
+                    ex != null && cc == null ->
+                        null to ModuleCalcSource.INCOMPLETE_CC
+                    ex == null && cc != null ->
+                        null to ModuleCalcSource.INCOMPLETE_EXAM
+                    else -> null to ModuleCalcSource.EMPTY
+                }
+            }
         }
 
         val avgRounded = avgRaw?.coerceIn(0.0, 20.0)?.let(::round2)
@@ -408,16 +592,19 @@ object DarajaGpaMath {
 
 /**
  * Isolated local draft store for GPA simulations (`daraja_gpa_drafts`).
- * Never touches `EncryptedAcademicCache` or real PROGRES records.
+ * Uses versioned `draft_v2_` keys so stale drafts without `evalStructure` never hide
+ * real PROGRES evaluation structures. Never touches `EncryptedAcademicCache`.
  */
 private object GpaDraftStore {
     private const val PREFS_NAME = "daraja_gpa_drafts"
+    private const val KEY_PREFIX = "draft_v2_"
+    private const val LEGACY_PREFIX = "draft_"
 
     private fun prefs(context: Context) =
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
     fun loadDraft(context: Context, semesterKey: String): List<GpaModuleRow>? {
-        val raw = prefs(context).getString("draft_$semesterKey", null) ?: return null
+        val raw = prefs(context).getString("$KEY_PREFIX$semesterKey", null) ?: return null
         return runCatching {
             val arr = JSONArray(raw)
             buildList {
@@ -431,38 +618,82 @@ private object GpaDraftStore {
     fun saveDraft(context: Context, semesterKey: String, rows: List<GpaModuleRow>) {
         val arr = JSONArray()
         rows.forEach { arr.put(it.toJson()) }
-        prefs(context).edit().putString("draft_$semesterKey", arr.toString()).apply()
+        prefs(context).edit().putString("$KEY_PREFIX$semesterKey", arr.toString()).apply()
     }
 
     fun clearDraft(context: Context, semesterKey: String) {
-        prefs(context).edit().remove("draft_$semesterKey").apply()
+        prefs(context).edit()
+            .remove("$KEY_PREFIX$semesterKey")
+            .remove("$LEGACY_PREFIX$semesterKey")
+            .apply()
     }
 }
 
 private fun normalizeKey(value: String): String =
     value.trim().lowercase(Locale.US).replace(Regex("\\s+"), " ")
 
+private fun extractSemesterNumber(fr: String, ar: String): String? {
+    val combined = "${normalizeKey(fr)} ${normalizeKey(ar)}"
+    return Regex("(?:semestre|s|الفصل|سداسي)\\s*([1-6])").find(combined)?.groupValues?.getOrNull(1)
+}
+
+private fun periodsCompatible(
+    targetFr: String,
+    targetAr: String,
+    candidateFr: String,
+    candidateAr: String
+): Boolean {
+    val nTargetFr = normalizeKey(targetFr)
+    val nTargetAr = normalizeKey(targetAr)
+    val nCandFr = normalizeKey(candidateFr)
+    val nCandAr = normalizeKey(candidateAr)
+
+    if ((nTargetFr.isNotBlank() && nCandFr.isNotBlank() && nTargetFr == nCandFr) ||
+        (nTargetAr.isNotBlank() && nCandAr.isNotBlank() && nTargetAr == nCandAr)
+    ) {
+        return true
+    }
+    val targetSem = extractSemesterNumber(targetFr, targetAr)
+    val candSem = extractSemesterNumber(candidateFr, candidateAr)
+    if (targetSem != null && candSem != null) {
+        return targetSem == candSem
+    }
+    return true
+}
+
+private fun isTpApCode(apCode: String): Boolean =
+    apCode.trim().uppercase(Locale.US).contains("TP")
+
+private fun isPureExamApCode(apCode: String): Boolean {
+    val up = apCode.trim().uppercase(Locale.US)
+    return up == "EXAM" || up == "EXAMEN" || up == "EF"
+}
+
+private fun isTdApCode(apCode: String): Boolean {
+    val up = apCode.trim().uppercase(Locale.US)
+    if (up.isBlank() || isPureExamApCode(up)) return false
+    if (up.contains("TD") || up.contains("CC") || up.contains("CI") ||
+        up.contains("CT") || up.contains("INT") || up.contains("PROJ")
+    ) {
+        return true
+    }
+    return !isTpApCode(up)
+}
+
 private fun buildSemesterSeedsFromState(uiState: DarajaUiState): List<GpaSemesterSeed> {
     val exams = uiState.examResults
     val ccs = uiState.continuousAssessments
     val coeffs = uiState.courseCoefficients
 
-    fun findPresetFromServer(nameFr: String, nameAr: String): GpaWeightPreset {
-        val match = coeffs.firstOrNull {
-            (nameFr.isNotBlank() && normalizeKey(it.mcLibelleFr) == normalizeKey(nameFr)) ||
-                (nameAr.isNotBlank() && normalizeKey(it.mcLibelleAr) == normalizeKey(nameAr))
-        } ?: return GpaWeightPreset.EXAM_60_CC_40
-        val wEx = match.coefficientExamen?.numericValue ?: return GpaWeightPreset.EXAM_60_CC_40
-        val wCc = (match.coefficientControleContinu?.numericValue ?: 0.0) +
-            (match.coefficientControleIntermediaire?.numericValue ?: 0.0)
-        val total = wEx + wCc
-        if (total <= 0.0) return GpaWeightPreset.EXAM_60_CC_40
+    fun matchModuleName(aFr: String, aAr: String, bFr: String, bAr: String): Boolean =
+        (aFr.isNotBlank() && bFr.isNotBlank() && normalizeKey(aFr) == normalizeKey(bFr)) ||
+            (aAr.isNotBlank() && bAr.isNotBlank() && normalizeKey(aAr) == normalizeKey(bAr))
+
+    fun findRatioFromWeights(wEx: Double?, wCc: Double): GpaWeightPreset {
+        val total = (wEx ?: 0.0) + wCc
+        if (total <= 0.0 || wEx == null) return GpaWeightPreset.EXAM_60_CC_40
         val exRatio = wEx / total
-        return when {
-            exRatio >= 0.90 -> GpaWeightPreset.EXAM_100
-            exRatio <= 0.54 -> GpaWeightPreset.EXAM_50_CC_50
-            else -> GpaWeightPreset.EXAM_60_CC_40
-        }
+        return if (exRatio <= 0.54) GpaWeightPreset.EXAM_50_CC_50 else GpaWeightPreset.EXAM_60_CC_40
     }
 
     fun buildModuleRow(
@@ -473,21 +704,64 @@ private fun buildSemesterSeedsFromState(uiState: DarajaUiState): List<GpaSemeste
         unitAr: String,
         unitFr: String,
         coefDouble: Double?,
-        creditsDouble: Double
+        creditsDouble: Double,
+        periodFr: String = "",
+        periodAr: String = ""
     ): GpaModuleRow {
-        val exMatch = exams.firstOrNull {
-            (nameFr.isNotBlank() && normalizeKey(it.mcLibelleFr) == normalizeKey(nameFr)) ||
-                (nameAr.isNotBlank() && normalizeKey(it.mcLibelleAr) == normalizeKey(nameAr))
+        val nameExams = exams.filter { matchModuleName(it.mcLibelleFr, it.mcLibelleAr, nameFr, nameAr) }
+        val exMatch = nameExams.firstOrNull {
+            periodFr.isNotBlank() && normalizeKey(it.planningSessionIntitule) == normalizeKey(periodFr)
+        } ?: nameExams.firstOrNull()
+
+        val nameCcs = ccs.filter {
+            matchModuleName(it.rattachementMcMcLibelleFr, it.rattachementMcMcLibelleAr, nameFr, nameAr)
         }
-        val matchingCcs = ccs.filter {
-            (nameFr.isNotBlank() && normalizeKey(it.rattachementMcMcLibelleFr) == normalizeKey(nameFr)) ||
-                (nameAr.isNotBlank() && normalizeKey(it.rattachementMcMcLibelleAr) == normalizeKey(nameAr))
+        val periodFilteredCcs = if (periodFr.isNotBlank() || periodAr.isNotBlank()) {
+            val exact = nameCcs.filter {
+                (periodFr.isNotBlank() && normalizeKey(it.llPeriode) == normalizeKey(periodFr)) ||
+                    (periodAr.isNotBlank() && normalizeKey(it.llPeriodeAr) == normalizeKey(periodAr))
+            }
+            if (exact.isNotEmpty()) exact
+            else nameCcs.filter { periodsCompatible(periodFr, periodAr, it.llPeriode, it.llPeriodeAr) }
+        } else {
+            nameCcs
         }
-        val tpNotes = matchingCcs.filter { it.apCode.contains("TP", ignoreCase = true) }
-            .mapNotNull { it.note?.numericValue }
-        val tdNotes = matchingCcs.filterNot { it.apCode.contains("TP", ignoreCase = true) }
-            .mapNotNull { it.note?.numericValue }
-        val hasTp = matchingCcs.any { it.apCode.contains("TP", ignoreCase = true) }
+
+        val nameCoeffs = coeffs.filter {
+            matchModuleName(it.mcLibelleFr, it.mcLibelleAr, nameFr, nameAr)
+        }
+        val coeffMatch = if (periodFr.isNotBlank() || periodAr.isNotBlank()) {
+            nameCoeffs.firstOrNull {
+                (periodFr.isNotBlank() && normalizeKey(it.periodeLibelleFr) == normalizeKey(periodFr)) ||
+                    (periodAr.isNotBlank() && normalizeKey(it.periodeLibelleAr) == normalizeKey(periodAr))
+            } ?: nameCoeffs.firstOrNull {
+                periodsCompatible(periodFr, periodAr, it.periodeLibelleFr, it.periodeLibelleAr)
+            }
+        } else {
+            nameCoeffs.firstOrNull()
+        }
+
+        val wEx = coeffMatch?.coefficientExamen?.numericValue
+        val wCc = (coeffMatch?.coefficientControleContinu?.numericValue ?: 0.0) +
+            (coeffMatch?.coefficientControleIntermediaire?.numericValue ?: 0.0)
+
+        val tpRecords = periodFilteredCcs.filter { isTpApCode(it.apCode) }
+        val tdRecords = periodFilteredCcs.filter { isTdApCode(it.apCode) }
+
+        val hasTpRecord = tpRecords.isNotEmpty()
+        val hasTdRecord = tdRecords.isNotEmpty()
+        val hasExamRecord = exMatch != null
+
+        val (evalStructure, detectedHasTd, detectedHasTp) = DarajaGpaMath.detectEvalStructure(
+            hasTdRecord = hasTdRecord,
+            hasTpRecord = hasTpRecord,
+            hasExamRecord = hasExamRecord,
+            examWeight = wEx,
+            ccWeight = wCc
+        )
+
+        val tpNotes = tpRecords.mapNotNull { it.note?.numericValue }
+        val tdNotes = tdRecords.mapNotNull { it.note?.numericValue }
 
         val resolvedCoef = coefDouble ?: exMatch?.rattachementMcCoefficient?.numericValue ?: 1.0
         val cleanCoef = if (resolvedCoef > 0.0) {
@@ -508,9 +782,12 @@ private fun buildSemesterSeedsFromState(uiState: DarajaUiState): List<GpaSemeste
             tdText = if (tdNotes.isNotEmpty()) DarajaGpaMath.format2(tdNotes.average()) else "",
             tpText = if (tpNotes.isNotEmpty()) DarajaGpaMath.format2(tpNotes.average()) else "",
             examText = exMatch?.noteExamen?.numericValue?.let(DarajaGpaMath::format2).orEmpty(),
-            hasTp = hasTp,
-            preset = findPresetFromServer(nameFr, nameAr),
-            isCustom = false
+            evalStructure = evalStructure,
+            hasTd = detectedHasTd,
+            hasTp = detectedHasTp,
+            preset = findRatioFromWeights(wEx, wCc),
+            isCustom = false,
+            isManualOverride = false
         )
     }
 
@@ -540,7 +817,9 @@ private fun buildSemesterSeedsFromState(uiState: DarajaUiState): List<GpaSemeste
                             unitAr = uAr,
                             unitFr = uFr,
                             coefDouble = mc.coefficient?.numericValue,
-                            creditsDouble = DarajaGpaMath.round2(creditVal)
+                            creditsDouble = DarajaGpaMath.round2(creditVal),
+                            periodFr = tr.periodeLibelleFr,
+                            periodAr = tr.periodeLibelleAr
                         )
                     )
                 }
@@ -564,31 +843,31 @@ private fun buildSemesterSeedsFromState(uiState: DarajaUiState): List<GpaSemeste
 
     if (periodKeys.isNotEmpty()) {
         return periodKeys.mapIndexed { pIdx, pKey ->
+            val labelAr = coeffs.firstOrNull { (it.periodeLibelleFr.ifBlank { it.periodeLibelleAr }) == pKey }?.periodeLibelleAr
+                ?: ccs.firstOrNull { (it.llPeriode.ifBlank { it.llPeriodeAr }) == pKey }?.llPeriodeAr
+                ?: pKey
             val seen = linkedMapOf<String, GpaModuleRow>()
             coeffs.filter { (it.periodeLibelleFr.ifBlank { it.periodeLibelleAr }) == pKey }.forEachIndexed { idx, c ->
                 val norm = normalizeKey(c.mcLibelleFr.ifBlank { c.mcLibelleAr })
                 seen.putIfAbsent(
                     norm,
-                    buildModuleRow("cf_${pIdx}_$idx", c.mcLibelleAr, c.mcLibelleFr, "", "", "", null, 0.0)
+                    buildModuleRow("cf_${pIdx}_$idx", c.mcLibelleAr, c.mcLibelleFr, "", "", "", null, 0.0, pKey, labelAr)
                 )
             }
             ccs.filter { (it.llPeriode.ifBlank { it.llPeriodeAr }) == pKey }.forEachIndexed { idx, c ->
                 val norm = normalizeKey(c.rattachementMcMcLibelleFr.ifBlank { c.rattachementMcMcLibelleAr })
                 seen.putIfAbsent(
                     norm,
-                    buildModuleRow("cc_${pIdx}_$idx", c.rattachementMcMcLibelleAr, c.rattachementMcMcLibelleFr, "", "", "", null, 0.0)
+                    buildModuleRow("cc_${pIdx}_$idx", c.rattachementMcMcLibelleAr, c.rattachementMcMcLibelleFr, "", "", "", null, 0.0, pKey, labelAr)
                 )
             }
             exams.filter { pKey == it.planningSessionIntitule || periodKeys.size == 1 }.forEachIndexed { idx, e ->
                 val norm = normalizeKey(e.mcLibelleFr.ifBlank { e.mcLibelleAr })
                 seen.putIfAbsent(
                     norm,
-                    buildModuleRow("ex_${e.id}_$idx", e.mcLibelleAr, e.mcLibelleFr, "", "", "", e.rattachementMcCoefficient?.numericValue, 0.0)
+                    buildModuleRow("ex_${e.id}_$idx", e.mcLibelleAr, e.mcLibelleFr, "", "", "", e.rattachementMcCoefficient?.numericValue, 0.0, pKey, labelAr)
                 )
             }
-            val labelAr = coeffs.firstOrNull { (it.periodeLibelleFr.ifBlank { it.periodeLibelleAr }) == pKey }?.periodeLibelleAr
-                ?: ccs.firstOrNull { (it.llPeriode.ifBlank { it.llPeriodeAr }) == pKey }?.llPeriodeAr
-                ?: pKey
             GpaSemesterSeed(
                 key = "p_${normalizeKey(pKey)}_$pIdx",
                 labelAr = labelAr.ifBlank { pKey },
@@ -612,7 +891,8 @@ private fun buildSemesterSeedsFromState(uiState: DarajaUiState): List<GpaSemeste
 /**
  * Interactive, real-data-bound Algerian LMD GPA / Average Calculator (`حاسبة المعدل`).
  * - Pre-fills directly from the student's loaded PROGRES transcripts, exams, CC/TP, and coefficients.
- * - Supports global & per-module weighting presets (60/40, 50/50, 100% Exam) and TP averaging.
+ * - Preserves each module's real evaluation structure (`EXAM_ONLY`, `TD_AND_EXAM`, `TP_AND_EXAM`, `TD_TP_AND_EXAM`, `CC_ONLY`).
+ * - Global ratio toggle (`60/40 | 50/50`) applies strictly to modules with TD/TP + Exam; optional per-module override available.
  * - Saves simulations strictly inside isolated `daraja_gpa_drafts` SharedPreferences.
  */
 @Composable
@@ -929,13 +1209,13 @@ fun DarajaGpaCalculatorScreen(
             }
         }
 
-        // Global Weighting Preset Control (60/40 | 50/50 | 100% Exam)
+        // Global CC/Exam Ratio Control (60/40 | 50/50) — applies strictly to TD/TP + Exam modules
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(
                 text = when (lang) {
-                    AppLanguage.ARABIC -> "توزيع المعامل العام (تطبيق على الكل)"
-                    AppLanguage.FRENCH -> "Pondération globale (Examen / CC)"
-                    AppLanguage.ENGLISH -> "Global Weighting (Exam / CC)"
+                    AppLanguage.ARABIC -> "نسبة مواد الأعمال (تُطبَّق فقط على مواد TD / TP)"
+                    AppLanguage.FRENCH -> "Pondération CC (modules TD / TP uniquement)"
+                    AppLanguage.ENGLISH -> "CC Ratio (applies only to TD / TP modules)"
                 },
                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                 color = palette.muted
@@ -960,12 +1240,12 @@ fun DarajaGpaCalculatorScreen(
                             .background(if (active) palette.green else Color.Transparent)
                             .darajaTactile(onClick = {
                                 globalPreset = preset
-                                updateRows(rows.map { it.copy(preset = preset) })
+                                updateRows(DarajaGpaMath.applyGlobalWeight(rows, preset))
                             })
                             .testTag("gpa_preset_${preset.code}")
                     ) {
                         Text(
-                            text = preset.label(lang),
+                            text = BidiText.ltr(preset.label(lang)),
                             style = MaterialTheme.typography.labelMedium.copy(
                                 fontWeight = if (active) FontWeight.Bold else FontWeight.Medium
                             ),
@@ -1182,6 +1462,7 @@ private fun SummaryMetricChip(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun GpaModuleEditorCard(
     row: GpaModuleRow,
@@ -1192,6 +1473,8 @@ private fun GpaModuleEditorCard(
 ) {
     val palette = LocalDarajaPalette.current
     val isArabic = lang == AppLanguage.ARABIC
+    var showOverrideDialog by remember(row.id) { mutableStateOf(false) }
+
     val avg = calc?.average
     val statusColor = when {
         avg == null -> palette.unknownFg
@@ -1204,11 +1487,19 @@ private fun GpaModuleEditorCard(
         else -> palette.dangerSoft
     }
 
+    val structureBadgeText = row.evalStructure.badgeLabel(
+        lang = lang,
+        hasTd = row.effectiveHasTd,
+        hasTp = row.effectiveHasTp
+    )
+
     GlassCard(
         cornerRadius = 20.dp,
         contentPadding = 13.dp,
         borderColorOverride = if (calc?.invalidInput == true) palette.danger else palette.border,
-        modifier = Modifier.fillMaxWidth()
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("gpa_module_card_${row.id}")
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(
@@ -1216,7 +1507,7 @@ private fun GpaModuleEditorCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
                         text = row.localizedName(lang),
                         style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
@@ -1224,9 +1515,9 @@ private fun GpaModuleEditorCard(
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
-                    Row(
+                    FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         SmallMetaPill(
                             text = "${if (isArabic) "معامل" else "Coef"} ${BidiText.ltr(row.coefText.ifBlank { "0" })}"
@@ -1236,23 +1527,85 @@ private fun GpaModuleEditorCard(
                                 text = "${BidiText.ltr(formatCompact(row.credits))} ${if (isArabic) "رصيد" else "cr"}"
                             )
                         }
+                        // Real evaluation structure badge on every module card
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(999.dp))
-                                .background(palette.greenSoft)
-                                .darajaTactile(onClick = { onUpdate(row.copy(preset = row.preset.next())) })
+                                .background(
+                                    if (row.evalStructure == ModuleEvalStructure.EXAM_ONLY) palette.surface2
+                                    else palette.greenSoft
+                                )
+                                .border(
+                                    0.7.dp,
+                                    if (row.evalStructure == ModuleEvalStructure.EXAM_ONLY) palette.border
+                                    else palette.green.copy(alpha = 0.28f),
+                                    RoundedCornerShape(999.dp)
+                                )
                                 .padding(horizontal = 8.dp, vertical = 2.dp)
+                                .testTag("gpa_structure_badge_${row.id}")
                         ) {
                             Text(
-                                text = row.preset.label(lang),
+                                text = structureBadgeText,
                                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                color = palette.green
+                                color = if (row.evalStructure == ModuleEvalStructure.EXAM_ONLY) palette.ink else palette.green,
+                                maxLines = 1
                             )
                         }
-                        if (calc?.source == ModuleCalcSource.EXAM_ONLY && row.preset != GpaWeightPreset.EXAM_100) {
-                            SmallMetaPill(text = if (isArabic) "امتحان فقط" else "Exam only")
-                        } else if (calc?.source == ModuleCalcSource.CC_ONLY) {
-                            SmallMetaPill(text = if (isArabic) "أعمال فقط" else "CC only")
+                        // Ratio chip (60/40 | 50/50) ONLY for modules that use CC + Exam
+                        if (row.evalStructure.usesExamCcRatio) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(palette.greenSoft)
+                                    .darajaTactile(onClick = { onUpdate(row.copy(preset = row.preset.next())) })
+                                    .padding(horizontal = 8.dp, vertical = 2.dp)
+                                    .testTag("gpa_ratio_chip_${row.id}")
+                            ) {
+                                Text(
+                                    text = BidiText.ltr(row.preset.label(lang)),
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = palette.green,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                        if (row.isManualOverride) {
+                            SmallMetaPill(
+                                text = when (lang) {
+                                    AppLanguage.ARABIC -> "مخصّص"
+                                    AppLanguage.FRENCH -> "Modifié"
+                                    AppLanguage.ENGLISH -> "Custom"
+                                }
+                            )
+                        }
+                        if (calc?.source == ModuleCalcSource.INCOMPLETE_CC) {
+                            SmallMetaPill(
+                                text = when {
+                                    row.evalStructure == ModuleEvalStructure.TP_AND_EXAM -> when (lang) {
+                                        AppLanguage.ARABIC -> "بانتظار TP"
+                                        AppLanguage.FRENCH -> "TP manquant"
+                                        AppLanguage.ENGLISH -> "TP needed"
+                                    }
+                                    row.evalStructure == ModuleEvalStructure.TD_AND_EXAM -> when (lang) {
+                                        AppLanguage.ARABIC -> "بانتظار TD"
+                                        AppLanguage.FRENCH -> "TD manquant"
+                                        AppLanguage.ENGLISH -> "TD needed"
+                                    }
+                                    else -> when (lang) {
+                                        AppLanguage.ARABIC -> "بانتظار TD/TP"
+                                        AppLanguage.FRENCH -> "TD/TP manquant"
+                                        AppLanguage.ENGLISH -> "TD/TP needed"
+                                    }
+                                }
+                            )
+                        } else if (calc?.source == ModuleCalcSource.INCOMPLETE_EXAM) {
+                            SmallMetaPill(
+                                text = when (lang) {
+                                    AppLanguage.ARABIC -> "بانتظار الامتحان"
+                                    AppLanguage.FRENCH -> "Examen manquant"
+                                    AppLanguage.ENGLISH -> "Exam needed"
+                                }
+                            )
                         }
                     }
                 }
@@ -1271,10 +1624,29 @@ private fun GpaModuleEditorCard(
                     )
                 }
 
+                // Subtle per-module override trigger (only mutates this single module)
+                IconButton(
+                    onClick = { showOverrideDialog = true },
+                    modifier = Modifier
+                        .size(30.dp)
+                        .testTag("gpa_override_btn_${row.id}")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Tune,
+                        contentDescription = when (lang) {
+                            AppLanguage.ARABIC -> "تخصيص نظام المادة"
+                            AppLanguage.FRENCH -> "Personnaliser la formule"
+                            AppLanguage.ENGLISH -> "Customize structure"
+                        },
+                        tint = if (row.isManualOverride) palette.green else palette.muted,
+                        modifier = Modifier.size(17.dp)
+                    )
+                }
+
                 if (onDelete != null) {
                     IconButton(
                         onClick = onDelete,
-                        modifier = Modifier.size(32.dp)
+                        modifier = Modifier.size(30.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.DeleteOutline,
@@ -1286,75 +1658,269 @@ private fun GpaModuleEditorCard(
                 }
             }
 
-            // Inputs Row (CC/TD | optional TP | Exam)
+            // Inputs Row — strictly mirrors the module's real evaluation structure
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                if (row.preset != GpaWeightPreset.EXAM_100) {
+                if (row.effectiveHasTd) {
                     CompactGradeField(
                         value = row.tdText,
                         onValueChange = { onUpdate(row.copy(tdText = it)) },
-                        label = if (row.hasTp) "TD" else "CC / TD",
+                        label = "TD",
                         isError = DarajaGpaMath.isGradeOutOfRangeOrBad(row.tdText),
-                        imeAction = ImeAction.Next,
+                        imeAction = if (row.effectiveHasTp || row.effectiveHasExam) ImeAction.Next else ImeAction.Done,
                         modifier = Modifier.weight(1f)
                     )
-                    if (row.hasTp) {
-                        CompactGradeField(
-                            value = row.tpText,
-                            onValueChange = { onUpdate(row.copy(tpText = it)) },
-                            label = "TP",
-                            isError = DarajaGpaMath.isGradeOutOfRangeOrBad(row.tpText),
-                            imeAction = ImeAction.Next,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
                 }
-                CompactGradeField(
-                    value = row.examText,
-                    onValueChange = { onUpdate(row.copy(examText = it)) },
-                    label = when (lang) {
-                        AppLanguage.ARABIC -> "الامتحان"
-                        AppLanguage.FRENCH -> "Examen"
-                        AppLanguage.ENGLISH -> "Exam"
-                    },
-                    isError = DarajaGpaMath.isGradeOutOfRangeOrBad(row.examText),
-                    imeAction = ImeAction.Next,
-                    modifier = Modifier.weight(1f)
-                )
-            }
-
-            if (row.preset != GpaWeightPreset.EXAM_100) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable { onUpdate(row.copy(hasTp = !row.hasTp)) }
-                        .padding(horizontal = 4.dp, vertical = 2.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(14.dp)
-                            .clip(CircleShape)
-                            .background(if (row.hasTp) palette.green else palette.surface2)
-                            .border(1.dp, if (row.hasTp) palette.green else palette.border, CircleShape)
+                if (row.effectiveHasTp) {
+                    CompactGradeField(
+                        value = row.tpText,
+                        onValueChange = { onUpdate(row.copy(tpText = it)) },
+                        label = "TP",
+                        isError = DarajaGpaMath.isGradeOutOfRangeOrBad(row.tpText),
+                        imeAction = if (row.effectiveHasExam) ImeAction.Next else ImeAction.Done,
+                        modifier = Modifier.weight(1f)
                     )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = when (lang) {
-                            AppLanguage.ARABIC -> if (row.hasTp) "إخفاء TP (متوسط TD + TP)" else "+ إضافة نقطة TP"
-                            AppLanguage.FRENCH -> if (row.hasTp) "Masquer TP (moy. TD+TP)" else "+ Ajouter TP"
-                            AppLanguage.ENGLISH -> if (row.hasTp) "Hide TP (avg TD+TP)" else "+ Include TP"
+                }
+                if (row.effectiveHasExam) {
+                    CompactGradeField(
+                        value = row.examText,
+                        onValueChange = { onUpdate(row.copy(examText = it)) },
+                        label = when (lang) {
+                            AppLanguage.ARABIC -> "الامتحان"
+                            AppLanguage.FRENCH -> "Examen"
+                            AppLanguage.ENGLISH -> "Exam"
                         },
-                        style = MaterialTheme.typography.labelSmall,
-                        color = palette.muted
+                        isError = DarajaGpaMath.isGradeOutOfRangeOrBad(row.examText),
+                        imeAction = ImeAction.Next,
+                        modifier = Modifier.weight(1f)
                     )
                 }
             }
         }
     }
+
+    if (showOverrideDialog) {
+        ModuleStructureOverrideDialog(
+            row = row,
+            lang = lang,
+            onDismiss = { showOverrideDialog = false },
+            onApply = { newStructure, newHasTd, newHasTp, newPreset ->
+                onUpdate(
+                    row.copy(
+                        evalStructure = newStructure,
+                        hasTd = newHasTd,
+                        hasTp = newHasTp,
+                        preset = newPreset,
+                        isManualOverride = true
+                    )
+                )
+                showOverrideDialog = false
+            }
+        )
+    }
+}
+
+@Composable
+private fun ModuleStructureOverrideDialog(
+    row: GpaModuleRow,
+    lang: AppLanguage,
+    onDismiss: () -> Unit,
+    onApply: (ModuleEvalStructure, Boolean, Boolean, GpaWeightPreset) -> Unit
+) {
+    val palette = LocalDarajaPalette.current
+    var selectedStructure by remember { mutableStateOf(row.evalStructure) }
+    var selectedHasTd by remember { mutableStateOf(row.effectiveHasTd) }
+    var selectedHasTp by remember { mutableStateOf(row.effectiveHasTp) }
+    var selectedPreset by remember { mutableStateOf(row.preset) }
+
+    val options = listOf(
+        Triple(ModuleEvalStructure.EXAM_ONLY, false, false),
+        Triple(ModuleEvalStructure.TD_AND_EXAM, true, false),
+        Triple(ModuleEvalStructure.TP_AND_EXAM, false, true),
+        Triple(ModuleEvalStructure.TD_TP_AND_EXAM, true, true),
+        Triple(ModuleEvalStructure.CC_ONLY, true, false)
+    )
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = palette.surface,
+        shape = RoundedCornerShape(24.dp),
+        title = {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = when (lang) {
+                        AppLanguage.ARABIC -> "تخصيص نظام التقييم"
+                        AppLanguage.FRENCH -> "Personnaliser la formule"
+                        AppLanguage.ENGLISH -> "Customize Module Formula"
+                    },
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
+                    color = palette.ink
+                )
+                Text(
+                    text = row.localizedName(lang),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = palette.muted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = when (lang) {
+                        AppLanguage.ARABIC -> "هذا التعديل يُطبَّق على هذه المادة فقط."
+                        AppLanguage.FRENCH -> "Ce réglage s'applique uniquement à ce module."
+                        AppLanguage.ENGLISH -> "Applies only to this single module."
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = palette.muted
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    options.forEach { (structure, optTd, optTp) ->
+                        val active = selectedStructure == structure
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(if (active) palette.green else palette.surface2)
+                                .border(
+                                    1.dp,
+                                    if (active) palette.green else palette.border,
+                                    RoundedCornerShape(12.dp)
+                                )
+                                .clickable {
+                                    selectedStructure = structure
+                                    selectedHasTd = if (structure == ModuleEvalStructure.CC_ONLY && row.evalStructure == ModuleEvalStructure.CC_ONLY) {
+                                        row.effectiveHasTd
+                                    } else {
+                                        optTd
+                                    }
+                                    selectedHasTp = if (structure == ModuleEvalStructure.CC_ONLY && row.evalStructure == ModuleEvalStructure.CC_ONLY) {
+                                        row.effectiveHasTp
+                                    } else {
+                                        optTp
+                                    }
+                                }
+                                .padding(horizontal = 12.dp, vertical = 10.dp)
+                        ) {
+                            Text(
+                                text = structure.badgeLabel(
+                                    lang = lang,
+                                    hasTd = if (structure == ModuleEvalStructure.CC_ONLY) selectedHasTd else optTd,
+                                    hasTp = if (structure == ModuleEvalStructure.CC_ONLY) selectedHasTp else optTp
+                                ),
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium
+                                ),
+                                color = if (active) {
+                                    if (palette.isDark) Color(0xFF061610) else Color.White
+                                } else {
+                                    palette.ink
+                                }
+                            )
+                        }
+                    }
+                }
+
+                if (selectedStructure == ModuleEvalStructure.CC_ONLY) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(
+                            Triple(true, false, "TD 100%"),
+                            Triple(false, true, "TP 100%"),
+                            Triple(true, true, "TD + TP")
+                        ).forEach { (tdFlag, tpFlag, lbl) ->
+                            val active = selectedHasTd == tdFlag && selectedHasTp == tpFlag
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(if (active) palette.greenSoft else palette.surface2)
+                                    .border(1.dp, if (active) palette.green else palette.border, RoundedCornerShape(10.dp))
+                                    .clickable {
+                                        selectedHasTd = tdFlag
+                                        selectedHasTp = tpFlag
+                                    }
+                                    .padding(vertical = 7.dp)
+                            ) {
+                                Text(
+                                    text = lbl,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = if (active) palette.green else palette.muted
+                                )
+                            }
+                        }
+                    }
+                }
+
+                if (selectedStructure.usesExamCcRatio) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(palette.surface2)
+                            .border(1.dp, palette.border, RoundedCornerShape(12.dp))
+                            .padding(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        GpaWeightPreset.entries.forEach { preset ->
+                            val active = selectedPreset == preset
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(9.dp))
+                                    .background(if (active) palette.green else Color.Transparent)
+                                    .clickable { selectedPreset = preset }
+                                    .padding(vertical = 8.dp)
+                            ) {
+                                Text(
+                                    text = BidiText.ltr(preset.label(lang)),
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = if (active) {
+                                        if (palette.isDark) Color(0xFF061610) else Color.White
+                                    } else {
+                                        palette.muted
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onApply(selectedStructure, selectedHasTd, selectedHasTp, selectedPreset) },
+                colors = ButtonDefaults.buttonColors(containerColor = palette.green)
+            ) {
+                Text(
+                    text = when (lang) {
+                        AppLanguage.ARABIC -> "تطبيق"
+                        AppLanguage.FRENCH -> "Appliquer"
+                        AppLanguage.ENGLISH -> "Apply"
+                    },
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(
+                    text = when (lang) {
+                        AppLanguage.ARABIC -> "إلغاء"
+                        AppLanguage.FRENCH -> "Annuler"
+                        AppLanguage.ENGLISH -> "Cancel"
+                    },
+                    color = palette.muted
+                )
+            }
+        }
+    )
 }
 
 @Composable
@@ -1434,7 +2000,14 @@ private fun AddCustomGpaModuleDialog(
     var name by remember { mutableStateOf("") }
     var coefText by remember { mutableStateOf("2") }
     var creditsText by remember { mutableStateOf("3") }
-    var hasTp by remember { mutableStateOf(false) }
+    var selectedStructure by remember { mutableStateOf(ModuleEvalStructure.TD_AND_EXAM) }
+
+    val structureOptions = listOf(
+        ModuleEvalStructure.EXAM_ONLY,
+        ModuleEvalStructure.TD_AND_EXAM,
+        ModuleEvalStructure.TP_AND_EXAM,
+        ModuleEvalStructure.TD_TP_AND_EXAM
+    )
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -1495,24 +2068,54 @@ private fun AddCustomGpaModuleDialog(
                         modifier = Modifier.weight(1f)
                     )
                 }
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.clickable { hasTp = !hasTp }
-                ) {
-                    Checkbox(
-                        checked = hasTp,
-                        onCheckedChange = { hasTp = it },
-                        colors = CheckboxDefaults.colors(checkedColor = palette.green)
-                    )
-                    Text(
-                        text = when (lang) {
-                            AppLanguage.ARABIC -> "المادة تحتوي على أعمال تطبيقية (TP)"
-                            AppLanguage.FRENCH -> "Inclut une note de TP"
-                            AppLanguage.ENGLISH -> "Includes a TP grade"
-                        },
-                        style = MaterialTheme.typography.labelMedium,
-                        color = palette.ink
-                    )
+                Text(
+                    text = when (lang) {
+                        AppLanguage.ARABIC -> "نظام تقييم المادة"
+                        AppLanguage.FRENCH -> "Structure d'évaluation"
+                        AppLanguage.ENGLISH -> "Evaluation Structure"
+                    },
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                    color = palette.muted
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    structureOptions.chunked(2).forEach { pair ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            pair.forEach { option ->
+                                val active = selectedStructure == option
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(if (active) palette.green else palette.surface2)
+                                        .border(
+                                            1.dp,
+                                            if (active) palette.green else palette.border,
+                                            RoundedCornerShape(12.dp)
+                                        )
+                                        .clickable { selectedStructure = option }
+                                        .padding(horizontal = 8.dp, vertical = 9.dp)
+                                ) {
+                                    Text(
+                                        text = option.badgeLabel(lang),
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium
+                                        ),
+                                        color = if (active) {
+                                            if (palette.isDark) Color(0xFF061610) else Color.White
+                                        } else {
+                                            palette.ink
+                                        },
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
         },
@@ -1534,9 +2137,12 @@ private fun AddCustomGpaModuleDialog(
                             tdText = "",
                             tpText = "",
                             examText = "",
-                            hasTp = hasTp,
+                            evalStructure = selectedStructure,
+                            hasTd = selectedStructure.defaultHasTd,
+                            hasTp = selectedStructure.defaultHasTp,
                             preset = defaultPreset,
-                            isCustom = true
+                            isCustom = true,
+                            isManualOverride = false
                         )
                     )
                 },
