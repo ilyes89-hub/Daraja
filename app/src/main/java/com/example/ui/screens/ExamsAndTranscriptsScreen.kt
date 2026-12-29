@@ -41,6 +41,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -437,6 +438,15 @@ fun TimetableScreen(
     var showShareDialog by remember { mutableStateOf(false) }
     var showImportDialog by remember { mutableStateOf(false) }
     var pendingPreviewEntries by remember { mutableStateOf<List<com.example.timetable.CustomTimetableEntry>?>(null) }
+    val usePersonal = uiState.preferCustomTimetable
+    val shareableEntries = remember(uiState.customTimetableEntries, uiState.weeklySessions, usePersonal, lang) {
+        com.example.timetable.DarajaTimetableShareCodec.buildShareEntries(
+            customEntries = uiState.customTimetableEntries,
+            officialSessions = uiState.weeklySessions,
+            preferCustom = usePersonal,
+            language = lang
+        )
+    }
 
     val title = when (lang) {
         AppLanguage.ARABIC -> "جدول التوقيت"
@@ -571,7 +581,6 @@ fun TimetableScreen(
         }
 
         // Official vs Personal Timetable switcher
-        val usePersonal = uiState.preferCustomTimetable
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -616,14 +625,6 @@ fun TimetableScreen(
         }
 
         // Share & Import Weekly Timetable action row
-        val shareableEntries = remember(uiState.customTimetableEntries, uiState.weeklySessions, usePersonal, lang) {
-            com.example.timetable.DarajaTimetableShareCodec.buildShareEntries(
-                customEntries = uiState.customTimetableEntries,
-                officialSessions = uiState.weeklySessions,
-                preferCustom = usePersonal,
-                language = lang
-            )
-        }
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
