@@ -177,7 +177,11 @@ fun GradesScreen(
             )
             CompactToolPill(
                 icon = Icons.Rounded.Calculate,
-                label = if (isArabic) "التقديري" else strings.openEstimatedCalculator,
+                label = when (lang) {
+                    AppLanguage.ARABIC -> "حاسبة المعدل"
+                    AppLanguage.FRENCH -> "Simulateur"
+                    AppLanguage.ENGLISH -> "GPA Calc"
+                },
                 testTag = "open_estimate_screen_button",
                 onClick = { onOpenSubScreen(DarajaSubScreen.ESTIMATED_AVERAGE) },
                 modifier = Modifier.weight(1f)

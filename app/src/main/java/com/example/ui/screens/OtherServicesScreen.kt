@@ -219,6 +219,25 @@ fun OtherServicesScreen(
                 staggerIndex = 3,
                 onClick = { onOpenSubScreen(DarajaSubScreen.ENROLLMENT_CERTIFICATE) }
             )
+
+            // 5. Interactive GPA / Average Calculator
+            OtherServiceItemCard(
+                iconResId = R.drawable.ic_3d_academic_progress,
+                borderColor = palette.border,
+                title = when (lang) {
+                    AppLanguage.ARABIC -> "حاسبة المعدل"
+                    AppLanguage.FRENCH -> "Simulateur de moyenne"
+                    AppLanguage.ENGLISH -> "GPA Calculator"
+                },
+                subtitle = when (lang) {
+                    AppLanguage.ARABIC -> "محاكاة دقيقة مرتبطة بنقاط ومعاملات PROGRES الحقيقية"
+                    AppLanguage.FRENCH -> "Simulation liée à vos modules et coefficients PROGRES"
+                    AppLanguage.ENGLISH -> "Interactive simulator bound to real PROGRES modules"
+                },
+                testTag = "home_quick_gpa_calculator",
+                staggerIndex = 4,
+                onClick = { onOpenSubScreen(DarajaSubScreen.ESTIMATED_AVERAGE) }
+            )
         }
     }
 }
