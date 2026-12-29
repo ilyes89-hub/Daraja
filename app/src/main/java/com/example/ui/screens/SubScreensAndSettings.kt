@@ -47,6 +47,7 @@ import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.School
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.WarningAmber
@@ -1556,6 +1557,81 @@ fun SettingsScreen(
                     thickness = 0.5.dp,
                     color = palette.border.copy(alpha = if (palette.isDark) 0.65f else 0.55f)
                 )
+
+                // مشاركة درجة مع زملائك
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .darajaTactile(
+                            onClick = { shareDarajaApp(settingsContext, lang) }
+                        )
+                        .padding(vertical = 4.dp)
+                        .testTag("settings_share_daraja"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(42.dp)
+                            .clip(RoundedCornerShape(13.dp))
+                            .background(
+                                Brush.verticalGradient(
+                                    if (palette.isDark) {
+                                        listOf(Color(0xFF1D6F52), Color(0xFF0F3B2B))
+                                    } else {
+                                        listOf(Color(0xFF24B47E), Color(0xFF0F6A4A))
+                                    }
+                                )
+                            )
+                            .border(
+                                1.dp,
+                                Color.White.copy(alpha = if (palette.isDark) 0.20f else 0.45f),
+                                RoundedCornerShape(13.dp)
+                            )
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Share,
+                            contentDescription = null,
+                            tint = Color(0xFFECFDF5),
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = when (lang) {
+                                AppLanguage.ARABIC -> "مشاركة درجة مع زملائك"
+                                AppLanguage.FRENCH -> "Partager Daraja"
+                                AppLanguage.ENGLISH -> "Share Daraja"
+                            },
+                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                            color = palette.ink
+                        )
+                        Text(
+                            text = when (lang) {
+                                AppLanguage.ARABIC -> "أرسل رابط التحميل المباشر وقناة التحديثات"
+                                AppLanguage.FRENCH -> "Envoyez le lien APK et la chaîne Telegram"
+                                AppLanguage.ENGLISH -> "Send the direct APK link & updates channel"
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = palette.muted
+                        )
+                    }
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
+                        contentDescription = null,
+                        tint = palette.muted,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+
+                HorizontalDivider(
+                    modifier = Modifier.padding(start = 54.dp),
+                    thickness = 0.5.dp,
+                    color = palette.border.copy(alpha = if (palette.isDark) 0.65f else 0.55f)
+                )
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -2582,5 +2658,67 @@ private fun DarajaTelegramPreviewDialog(
                 }
             }
         }
+    }
+}
+
+private const val DARAJA_APK_DOWNLOAD_URL =
+    "https://github.com/ilyes89-hub/Daraja/releases/latest/download/daraja-release.apk"
+private const val DARAJA_TELEGRAM_CHANNEL_URL =
+    "https://t.me/daraja_app"
+
+/**
+ * Opens the native Android share sheet (`ACTION_SEND`, `text/plain`) with localized
+ * AR / FR / EN copy containing both the direct auto-updating APK link and the official
+ * Telegram updates channel. Safe on devices with no share handlers installed.
+ */
+fun shareDarajaApp(context: Context, language: AppLanguage) {
+    val chooserTitle = when (language) {
+        AppLanguage.ARABIC -> "مشاركة درجة مع زملائك"
+        AppLanguage.FRENCH -> "Partager Daraja"
+        AppLanguage.ENGLISH -> "Share Daraja"
+    }
+    val shareSubject = when (language) {
+        AppLanguage.ARABIC -> "تطبيق درجة (Daraja) للطلبة الجامعيين في الجزائر"
+        AppLanguage.FRENCH -> "Daraja — L'application étudiante algérienne"
+        AppLanguage.ENGLISH -> "Daraja — Companion App for Algerian University Students"
+    }
+    val shareText = when (language) {
+        AppLanguage.ARABIC -> buildString {
+            append("جرّب تطبيق درجة (Daraja) — واجهة حديثة وسريعة لمتابعة النقاط، الامتحانات، جدول التوقيت، الإطعام، النقل الجامعي، البطاقات ثلاثية الأبعاد والويدجت بدون إعلانات أو تتبّع.\n\n")
+            append("تحميل أحدث نسخة مباشرة (APK):\n")
+            append(DARAJA_APK_DOWNLOAD_URL)
+            append("\n\nقناة التحديثات الرسمية على تلغرام:\n")
+            append(DARAJA_TELEGRAM_CHANNEL_URL)
+        }
+        AppLanguage.FRENCH -> buildString {
+            append("Découvre Daraja — une application moderne et rapide pour suivre tes notes, examens, emploi du temps, repas, transport universitaire, cartes 3D et widgets, sans publicité ni traceur.\n\n")
+            append("Téléchargement direct du dernier APK :\n")
+            append(DARAJA_APK_DOWNLOAD_URL)
+            append("\n\nChaîne Telegram officielle des mises à jour :\n")
+            append(DARAJA_TELEGRAM_CHANNEL_URL)
+        }
+        AppLanguage.ENGLISH -> buildString {
+            append("Try Daraja — a fast, modern companion app for grades, exams, timetable, meals, university transport, 3D cards, and customizable widgets with zero ads or trackers.\n\n")
+            append("Direct download (latest APK):\n")
+            append(DARAJA_APK_DOWNLOAD_URL)
+            append("\n\nOfficial Telegram updates channel:\n")
+            append(DARAJA_TELEGRAM_CHANNEL_URL)
+        }
+    }
+
+    val sendIntent = Intent(Intent.ACTION_SEND).apply {
+        type = "text/plain"
+        putExtra(Intent.EXTRA_SUBJECT, shareSubject)
+        putExtra(Intent.EXTRA_TEXT, shareText)
+    }
+    val chooser = Intent.createChooser(sendIntent, chooserTitle).apply {
+        putExtra(Intent.EXTRA_TITLE, chooserTitle)
+    }
+    try {
+        context.startActivity(chooser)
+    } catch (_: ActivityNotFoundException) {
+        // No app available to handle share intent
+    } catch (_: Exception) {
+        // Guard against unexpected launcher/OS intent errors
     }
 }
