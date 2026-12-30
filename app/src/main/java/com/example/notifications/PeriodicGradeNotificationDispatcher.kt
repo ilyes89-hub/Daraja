@@ -37,13 +37,7 @@ class PeriodicGradeNotificationDispatcher(private val context: Context) {
         langCode: String
     ) {
         if (diffs.isEmpty()) return
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            val granted = ContextCompat.checkSelfPermission(
-                context,
-                Manifest.permission.POST_NOTIFICATIONS
-            ) == PackageManager.PERMISSION_GRANTED
-            if (!granted) return
-        }
+        if (!com.example.background.DarajaBackgroundHelper.isNotificationsEnabled(context)) return
 
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
             ?: return
@@ -55,6 +49,12 @@ class PeriodicGradeNotificationDispatcher(private val context: Context) {
             descriptionAr = "إشعارات نشر أو تحديث نقاط المواد من PROGRES",
             sound = activeSound
         )
+
+        val openIntent = android.content.Intent(context, com.example.MainActivity::class.java).apply {
+            flags = android.content.Intent.FLAG_ACTIVITY_NEW_TASK or
+                android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
 
         diffs.forEachIndexed { index, diff ->
             val subject = if (langCode == "ar") diff.subjectLabelAr else diff.subjectLabelFr
@@ -68,6 +68,13 @@ class PeriodicGradeNotificationDispatcher(private val context: Context) {
             } else {
                 "$subject: ${diff.previousRawValue} → ${diff.newRawValue} / 20"
             }
+            val notifId = BASE_NOTIFICATION_ID + index
+            val contentPi = android.app.PendingIntent.getActivity(
+                context,
+                notifId,
+                openIntent,
+                android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE
+            )
 
             val notification = NotificationCompat.Builder(context, gradesChannelId)
                 .setSmallIcon(R.drawable.ic_stat_daraja)
@@ -76,10 +83,11 @@ class PeriodicGradeNotificationDispatcher(private val context: Context) {
                 .setStyle(NotificationCompat.BigTextStyle().bigText(body))
                 .setSound(NotificationSoundManager.soundUriFor(context, activeSound))
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setContentIntent(contentPi)
                 .setAutoCancel(true)
                 .build()
 
-            manager.notify(BASE_NOTIFICATION_ID + index, notification)
+            runCatching { manager.notify(notifId, notification) }
         }
     }
 

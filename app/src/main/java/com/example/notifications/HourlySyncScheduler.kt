@@ -95,17 +95,6 @@ object HourlySyncScheduler {
         return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
     }
 
-    private fun hasNotificationPermission(context: Context): Boolean {
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            ContextCompat.checkSelfPermission(
-                context,
-                Manifest.permission.POST_NOTIFICATIONS
-            ) == PackageManager.PERMISSION_GRANTED
-        } else {
-            true
-        }
-    }
-
     private fun prefs(context: Context) =
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
@@ -241,6 +230,9 @@ object HourlySyncScheduler {
             item.lieu.orEmpty().trim()
         ).joinToString("|")
 
+    private fun hasNotificationPermission(context: Context): Boolean =
+        com.example.background.DarajaBackgroundHelper.isNotificationsEnabled(context)
+
     private fun dispatchExamScheduleNotification(
         context: Context,
         changedItems: List<ExamScheduleItem>,
@@ -314,18 +306,41 @@ class HourlySyncReceiver : BroadcastReceiver() {
         if (intent?.action != null && intent.action != HourlySyncScheduler.ACTION_HOURLY_SYNC) {
             return
         }
-        val pendingResult = goAsync()
+        val pendingResult = runCatching { goAsync() }.getOrNull()
         val appContext = context.applicationContext
+        val wakeLock = runCatching {
+            val pm = appContext.getSystemService(Context.POWER_SERVICE) as? android.os.PowerManager
+            pm?.newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "Daraja:HourlySync")?.apply {
+                setReferenceCounted(false)
+                acquire(30_000L)
+            }
+        }.getOrNull()
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 withTimeoutOrNull(HourlySyncScheduler.RECEIVER_TIMEOUT_MS) {
                     HourlySyncScheduler.runHourlySync(appContext)
                 }
+                com.example.background.DarajaBackgroundHelper.recordLastBackgroundRun(
+                    context = appContext,
+                    source = "hourly_sync",
+                    status = "ok",
+                    isError = false
+                )
             } catch (_: Throwable) {
-                // Swallow safely so background process never crashes
+                com.example.background.DarajaBackgroundHelper.recordLastBackgroundRun(
+                    context = appContext,
+                    source = "hourly_sync",
+                    status = "error",
+                    isError = true
+                )
             } finally {
                 runCatching { HourlySyncScheduler.scheduleNext(appContext) }
-                runCatching { pendingResult.finish() }
+                runCatching {
+                    if (wakeLock?.isHeld == true) {
+                        wakeLock.release()
+                    }
+                }
+                runCatching { pendingResult?.finish() }
             }
         }
     }
@@ -334,10 +349,17 @@ class HourlySyncReceiver : BroadcastReceiver() {
 class HourlySyncBootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
         val action = intent?.action ?: return
+        val exactPermAction = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED
+        } else {
+            null
+        }
         val supported = action == Intent.ACTION_BOOT_COMPLETED ||
             action == Intent.ACTION_MY_PACKAGE_REPLACED ||
             action == Intent.ACTION_TIME_CHANGED ||
-            action == Intent.ACTION_TIMEZONE_CHANGED
+            action == Intent.ACTION_DATE_CHANGED ||
+            action == Intent.ACTION_TIMEZONE_CHANGED ||
+            (exactPermAction != null && action == exactPermAction)
         if (!supported) return
 
         val appContext = context.applicationContext

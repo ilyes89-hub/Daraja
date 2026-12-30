@@ -658,13 +658,7 @@ class DarajaViewModel(application: Application) : AndroidViewModel(application) 
     fun refreshAllOfficialData(notifyOnDiff: Boolean = false) {
         val uuid = encryptedCache.getUuid()
         if (uuid.isNullOrBlank()) {
-            _uiState.update {
-                it.copy(
-                    isLoggedIn = false,
-                    isLoading = false,
-                    activeBannerNotice = BannerNotice.SessionExpired
-                )
-            }
+            handleSessionExpired()
             return
         }
 
@@ -1996,6 +1990,9 @@ class DarajaViewModel(application: Application) : AndroidViewModel(application) 
         backoffTimerJob?.cancel()
         PeriodicGradeCheckScheduler.cancel(getApplication())
         MealAutoBookScheduler.cancel(getApplication())
+        com.example.meals.MealAutoBookDiagnostics.clearOfflineRetry(getApplication())
+        com.example.meals.MealAutoBookDiagnostics.clearNextAlarm(getApplication())
+        com.example.background.DarajaBackgroundHelper.clearOnLogout(getApplication())
         StudentMediaCache.clearAll(getApplication())
         encryptedCache.wipeAllSessionAndAcademicData()
         DarajaWidgetSnapshotStore.clearOnLogout(getApplication())
@@ -2018,24 +2015,43 @@ class DarajaViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    private fun handleSessionExpired(failure: ProgresResult.Failure? = null) {
-        PeriodicGradeCheckScheduler.cancel(getApplication())
-        MealAutoBookScheduler.cancel(getApplication())
-        encryptedCache.wipeAllSessionAndAcademicData()
-        DarajaWidgetSnapshotStore.clearOnLogout(getApplication())
-        val notice = if (failure != null) {
-            BannerNotice.ClassifiedFailure(
-                userMessage = failure.toUserFacingMessage(),
-                technicalDetails = failure.technicalDetails
-            )
-        } else {
-            BannerNotice.SessionExpired
-        }
+    /**
+     * Explicit user action when tapping "Refresh Login" on the non-destructive
+     * session-expired banner. Opens Login while preserving theme, language, and
+     * custom timetable settings.
+     */
+    fun openReloginFromExpiredBanner() {
         _uiState.update {
             it.copy(
                 isLoggedIn = false,
                 isLoading = false,
-                loginErrorNotice = notice
+                activeBannerNotice = null,
+                loginErrorNotice = BannerNotice.SessionExpired
+            )
+        }
+    }
+
+    /**
+     * Non-destructive HTTP 401 handler:
+     * Keeps all locally cached academic data, widgets, and auto-booking configuration intact,
+     * and shows a polite "Session expired — tap to refresh login" banner instead of abruptly
+     * kicking the user out to Login or wiping their cache.
+     */
+    private fun handleSessionExpired(failure: ProgresResult.Failure? = null) {
+        _uiState.update { state ->
+            state.copy(
+                isLoading = false,
+                currentLoadingStep = null,
+                activeBannerNotice = BannerNotice.SessionExpired,
+                isStaleOffline = true
+            )
+        }
+        runCatching {
+            com.example.background.DarajaBackgroundHelper.recordLastBackgroundRun(
+                context = getApplication(),
+                source = "session",
+                status = "expired_${failure?.technicalDetails?.httpStatusCode ?: 401}",
+                isError = true
             )
         }
     }

@@ -256,12 +256,18 @@ object MealAutoBookScheduler {
                 )
                 ALARM_MODE_INEXACT
             }
-        } catch (_: SecurityException) {
-            alarmManager.setAndAllowWhileIdle(
-                AlarmManager.RTC_WAKEUP,
-                triggerAtMs,
-                pendingIntent
-            )
+        } catch (_: Throwable) {
+            runCatching {
+                alarmManager.setAndAllowWhileIdle(
+                    AlarmManager.RTC_WAKEUP,
+                    triggerAtMs,
+                    pendingIntent
+                )
+            }.onFailure {
+                runCatching {
+                    alarmManager.set(AlarmManager.RTC_WAKEUP, triggerAtMs, pendingIntent)
+                }
+            }
             ALARM_MODE_INEXACT
         }
     }
@@ -335,7 +341,7 @@ class MealAutoBookReceiver : BroadcastReceiver() {
             MealAutoBookExecutor.TRIGGER_AUTO
         }
 
-        val pendingResult = goAsync()
+        val pendingResult = runCatching { goAsync() }.getOrNull()
         val appContext = context.applicationContext
         val wakeLock = runCatching {
             val pm = appContext.getSystemService(Context.POWER_SERVICE) as? PowerManager
@@ -389,6 +395,11 @@ class MealAutoBookReceiver : BroadcastReceiver() {
                             resultText = "بانتظار الإنترنت لإتمام الحجز التلقائي...",
                             isError = false
                         )
+                        com.example.background.DarajaBackgroundHelper.recordLastAutoBookingRun(
+                            context = appContext,
+                            status = "offline_retry ($nextAttempt)",
+                            isError = false
+                        )
                     } else {
                         MealAutoBookDiagnostics.clearOfflineRetry(appContext)
                         MealAutoBookScheduler.cancelRetry(appContext)
@@ -420,6 +431,11 @@ class MealAutoBookReceiver : BroadcastReceiver() {
                             MealAutoBookDiagnostics.clearOfflineRetry(appContext)
                             MealAutoBookScheduler.cancelRetry(appContext)
                         }
+                        com.example.background.DarajaBackgroundHelper.recordLastAutoBookingRun(
+                            context = appContext,
+                            status = "timeout",
+                            isError = true
+                        )
                     }
                     outcome is MealAutoBookOutcome.Booked ||
                         outcome is MealAutoBookOutcome.NothingToBook ||
@@ -451,13 +467,18 @@ class MealAutoBookReceiver : BroadcastReceiver() {
                     MealAutoBookDiagnostics.markOfflineRetryPending(appContext, nextAttempt, true)
                     shouldScheduleRetry = true
                     if (!alreadyNotified) {
-                        val lang = EncryptedAcademicCache(appContext).getLanguage()
+                        val lang = runCatching { EncryptedAcademicCache(appContext).getLanguage() }.getOrDefault("ar")
                         MealAutoBookExecutor.showQuietOfflineNotification(appContext, lang)
                     }
                 } else {
                     MealAutoBookDiagnostics.clearOfflineRetry(appContext)
                     MealAutoBookScheduler.cancelRetry(appContext)
                 }
+                com.example.background.DarajaBackgroundHelper.recordLastAutoBookingRun(
+                    context = appContext,
+                    status = "error",
+                    isError = true
+                )
             } finally {
                 if (shouldScheduleRetry) {
                     runCatching {
@@ -476,7 +497,7 @@ class MealAutoBookReceiver : BroadcastReceiver() {
                         wakeLock.release()
                     }
                 }
-                runCatching { pendingResult.finish() }
+                runCatching { pendingResult?.finish() }
             }
         }
     }
@@ -516,15 +537,24 @@ class MealAutoBookBootReceiver : BroadcastReceiver() {
         val supported = action == Intent.ACTION_BOOT_COMPLETED ||
             action == Intent.ACTION_MY_PACKAGE_REPLACED ||
             action == Intent.ACTION_TIME_CHANGED ||
+            action == Intent.ACTION_DATE_CHANGED ||
             action == Intent.ACTION_TIMEZONE_CHANGED ||
             (exactPermAction != null && action == exactPermAction)
         if (!supported) return
 
         val appContext = context.applicationContext
-        val cache = EncryptedAcademicCache(appContext)
-        val cfg = MealAutoBookConfig.fromJson(cache.getMealAutoBookConfigJson())
-        if (cfg.enabled) {
-            MealAutoBookScheduler.scheduleNext(appContext, cfg)
+        runCatching {
+            val cache = EncryptedAcademicCache(appContext)
+            val cfg = MealAutoBookConfig.fromJson(cache.getMealAutoBookConfigJson())
+            if (cfg.enabled) {
+                MealAutoBookScheduler.scheduleNext(appContext, cfg)
+                if (MealAutoBookDiagnostics.isPendingOfflineRetry(appContext)) {
+                    MealAutoBookScheduler.scheduleRetry(
+                        appContext,
+                        delayMinutes = MealAutoBookScheduler.OFFLINE_RETRY_MINUTES
+                    )
+                }
+            }
         }
     }
 }

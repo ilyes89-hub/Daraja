@@ -59,9 +59,12 @@ import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
+import android.widget.Toast
 import androidx.compose.material.icons.rounded.AlarmOn
 import androidx.compose.material.icons.rounded.BatteryChargingFull
+import androidx.compose.material.icons.rounded.NotificationsActive
 import com.example.R
+import com.example.background.DarajaBackgroundHelper
 import androidx.compose.material.icons.rounded.Widgets
 import com.example.ui.components.Daraja3DPngIcon
 import com.example.ui.components.DarajaClayStyle
@@ -198,36 +201,28 @@ fun SettingsScreen(
     val appVersionCode = appVersionInfo.versionCode
 
     var isNotifGranted by remember {
-        mutableStateOf(com.example.ui.components.DarajaPermissionHelper.isNotificationGranted(settingsContext))
+        mutableStateOf(DarajaBackgroundHelper.isNotificationsEnabled(settingsContext))
     }
     var isBatteryUnrestricted by remember {
-        mutableStateOf(com.example.ui.components.DarajaPermissionHelper.isBatteryUnrestricted(settingsContext))
+        mutableStateOf(DarajaBackgroundHelper.isIgnoringBatteryOptimizations(settingsContext))
     }
     var canExactAlarm by remember {
-        mutableStateOf(
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                runCatching {
-                    val am = settingsContext.getSystemService(Context.ALARM_SERVICE) as? AlarmManager
-                    am?.canScheduleExactAlarms() ?: true
-                }.getOrDefault(true)
-            } else true
-        )
+        mutableStateOf(DarajaBackgroundHelper.canScheduleExactAlarms(settingsContext))
     }
     var canInstallUnknownApps by remember {
         mutableStateOf(com.example.ui.components.DarajaPermissionHelper.canRequestPackageInstalls(settingsContext))
     }
+    var lastAutoBookRun by remember {
+        mutableStateOf(DarajaBackgroundHelper.getLastAutoBookingRun(settingsContext))
+    }
     androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
         val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
             if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
-                isNotifGranted = com.example.ui.components.DarajaPermissionHelper.isNotificationGranted(settingsContext)
-                isBatteryUnrestricted = com.example.ui.components.DarajaPermissionHelper.isBatteryUnrestricted(settingsContext)
+                isNotifGranted = DarajaBackgroundHelper.isNotificationsEnabled(settingsContext)
+                isBatteryUnrestricted = DarajaBackgroundHelper.isIgnoringBatteryOptimizations(settingsContext)
+                canExactAlarm = DarajaBackgroundHelper.canScheduleExactAlarms(settingsContext)
                 canInstallUnknownApps = com.example.ui.components.DarajaPermissionHelper.canRequestPackageInstalls(settingsContext)
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    canExactAlarm = runCatching {
-                        val am = settingsContext.getSystemService(Context.ALARM_SERVICE) as? AlarmManager
-                        am?.canScheduleExactAlarms() ?: true
-                    }.getOrDefault(true)
-                }
+                lastAutoBookRun = DarajaBackgroundHelper.getLastAutoBookingRun(settingsContext)
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -826,6 +821,16 @@ fun SettingsScreen(
                 }
             }
         }
+
+        // Compact cross-OEM Background Health status card + 5s AlarmManager test button
+        DarajaBackgroundHealthCard(
+            context = settingsContext,
+            lang = lang,
+            isNotifEnabled = isNotifGranted,
+            canExactAlarms = canExactAlarm,
+            isBatteryUnrestricted = isBatteryUnrestricted,
+            lastAutoBookRun = lastAutoBookRun
+        )
 
         // ══════════════════════════════════════════════════════════════════
         // 3. المظهر والتخصيص (Appearance & Customization)
@@ -2722,3 +2727,328 @@ fun shareDarajaApp(context: Context, language: AppLanguage) {
         // Guard against unexpected launcher/OS intent errors
     }
 }
+
+@Composable
+private fun DarajaBackgroundHealthCard(
+    context: Context,
+    lang: AppLanguage,
+    isNotifEnabled: Boolean,
+    canExactAlarms: Boolean,
+    isBatteryUnrestricted: Boolean,
+    lastAutoBookRun: com.example.background.BackgroundRunSnapshot
+) {
+    val palette = LocalDarajaPalette.current
+    val oemBrand = remember { DarajaBackgroundHelper.detectOemBrand() }
+    val allHealthy = isNotifEnabled && canExactAlarms && isBatteryUnrestricted
+
+    val lastRunLabel = DarajaBackgroundHelper.formatRunTime(lastAutoBookRun.timestampMs, lang)
+    val lastRunHealthy = lastAutoBookRun.timestampMs > 0L && !lastAutoBookRun.isError
+
+    Surface(
+        shape = RoundedCornerShape(24.dp),
+        color = palette.surface.copy(alpha = if (palette.isDark) 0.92f else 0.96f),
+        border = BorderStroke(
+            1.dp,
+            if (allHealthy) palette.green.copy(alpha = 0.28f)
+            else palette.border.copy(alpha = if (palette.isDark) 0.85f else 0.9f)
+        ),
+        modifier = Modifier
+            .fillMaxWidth()
+            .darajaSectionReveal(index = 2)
+            .testTag("settings_background_health_card")
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            // Header row + OEM badge
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.NotificationsActive,
+                    contentDescription = null,
+                    tint = if (allHealthy) palette.green else palette.pendingFg,
+                    modifier = Modifier.size(20.dp)
+                )
+                Text(
+                    text = when (lang) {
+                        AppLanguage.ARABIC -> "صحّة العمل في الخلفية"
+                        AppLanguage.FRENCH -> "Santé d'arrière-plan"
+                        AppLanguage.ENGLISH -> "Background Health"
+                    },
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
+                    color = palette.ink,
+                    modifier = Modifier.weight(1f)
+                )
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = palette.surface2,
+                    border = BorderStroke(0.7.dp, palette.border)
+                ) {
+                    Text(
+                        text = oemBrand.label(lang),
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = palette.muted,
+                        maxLines = 1,
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
+                    )
+                }
+            }
+
+            // 2×2 Grid of live clickable status pills
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    BackgroundHealthPill(
+                        label = when (lang) {
+                            AppLanguage.ARABIC -> "الإشعارات"
+                            AppLanguage.FRENCH -> "Notifications"
+                            AppLanguage.ENGLISH -> "Notifications"
+                        },
+                        value = if (isNotifEnabled) {
+                            when (lang) {
+                                AppLanguage.ARABIC -> "مفعّلة"
+                                AppLanguage.FRENCH -> "Activées"
+                                AppLanguage.ENGLISH -> "Enabled"
+                            }
+                        } else {
+                            when (lang) {
+                                AppLanguage.ARABIC -> "ضبط"
+                                AppLanguage.FRENCH -> "Activer"
+                                AppLanguage.ENGLISH -> "Fix"
+                            }
+                        },
+                        isOk = isNotifEnabled,
+                        onClick = { DarajaBackgroundHelper.openNotificationSettings(context) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("bg_health_notifications_pill")
+                    )
+                    BackgroundHealthPill(
+                        label = when (lang) {
+                            AppLanguage.ARABIC -> "المنبّهات الدقيقة"
+                            AppLanguage.FRENCH -> "Alarmes exactes"
+                            AppLanguage.ENGLISH -> "Exact Alarms"
+                        },
+                        value = if (canExactAlarms) {
+                            when (lang) {
+                                AppLanguage.ARABIC -> "مفعّلة"
+                                AppLanguage.FRENCH -> "Autorisées"
+                                AppLanguage.ENGLISH -> "Allowed"
+                            }
+                        } else {
+                            when (lang) {
+                                AppLanguage.ARABIC -> "ضبط"
+                                AppLanguage.FRENCH -> "Autoriser"
+                                AppLanguage.ENGLISH -> "Fix"
+                            }
+                        },
+                        isOk = canExactAlarms,
+                        onClick = { DarajaBackgroundHelper.openExactAlarmSettings(context) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("bg_health_exact_alarms_pill")
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    BackgroundHealthPill(
+                        label = when (lang) {
+                            AppLanguage.ARABIC -> "استثناء البطارية"
+                            AppLanguage.FRENCH -> "Batterie"
+                            AppLanguage.ENGLISH -> "Battery Exempt"
+                        },
+                        value = if (isBatteryUnrestricted) {
+                            when (lang) {
+                                AppLanguage.ARABIC -> "بدون قيود"
+                                AppLanguage.FRENCH -> "Libre"
+                                AppLanguage.ENGLISH -> "Unrestricted"
+                            }
+                        } else {
+                            when (lang) {
+                                AppLanguage.ARABIC -> "ضبط"
+                                AppLanguage.FRENCH -> "Corriger"
+                                AppLanguage.ENGLISH -> "Fix"
+                            }
+                        },
+                        isOk = isBatteryUnrestricted,
+                        onClick = { DarajaBackgroundHelper.openIgnoreBatteryOptimizations(context) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("bg_health_battery_pill")
+                    )
+                    BackgroundHealthPill(
+                        label = when (lang) {
+                            AppLanguage.ARABIC -> "آخر حجز تلقائي"
+                            AppLanguage.FRENCH -> "Dernier auto-book"
+                            AppLanguage.ENGLISH -> "Last Auto-Book"
+                        },
+                        value = lastRunLabel,
+                        isOk = lastRunHealthy,
+                        isNeutral = lastAutoBookRun.timestampMs <= 0L,
+                        onClick = { DarajaBackgroundHelper.openOemAutostartSettings(context) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("bg_health_autobook_pill")
+                    )
+                }
+            }
+
+            // Concise 2-line OEM-specific tip
+            Text(
+                text = DarajaBackgroundHelper.oemBackgroundTip(oemBrand, lang),
+                style = MaterialTheme.typography.labelSmall,
+                color = palette.muted,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(palette.surface2)
+                    .padding(horizontal = 11.dp, vertical = 8.dp)
+            )
+
+            // Action row: Test Background Alert (5s AlarmManager) + OEM Autostart shortcut
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Button(
+                    onClick = {
+                        if (!isNotifEnabled) {
+                            val msg = when (lang) {
+                                AppLanguage.ARABIC -> "يرجى تفعيل الإشعارات أولاً لإجراء الاختبار"
+                                AppLanguage.FRENCH -> "Activez d'abord les notifications pour tester"
+                                AppLanguage.ENGLISH -> "Enable notifications first to run the test"
+                            }
+                            runCatching { Toast.makeText(context, msg, Toast.LENGTH_SHORT).show() }
+                            DarajaBackgroundHelper.openNotificationSettings(context)
+                        } else {
+                            val mode = DarajaBackgroundHelper.scheduleTestBackgroundAlert(context)
+                            val msg = when {
+                                mode == null -> when (lang) {
+                                    AppLanguage.ARABIC -> "تعذر جدولة اختبار التنبيه"
+                                    AppLanguage.FRENCH -> "Impossible de planifier le test"
+                                    AppLanguage.ENGLISH -> "Could not schedule test alert"
+                                }
+                                mode == "exact" -> when (lang) {
+                                    AppLanguage.ARABIC -> "سيصلك تنبيه تجريبي بعد 5 ثوانٍ ✓ (دقيق)"
+                                    AppLanguage.FRENCH -> "Alerte test dans 5 s ✓ (exacte)"
+                                    AppLanguage.ENGLISH -> "Test alert scheduled in 5s ✓ (exact)"
+                                }
+                                else -> when (lang) {
+                                    AppLanguage.ARABIC -> "تمت جدولة تنبيه تجريبي (قد يتأخر قليلاً بدون المنبّه الدقيق)"
+                                    AppLanguage.FRENCH -> "Alerte test planifiée (peut tarder sans alarme exacte)"
+                                    AppLanguage.ENGLISH -> "Test alert scheduled (may delay without exact alarms)"
+                                }
+                            }
+                            runCatching { Toast.makeText(context, msg, Toast.LENGTH_LONG).show() }
+                        }
+                    },
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = palette.green,
+                        contentColor = if (palette.isDark) Color(0xFF061610) else Color.White
+                    ),
+                    modifier = Modifier
+                        .weight(1.35f)
+                        .height(42.dp)
+                        .testTag("settings_test_background_alert_btn")
+                ) {
+                    Text(
+                        text = when (lang) {
+                            AppLanguage.ARABIC -> "اختبار التنبيه (5ث)"
+                            AppLanguage.FRENCH -> "Tester l'alerte (5s)"
+                            AppLanguage.ENGLISH -> "Test Alert (5s)"
+                        },
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                OutlinedButton(
+                    onClick = { DarajaBackgroundHelper.openOemAutostartSettings(context) },
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, palette.border),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(42.dp)
+                        .testTag("settings_oem_autostart_btn")
+                ) {
+                    Text(
+                        text = when (lang) {
+                            AppLanguage.ARABIC -> "التشغيل التلقائي"
+                            AppLanguage.FRENCH -> "Démarrage auto"
+                            AppLanguage.ENGLISH -> "Autostart"
+                        },
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                        color = palette.ink,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun BackgroundHealthPill(
+    label: String,
+    value: String,
+    isOk: Boolean,
+    isNeutral: Boolean = false,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val palette = LocalDarajaPalette.current
+    val fg = when {
+        isNeutral -> palette.muted
+        isOk -> palette.validatedFg
+        else -> palette.pendingFg
+    }
+    val bg = when {
+        isNeutral -> palette.surface2
+        isOk -> palette.validatedBg
+        else -> palette.pendingBg
+    }
+    val borderColor = when {
+        isNeutral -> palette.border
+        isOk -> palette.validatedFg.copy(alpha = 0.25f)
+        else -> palette.pendingFg.copy(alpha = 0.30f)
+    }
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(bg)
+            .border(0.8.dp, borderColor, RoundedCornerShape(14.dp))
+            .darajaTactile(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = palette.muted,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
+            color = fg,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+

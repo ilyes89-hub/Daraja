@@ -55,20 +55,11 @@ object PeriodicGradeCheckScheduler {
         val triggerAt = System.currentTimeMillis() + intervalMs.coerceAtLeast(30L * 60L * 1000L)
         val pi = pendingIntent(appContext)
 
-        try {
-            val canExact = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                alarmManager.canScheduleExactAlarms()
-            } else {
-                true
-            }
-            if (canExact) {
-                alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pi)
-            } else {
-                alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pi)
-            }
-        } catch (_: SecurityException) {
-            alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pi)
-        }
+        com.example.background.DarajaBackgroundHelper.scheduleExactOrFallback(
+            alarmManager = alarmManager,
+            triggerAtMs = triggerAt,
+            pendingIntent = pi
+        )
     }
 
     fun cancel(context: Context) {
@@ -142,6 +133,12 @@ object PeriodicGradeCheckScheduler {
         if (allDiffs.isNotEmpty()) {
             dispatcher.dispatchNotifications(allDiffs, lang)
         }
+        com.example.background.DarajaBackgroundHelper.recordLastBackgroundRun(
+            context = appContext,
+            source = "grade_check",
+            status = if (allDiffs.isNotEmpty()) "new_grades_${allDiffs.size}" else "ok",
+            isError = false
+        )
     }
 }
 
@@ -150,18 +147,35 @@ class PeriodicGradeCheckReceiver : BroadcastReceiver() {
         if (intent?.action != null && intent.action != PeriodicGradeCheckScheduler.ACTION_PERIODIC_GRADE_CHECK) {
             return
         }
-        val pendingResult = goAsync()
+        val pendingResult = runCatching { goAsync() }.getOrNull()
         val appContext = context.applicationContext
+        val wakeLock = runCatching {
+            val pm = appContext.getSystemService(Context.POWER_SERVICE) as? android.os.PowerManager
+            pm?.newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "Daraja:GradeCheck")?.apply {
+                setReferenceCounted(false)
+                acquire(30_000L)
+            }
+        }.getOrNull()
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 withTimeoutOrNull(PeriodicGradeCheckScheduler.RECEIVER_TIMEOUT_MS) {
                     PeriodicGradeCheckScheduler.runBackgroundCheck(appContext)
                 }
             } catch (_: Throwable) {
-                // Swallow safely so background process never crashes
+                com.example.background.DarajaBackgroundHelper.recordLastBackgroundRun(
+                    context = appContext,
+                    source = "grade_check",
+                    status = "error",
+                    isError = true
+                )
             } finally {
                 runCatching { PeriodicGradeCheckScheduler.scheduleNext(appContext) }
-                runCatching { pendingResult.finish() }
+                runCatching {
+                    if (wakeLock?.isHeld == true) {
+                        wakeLock.release()
+                    }
+                }
+                runCatching { pendingResult?.finish() }
             }
         }
     }
@@ -178,21 +192,12 @@ class PeriodicGradeCheckBootReceiver : BroadcastReceiver() {
         val supported = action == Intent.ACTION_BOOT_COMPLETED ||
             action == Intent.ACTION_MY_PACKAGE_REPLACED ||
             action == Intent.ACTION_TIME_CHANGED ||
+            action == Intent.ACTION_DATE_CHANGED ||
             action == Intent.ACTION_TIMEZONE_CHANGED ||
             (exactPermAction != null && action == exactPermAction)
         if (!supported) return
 
-        val appContext = context.applicationContext
-        // Reschedule ALL active background alarms reliably after reboot / time change
-        runCatching { PeriodicGradeCheckScheduler.scheduleNext(appContext) }
-        runCatching { HourlySyncScheduler.scheduleNext(appContext) }
-        runCatching { com.example.timetable.ClassReminderScheduler.scheduleAll(appContext) }
-        runCatching {
-            val cache = EncryptedAcademicCache(appContext)
-            val cfg = com.example.meals.MealAutoBookConfig.fromJson(cache.getMealAutoBookConfigJson())
-            if (cfg.enabled) {
-                com.example.meals.MealAutoBookScheduler.scheduleNext(appContext, cfg)
-            }
-        }
+        // Reschedule ALL active background alarms, pending retries, channels, and widgets safely
+        com.example.background.DarajaBackgroundHelper.rescheduleAllActiveBackgroundWork(context.applicationContext)
     }
 }

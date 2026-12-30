@@ -233,16 +233,8 @@ object AppUpdateCheckScheduler {
         return UPDATES_CHANNEL_ID
     }
 
-    private fun hasNotificationPermission(context: Context): Boolean {
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            ContextCompat.checkSelfPermission(
-                context,
-                Manifest.permission.POST_NOTIFICATIONS
-            ) == PackageManager.PERMISSION_GRANTED
-        } else {
-            true
-        }
-    }
+    private fun hasNotificationPermission(context: Context): Boolean =
+        com.example.background.DarajaBackgroundHelper.isNotificationsEnabled(context)
 
     private fun isNetworkConnected(context: Context): Boolean {
         val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return false
@@ -338,8 +330,15 @@ class AppUpdateCheckReceiver : BroadcastReceiver() {
         if (intent?.action != null && intent.action != AppUpdateCheckScheduler.ACTION_CHECK_APP_UPDATE) {
             return
         }
-        val pendingResult = goAsync()
+        val pendingResult = runCatching { goAsync() }.getOrNull()
         val appContext = context.applicationContext
+        val wakeLock = runCatching {
+            val pm = appContext.getSystemService(Context.POWER_SERVICE) as? android.os.PowerManager
+            pm?.newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "Daraja:UpdateCheck")?.apply {
+                setReferenceCounted(false)
+                acquire(25_000L)
+            }
+        }.getOrNull()
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 withTimeoutOrNull(AppUpdateCheckScheduler.RECEIVER_TIMEOUT_MS) {
@@ -349,7 +348,12 @@ class AppUpdateCheckReceiver : BroadcastReceiver() {
                 // Never crash background receiver
             } finally {
                 runCatching { AppUpdateCheckScheduler.scheduleNext(appContext) }
-                runCatching { pendingResult.finish() }
+                runCatching {
+                    if (wakeLock?.isHeld == true) {
+                        wakeLock.release()
+                    }
+                }
+                runCatching { pendingResult?.finish() }
             }
         }
     }
@@ -358,10 +362,17 @@ class AppUpdateCheckReceiver : BroadcastReceiver() {
 class AppUpdateBootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
         val action = intent?.action ?: return
+        val exactPermAction = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED
+        } else {
+            null
+        }
         val supported = action == Intent.ACTION_BOOT_COMPLETED ||
             action == Intent.ACTION_MY_PACKAGE_REPLACED ||
             action == Intent.ACTION_TIME_CHANGED ||
-            action == Intent.ACTION_TIMEZONE_CHANGED
+            action == Intent.ACTION_DATE_CHANGED ||
+            action == Intent.ACTION_TIMEZONE_CHANGED ||
+            (exactPermAction != null && action == exactPermAction)
         if (!supported) return
         val appContext = context.applicationContext
         runCatching { AppUpdateCheckScheduler.ensureUpdatesChannel(appContext) }

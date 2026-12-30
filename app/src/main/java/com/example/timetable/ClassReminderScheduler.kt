@@ -41,21 +41,11 @@ object ClassReminderScheduler {
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
         val triggerAt = computeNextTriggerMillis(entry)
         val pending = pendingIntentFor(context, entry.id) ?: return
-
-        try {
-            val canExact = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                alarmManager.canScheduleExactAlarms()
-            } else {
-                true
-            }
-            if (canExact) {
-                alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pending)
-            } else {
-                alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pending)
-            }
-        } catch (_: SecurityException) {
-            alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pending)
-        }
+        com.example.background.DarajaBackgroundHelper.scheduleExactOrFallback(
+            alarmManager = alarmManager,
+            triggerAtMs = triggerAt,
+            pendingIntent = pending
+        )
     }
 
     fun cancel(context: Context, entryId: String) {
@@ -108,13 +98,7 @@ object ClassReminderScheduler {
 
     internal fun showReminderNotification(context: Context, entry: CustomTimetableEntry) {
         try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                val granted = ContextCompat.checkSelfPermission(
-                    context,
-                    Manifest.permission.POST_NOTIFICATIONS
-                ) == PackageManager.PERMISSION_GRANTED
-                if (!granted) return
-            }
+            if (!com.example.background.DarajaBackgroundHelper.isNotificationsEnabled(context)) return
             val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
                 ?: return
             val sound = NotificationSoundManager.getSelectedSound(context)
@@ -137,6 +121,16 @@ object ClassReminderScheduler {
             }
             val roomPart = if (entry.room.isNotBlank()) " • ${entry.room}" else ""
             val body = "${entry.moduleName} ($typeLabel) • ${entry.startTime}$roomPart"
+            val notifId = requestCodeFor(entry.id)
+            val openIntent = Intent(context, com.example.MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            }
+            val contentPi = PendingIntent.getActivity(
+                context,
+                notifId,
+                openIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
 
             val notification = NotificationCompat.Builder(context, channelId)
                 .setSmallIcon(R.drawable.ic_stat_daraja)
@@ -145,10 +139,11 @@ object ClassReminderScheduler {
                 .setStyle(NotificationCompat.BigTextStyle().bigText(body))
                 .setSound(NotificationSoundManager.soundUriFor(context, sound))
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setContentIntent(contentPi)
                 .setAutoCancel(true)
                 .build()
 
-            manager.notify(requestCodeFor(entry.id), notification)
+            manager.notify(notifId, notification)
         } catch (_: Exception) {
             // Safe guard
         }
@@ -158,11 +153,20 @@ object ClassReminderScheduler {
 class ClassReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
         val entryId = intent?.getStringExtra("extra_entry_id") ?: return
-        val entry = CustomTimetableStore.loadEntries(context).firstOrNull { it.id == entryId } ?: return
-        if (!entry.reminderEnabled) return
-        ClassReminderScheduler.showReminderNotification(context, entry)
-        // Reschedule for next week
-        ClassReminderScheduler.schedule(context, entry)
+        val appContext = context.applicationContext
+        runCatching {
+            val entry = CustomTimetableStore.loadEntries(appContext).firstOrNull { it.id == entryId } ?: return@runCatching
+            if (!entry.reminderEnabled) return@runCatching
+            ClassReminderScheduler.showReminderNotification(appContext, entry)
+            // Reschedule for next week
+            ClassReminderScheduler.schedule(appContext, entry)
+            com.example.background.DarajaBackgroundHelper.recordLastBackgroundRun(
+                context = appContext,
+                source = "class_reminder",
+                status = "ok",
+                isError = false
+            )
+        }
     }
 }
 
@@ -177,9 +181,10 @@ class ClassReminderBootReceiver : BroadcastReceiver() {
             Intent.ACTION_BOOT_COMPLETED,
             Intent.ACTION_MY_PACKAGE_REPLACED,
             Intent.ACTION_TIME_CHANGED,
+            Intent.ACTION_DATE_CHANGED,
             Intent.ACTION_TIMEZONE_CHANGED,
             exactPermAction -> {
-                ClassReminderScheduler.scheduleAll(context)
+                runCatching { ClassReminderScheduler.scheduleAll(context.applicationContext) }
             }
         }
     }

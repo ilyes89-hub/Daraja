@@ -49,6 +49,7 @@ object MealAutoBookExecutor {
     const val STATUS_SKIPPED = "skipped"
     const val STATUS_RETRY = "retry"
     const val STATUS_FAILED = "failed"
+    const val STATUS_SESSION_EXPIRED = "session_expired"
 
     suspend fun execute(
         context: Context,
@@ -88,15 +89,15 @@ object MealAutoBookExecutor {
         if (progresToken.isNullOrBlank() || uuid.isNullOrBlank()) {
             val msg = localizedText(
                 lang,
-                "يرجى تسجيل الدخول إلى PROGRES لتفعيل الحجز التلقائي",
-                "Connectez-vous à PROGRES pour la réservation automatique",
-                "Please sign in to PROGRES for auto-booking"
+                "انتهت صلاحية الجلسة — افتح درجة لتفعيل الحجز التلقائي",
+                "Session expirée — ouvrez Daraja pour réactiver la réservation automatique",
+                "Session expired — open Daraja to reactivate auto-booking"
             )
             MealAutoBookDiagnostics.saveRun(
                 context = context,
                 fireTimeMs = nowMillis,
                 trigger = trigger,
-                tokenStatus = "missing_session",
+                tokenStatus = "session_expired",
                 checkedDates = emptyList(),
                 bookedDates = emptyList(),
                 resultText = msg,
@@ -109,7 +110,7 @@ object MealAutoBookExecutor {
                 summary = msg,
                 nowMillis = nowMillis,
                 trigger = trigger,
-                status = STATUS_FAILED,
+                status = STATUS_SESSION_EXPIRED,
                 resetRetry = true
             )
             showNotification(context, lang, msg, isError = true)
@@ -222,13 +223,14 @@ object MealAutoBookExecutor {
         val onouToken = when (val loginRes = apiClient.loginOnou(uuid, wilaya, residence, progresToken)) {
             is ProgresResult.Success -> loginRes.data
             is ProgresResult.Failure -> {
-                tokenStatus = "failed: ${loginRes.technicalDetails.diagnosticSummary}"
-                val baseMsg = if (isAuthError(loginRes)) {
+                val authErr = isAuthError(loginRes)
+                tokenStatus = if (authErr) "session_expired" else "failed: ${loginRes.technicalDetails.diagnosticSummary}"
+                val baseMsg = if (authErr) {
                     localizedText(
                         lang,
-                        "انتهت صلاحية جلسة PROGRES/ONOU — يرجى تسجيل الدخول مجدداً (${loginRes.technicalDetails.diagnosticSummary})",
-                        "Session PROGRES/ONOU expirée — reconnectez-vous (${loginRes.technicalDetails.diagnosticSummary})",
-                        "PROGRES/ONOU session expired — please sign in again (${loginRes.technicalDetails.diagnosticSummary})"
+                        "انتهت صلاحية الجلسة — افتح درجة لتفعيل الحجز التلقائي",
+                        "Session expirée — ouvrez Daraja pour réactiver la réservation automatique",
+                        "Session expired — open Daraja to reactivate auto-booking"
                     )
                 } else {
                     formatFailure("ONOU login", loginRes, null)
@@ -243,6 +245,21 @@ object MealAutoBookExecutor {
                     resultText = baseMsg,
                     isError = true
                 )
+                if (authErr) {
+                    saveRunResult(
+                        cache = encryptedCache,
+                        current = config,
+                        newLastDate = null,
+                        summary = baseMsg,
+                        nowMillis = nowMillis,
+                        trigger = trigger,
+                        status = STATUS_SESSION_EXPIRED,
+                        resetRetry = true
+                    )
+                    MealAutoBookDiagnostics.clearOfflineRetry(context)
+                    showNotification(context, lang, baseMsg, isError = true)
+                    return@withContext MealAutoBookOutcome.Failed(baseMsg, shouldRetry = false)
+                }
                 return@withContext recordFailureWithRetry(
                     context = context,
                     cache = encryptedCache,
@@ -681,6 +698,12 @@ object MealAutoBookExecutor {
             retryCountToday = if (resetRetry) 0 else retryCountToday
         ).withLogEntry(entry)
         cache.saveMealAutoBookConfigJson(updated.toJson())
+        com.example.background.DarajaBackgroundHelper.recordLastAutoBookingRun(
+            context = context,
+            status = status,
+            isError = status == STATUS_FAILED,
+            timestampMs = nowMillis
+        )
     }
 
     private fun localizedText(lang: String, ar: String, fr: String, en: String): String = when (lang) {
@@ -696,13 +719,7 @@ object MealAutoBookExecutor {
         isError: Boolean
     ) {
         try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                val granted = ContextCompat.checkSelfPermission(
-                    context,
-                    Manifest.permission.POST_NOTIFICATIONS
-                ) == PackageManager.PERMISSION_GRANTED
-                if (!granted) return
-            }
+            if (!com.example.background.DarajaBackgroundHelper.isNotificationsEnabled(context)) return
             val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
                 ?: return
             val activeSound = com.example.notifications.NotificationSoundManager.getSelectedSound(context)
@@ -728,6 +745,17 @@ object MealAutoBookExecutor {
                     "ONOU Meal Auto-Booking"
                 )
             }
+            val openIntent = android.content.Intent(context, com.example.MainActivity::class.java).apply {
+                flags = android.content.Intent.FLAG_ACTIVITY_NEW_TASK or
+                    android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                    android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP
+            }
+            val contentPi = android.app.PendingIntent.getActivity(
+                context,
+                NOTIFICATION_ID,
+                openIntent,
+                android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE
+            )
             val notification = NotificationCompat.Builder(context, mealsChannelId)
                 .setSmallIcon(R.drawable.ic_stat_daraja)
                 .setContentTitle(title)
@@ -735,6 +763,7 @@ object MealAutoBookExecutor {
                 .setStyle(NotificationCompat.BigTextStyle().bigText(body))
                 .setSound(com.example.notifications.NotificationSoundManager.soundUriFor(context, activeSound))
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setContentIntent(contentPi)
                 .setAutoCancel(true)
                 .build()
             manager.notify(NOTIFICATION_ID, notification)
@@ -751,13 +780,7 @@ object MealAutoBookExecutor {
         langCode: String
     ) {
         try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                val granted = ContextCompat.checkSelfPermission(
-                    context,
-                    Manifest.permission.POST_NOTIFICATIONS
-                ) == PackageManager.PERMISSION_GRANTED
-                if (!granted) return
-            }
+            if (!com.example.background.DarajaBackgroundHelper.isNotificationsEnabled(context)) return
             val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
                 ?: return
             val channelId = "daraja_meals_status_quiet"

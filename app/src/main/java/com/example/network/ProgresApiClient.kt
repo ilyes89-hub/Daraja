@@ -673,7 +673,7 @@ class ProgresApiClient(
                 val code = resp.code
                 val statusText = resolveHttpStatusText(code, resp.message)
 
-                if (code == 401 || code == 403) {
+                if (code == 401) {
                     return@withContext ProgresResult.Failure.SessionExpired(
                         statusCode = code,
                         statusText = statusText,
@@ -1420,7 +1420,7 @@ class ProgresApiClient(
                 val code = resp.code
                 val statusText = resolveHttpStatusText(code, resp.message)
                 val bodyStr = resp.body?.string().orEmpty()
-                if (code == 401 || code == 403) {
+                if (code == 401) {
                     return@withContext ProgresResult.Failure.SessionExpired(
                         statusCode = code,
                         statusText = statusText,

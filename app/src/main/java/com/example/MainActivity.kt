@@ -745,8 +745,12 @@ fun DarajaRootApp(
                                 ActiveNoticeBanner(
                                     notice = activeNotice,
                                     onRetry = {
-                                        viewModel.dismissBannerNotice()
-                                        viewModel.refreshAllOfficialData(false)
+                                        if (activeNotice is BannerNotice.SessionExpired) {
+                                            viewModel.openReloginFromExpiredBanner()
+                                        } else {
+                                            viewModel.dismissBannerNotice()
+                                            viewModel.refreshAllOfficialData(false)
+                                        }
                                     },
                                     onDismiss = viewModel::dismissBannerNotice
                                 )
@@ -1307,6 +1311,7 @@ private fun ActiveNoticeBanner(
     val isDark = LocalIsDarkTheme.current
     val borderColor = if (isDark) MatteDarkBorder else MatteCardBorder
 
+    val lang = com.example.ui.theme.LocalAppLanguage.current
     val (text, isError) = when (notice) {
         is BannerNotice.ClassifiedFailure -> strings.serverDownError to true
         is BannerNotice.StepFailure -> strings.serverDownError to true
@@ -1314,8 +1319,24 @@ private fun ActiveNoticeBanner(
         is BannerNotice.UnverifiedFeature -> strings.notPublishedYet to false
         is BannerNotice.ServerDown -> strings.serverDownError to false
         is BannerNotice.NoNetwork -> strings.noNetworkError to false
-        is BannerNotice.SessionExpired -> strings.sessionExpiredError to true
+        is BannerNotice.SessionExpired -> when (lang) {
+            com.example.i18n.AppLanguage.ARABIC ->
+                "انتهت صلاحية الجلسة — بياناتك المحفوظة معروضة، اضغط لتحديث الدخول"
+            com.example.i18n.AppLanguage.FRENCH ->
+                "Session expirée — données en cache affichées, appuyez pour vous reconnecter"
+            com.example.i18n.AppLanguage.ENGLISH ->
+                "Session expired — cached data stays visible. Tap to refresh login."
+        } to false
         is BannerNotice.WrongCredentials -> strings.wrongCredentialsError to true
+    }
+    val actionLabel = if (notice is BannerNotice.SessionExpired) {
+        when (lang) {
+            com.example.i18n.AppLanguage.ARABIC -> "تحديث الدخول"
+            com.example.i18n.AppLanguage.FRENCH -> "Reconnecter"
+            com.example.i18n.AppLanguage.ENGLISH -> "Refresh login"
+        }
+    } else {
+        strings.retryButton
     }
 
     val fgColor = if (isError) {
@@ -1362,7 +1383,7 @@ private fun ActiveNoticeBanner(
                 modifier = Modifier.testTag("banner_retry_button")
             ) {
                 Text(
-                    text = strings.retryButton,
+                    text = actionLabel,
                     style = MaterialTheme.typography.bodySmall,
                     color = fgColor
                 )
