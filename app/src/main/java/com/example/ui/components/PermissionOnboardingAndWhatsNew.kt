@@ -1,6 +1,7 @@
 package com.example.ui.components
 
 import android.Manifest
+import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -10,11 +11,13 @@ import android.os.PowerManager
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
@@ -23,6 +26,8 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.core.app.ActivityCompat
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -95,8 +100,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.core.content.ContextCompat
+import com.example.background.DarajaBackgroundHelper
+import com.example.i18n.AppLanguage
 import com.example.i18n.BidiText
 import com.example.R
+import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.LocalDarajaPalette
 import com.example.updates.ApkDownloadState
 import com.example.updates.AppUpdateCheckScheduler
@@ -110,9 +118,85 @@ import com.example.updates.UpdateCheckResult
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
+/**
+ * Strictly sequential steps in Daraja's Permission Wizard.
+ * Biometric opt-in is always presented separately and STRICTLY LAST after this wizard finishes.
+ */
+enum class DarajaPermissionStep {
+    NOTIFICATIONS,
+    BATTERY,
+    EXACT_ALARMS,
+    OEM_AUTOSTART
+}
+
 object DarajaPermissionHelper {
     private const val PREFS = "daraja_permission_onboarding"
     private const val KEY_DISMISSED = "bg_notif_prompt_dismissed_v1"
+    private const val KEY_NOTIF_ASKED_ONCE = "notif_runtime_asked_once_v1"
+    private const val KEY_OEM_AUTOSTART_CONFIRMED = "oem_autostart_confirmed_v1"
+
+    fun hasNotificationBeenAskedOnce(context: Context): Boolean =
+        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getBoolean(KEY_NOTIF_ASKED_ONCE, false)
+
+    fun markNotificationAskedOnce(context: Context) {
+        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_NOTIF_ASKED_ONCE, true)
+            .apply()
+    }
+
+    /**
+     * True on Android 13+ when `POST_NOTIFICATIONS` is denied, has already been requested once,
+     * and Android will no longer display the runtime rationale dialog (permanently denied).
+     */
+    fun isNotificationPermanentlyDenied(context: Context): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return false
+        if (isNotificationGranted(context)) return false
+        if (!hasNotificationBeenAskedOnce(context)) return false
+        val activity = context as? Activity ?: return false
+        return !ActivityCompat.shouldShowRequestPermissionRationale(
+            activity,
+            Manifest.permission.POST_NOTIFICATIONS
+        )
+    }
+
+    fun isOemAutostartConfirmed(context: Context): Boolean =
+        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getBoolean(KEY_OEM_AUTOSTART_CONFIRMED, false)
+
+    fun setOemAutostartConfirmed(context: Context, confirmed: Boolean = true) {
+        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_OEM_AUTOSTART_CONFIRMED, confirmed)
+            .apply()
+    }
+
+    fun buildPendingSteps(
+        context: Context,
+        notificationsGranted: Boolean = isNotificationGranted(context),
+        batteryUnrestricted: Boolean = isBatteryUnrestricted(context),
+        exactAlarmAllowed: Boolean = isExactAlarmAllowed(context),
+        oemAutostartAvailable: Boolean = DarajaBackgroundHelper.hasResolvableOemAutostartScreen(context),
+        oemAutostartConfirmed: Boolean = isOemAutostartConfirmed(context)
+    ): List<DarajaPermissionStep> = buildList {
+        // 1. Notifications (Android 13+ only; auto-skipped on Android 12 and below)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !notificationsGranted) {
+            add(DarajaPermissionStep.NOTIFICATIONS)
+        }
+        // 2. Battery Optimization Exemption (for Auto-Booking & reminders)
+        if (!batteryUnrestricted) {
+            add(DarajaPermissionStep.BATTERY)
+        }
+        // 3. Exact Alarms (Android 12+ only)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !exactAlarmAllowed) {
+            add(DarajaPermissionStep.EXACT_ALARMS)
+        }
+        // 4. OEM Autostart (only on applicable brands with a resolvable activity)
+        if (oemAutostartAvailable && !oemAutostartConfirmed) {
+            add(DarajaPermissionStep.OEM_AUTOSTART)
+        }
+    }
 
     fun getAppVersionName(context: Context): String =
         AppVersionInfo.get(context).versionName
@@ -553,20 +637,29 @@ fun Soft3DIconBadge(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PermissionOnboardingBottomSheet(
-    notificationsGranted: Boolean,
-    exactAlarmAllowed: Boolean = true,
-    batteryUnrestricted: Boolean,
-    onRequestNotifications: () -> Unit = {},
-    onRequestExactAlarm: () -> Unit = {},
-    onRequestBattery: () -> Unit = {},
-    onGrantNow: () -> Unit,
-    onLater: () -> Unit
+    step: DarajaPermissionStep,
+    stepIndex: Int,
+    totalSteps: Int,
+    stepGranted: Boolean = false,
+    onEnableStep: () -> Unit,
+    onConfirmOemAndNext: () -> Unit = {},
+    onSkipStep: () -> Unit,
+    onDismissAll: () -> Unit
 ) {
     val palette = LocalDarajaPalette.current
-    val allGranted = notificationsGranted && exactAlarmAllowed && batteryUnrestricted
+    val lang = LocalAppLanguage.current
+    val context = LocalContext.current
+    val oemBrand = remember { DarajaBackgroundHelper.detectOemBrand() }
+    val safeTotal = totalSteps.coerceAtLeast(1)
+    val safeIndex = stepIndex.coerceIn(0, safeTotal - 1)
+    val progress by animateFloatAsState(
+        targetValue = (safeIndex + 1).toFloat() / safeTotal.toFloat(),
+        animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
+        label = "perm_wizard_progress"
+    )
 
     ModalBottomSheet(
-        onDismissRequest = onLater,
+        onDismissRequest = onDismissAll,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = palette.surface.copy(alpha = 1f)
     ) {
@@ -574,90 +667,292 @@ fun PermissionOnboardingBottomSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 22.dp)
-                .padding(bottom = 30.dp),
+                .padding(bottom = 28.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Soft3DIconBadge(
-                icon = Icons.Rounded.NotificationsActive,
-                topColor = Color(0xFF45B375),
-                bottomColor = Color(0xFF1B6B4A)
-            )
-
-            Text(
-                text = "فعّل الإشعارات والعمل في الخلفية",
-                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
-                color = palette.ink
-            )
-
-            Text(
-                text = "لتصلك تنبيهات النقاط الجديدة، مواعيد الامتحانات، ونتائج الحجز التلقائي في وقتها حتى عند إغلاق التطبيق.",
-                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                color = palette.muted
-            )
-
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(palette.surface2)
-                    .border(1.dp, palette.border.copy(alpha = 0.5f), RoundedCornerShape(18.dp))
-                    .padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+            // Top bar: step counter pill (1 / N) + close (dismiss all)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                PermissionStatusCheckRow(
-                    label = "صلاحية الإشعارات",
-                    subtitle = "تنبيهات النقاط والوجبات والتحديثات",
-                    granted = notificationsGranted,
-                    onClick = if (!notificationsGranted) onRequestNotifications else null,
-                    testTag = "onboarding_perm_notifications"
-                )
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    PermissionStatusCheckRow(
-                        label = "المنبهات الدقيقة",
-                        subtitle = "تشغيل الحجز التلقائي والتذكيرات في وقتها",
-                        granted = exactAlarmAllowed,
-                        onClick = if (!exactAlarmAllowed) onRequestExactAlarm else null,
-                        testTag = "onboarding_perm_exact_alarm"
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = palette.greenSoft,
+                    border = BorderStroke(0.8.dp, palette.green.copy(alpha = 0.28f))
+                ) {
+                    Text(
+                        text = BidiText.ltr("${safeIndex + 1} / $safeTotal"),
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
+                        color = palette.green,
+                        modifier = Modifier
+                            .padding(horizontal = 11.dp, vertical = 4.dp)
+                            .testTag("perm_wizard_step_counter")
                     )
                 }
-                PermissionStatusCheckRow(
-                    label = "العمل في الخلفية (البطارية)",
-                    subtitle = "استمرار المزامنة بدون قيود النظام",
-                    granted = batteryUnrestricted,
-                    onClick = if (!batteryUnrestricted) onRequestBattery else null,
-                    testTag = "onboarding_perm_battery"
+
+                // Step dots
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    repeat(safeTotal) { idx ->
+                        val active = idx == safeIndex
+                        val done = idx < safeIndex
+                        Box(
+                            modifier = Modifier
+                                .height(6.dp)
+                                .width(if (active) 20.dp else 6.dp)
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(
+                                    when {
+                                        active || done -> palette.green
+                                        else -> palette.border
+                                    }
+                                )
+                        )
+                    }
+                }
+
+                IconButton(
+                    onClick = onDismissAll,
+                    modifier = Modifier
+                        .size(34.dp)
+                        .testTag("perm_wizard_close")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = when (lang) {
+                            AppLanguage.ARABIC -> "إغلاق"
+                            AppLanguage.FRENCH -> "Fermer"
+                            AppLanguage.ENGLISH -> "Close"
+                        },
+                        tint = palette.muted,
+                        modifier = Modifier.size(19.dp)
+                    )
+                }
+            }
+
+            // Smooth progress bar
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(5.dp)
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(palette.surface2)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(progress.coerceIn(0.05f, 1f))
+                        .height(5.dp)
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(
+                            Brush.horizontalGradient(
+                                listOf(palette.green, Color(0xFF34D399))
+                            )
+                        )
                 )
             }
 
-            Button(
-                onClick = if (allGranted) onLater else onGrantNow,
+            AnimatedContent(
+                targetState = step to stepGranted,
+                transitionSpec = {
+                    (fadeIn(tween(220)) + slideInVertically(tween(240)) { it / 6 })
+                        .togetherWith(fadeOut(tween(140)))
+                },
+                label = "perm_wizard_step_content"
+            ) { (activeStep, isGranted) ->
+                val iconRes = when (activeStep) {
+                    DarajaPermissionStep.NOTIFICATIONS -> R.drawable.ic_3d_notifications
+                    DarajaPermissionStep.BATTERY -> R.drawable.ic_3d_battery
+                    DarajaPermissionStep.EXACT_ALARMS -> R.drawable.ic_3d_auto_booking
+                    DarajaPermissionStep.OEM_AUTOSTART -> R.drawable.ic_3d_settings
+                }
+                val title = when (activeStep) {
+                    DarajaPermissionStep.NOTIFICATIONS -> when (lang) {
+                        AppLanguage.ARABIC -> "تفعيل الإشعارات"
+                        AppLanguage.FRENCH -> "Activer les notifications"
+                        AppLanguage.ENGLISH -> "Enable Notifications"
+                    }
+                    DarajaPermissionStep.BATTERY -> when (lang) {
+                        AppLanguage.ARABIC -> "استثناء من تحسين البطارية"
+                        AppLanguage.FRENCH -> "Exemption batterie"
+                        AppLanguage.ENGLISH -> "Battery Exemption"
+                    }
+                    DarajaPermissionStep.EXACT_ALARMS -> when (lang) {
+                        AppLanguage.ARABIC -> "المنبّهات والتوقيت الدقيق"
+                        AppLanguage.FRENCH -> "Alarmes exactes"
+                        AppLanguage.ENGLISH -> "Exact Alarms"
+                    }
+                    DarajaPermissionStep.OEM_AUTOSTART -> when (lang) {
+                        AppLanguage.ARABIC -> "التشغيل التلقائي (${oemBrand.label(lang)})"
+                        AppLanguage.FRENCH -> "Démarrage auto (${oemBrand.label(lang)})"
+                        AppLanguage.ENGLISH -> "Autostart (${oemBrand.label(lang)})"
+                    }
+                }
+                val reason = when (activeStep) {
+                    DarajaPermissionStep.NOTIFICATIONS -> when (lang) {
+                        AppLanguage.ARABIC -> "لتصلك النقاط الجديدة وتأكيد الحجز التلقائي وتنبيهات الحصص فوراً."
+                        AppLanguage.FRENCH -> "Pour recevoir vos notes, réservations et rappels de cours instantanément."
+                        AppLanguage.ENGLISH -> "Get instant alerts for new grades, auto-booked meals, and classes."
+                    }
+                    DarajaPermissionStep.BATTERY -> when (lang) {
+                        AppLanguage.ARABIC -> "لمنع النظام من إيقاف الحجز التلقائي ومراقبة النقاط في الخلفية."
+                        AppLanguage.FRENCH -> "Évite que le système arrête la réservation auto et la synchro."
+                        AppLanguage.ENGLISH -> "Stops Android from pausing auto-booking and background checks."
+                    }
+                    DarajaPermissionStep.EXACT_ALARMS -> when (lang) {
+                        AppLanguage.ARABIC -> "لضمان تنفيذ حجز الوجبات وتذكير الحصص في الدقيقة المحددة تماماً."
+                        AppLanguage.FRENCH -> "Garantit vos réservations et rappels à la minute exacte."
+                        AppLanguage.ENGLISH -> "Fires meal auto-booking and class reminders on the exact minute."
+                    }
+                    DarajaPermissionStep.OEM_AUTOSTART -> DarajaBackgroundHelper.oemAutostartShortHint(oemBrand, lang)
+                }
+
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Daraja3DPngIcon(
+                            resId = iconRes,
+                            size = 64.dp
+                        )
+                        if (isGranted) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .align(Alignment.BottomEnd)
+                                    .size(26.dp)
+                                    .clip(CircleShape)
+                                    .background(palette.validatedFg)
+                                    .border(2.dp, palette.surface, CircleShape)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.CheckCircle,
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    Text(
+                        text = if (isGranted) {
+                            when (lang) {
+                                AppLanguage.ARABIC -> "$title ✓"
+                                AppLanguage.FRENCH -> "$title ✓"
+                                AppLanguage.ENGLISH -> "$title ✓"
+                            }
+                        } else {
+                            title
+                        },
+                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
+                        color = if (isGranted) palette.validatedFg else palette.ink
+                    )
+
+                    Text(
+                        text = reason,
+                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                        color = palette.muted,
+                        modifier = Modifier.padding(horizontal = 6.dp)
+                    )
+
+                    if (activeStep == DarajaPermissionStep.NOTIFICATIONS &&
+                        !isGranted &&
+                        DarajaPermissionHelper.isNotificationPermanentlyDenied(context)
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = palette.pendingBg,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = when (lang) {
+                                    AppLanguage.ARABIC -> "سيتم فتح صفحة إشعارات «درجة» مباشرة لتفعيله يدوياً."
+                                    AppLanguage.FRENCH -> "Les paramètres de notifications de Daraja vont s'ouvrir."
+                                    AppLanguage.ENGLISH -> "Opening Daraja's notification screen so you can toggle it on."
+                                },
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                color = palette.pendingFg,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(2.dp))
+
+            // Primary Enable Now button with single-handler Daraja tactile physics
+            val primaryAction = if (stepGranted) onSkipStep else onEnableStep
+            Box(
+                contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(52.dp)
-                    .testTag("onboarding_grant_permissions"),
-                shape = RoundedCornerShape(16.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = palette.green,
-                    contentColor = Color.White
-                )
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(if (stepGranted) palette.validatedFg else palette.green)
+                    .darajaTactile(onClick = primaryAction)
+                    .testTag("onboarding_grant_permissions")
             ) {
                 Text(
-                    text = if (allGranted) "تم تفعيل الكل ✓ متابعة" else "تفعيل الصلاحيات الآن",
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold)
+                    text = if (stepGranted) {
+                        when (lang) {
+                            AppLanguage.ARABIC -> "تم التفعيل ✓ متابعة"
+                            AppLanguage.FRENCH -> "Activé ✓ Suivant"
+                            AppLanguage.ENGLISH -> "Enabled ✓ Next"
+                        }
+                    } else {
+                        when (lang) {
+                            AppLanguage.ARABIC -> "تفعيل الآن"
+                            AppLanguage.FRENCH -> "Activer maintenant"
+                            AppLanguage.ENGLISH -> "Enable Now"
+                        }
+                    },
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
+                    color = if (palette.isDark && !stepGranted) Color(0xFF061610) else Color.White
                 )
             }
 
-            if (!allGranted) {
-                TextButton(
-                    onClick = onLater,
+            // On OEM Autostart step, provide explicit "I enabled it / Next" button since Android cannot read OEM state
+            if (step == DarajaPermissionStep.OEM_AUTOSTART && !stepGranted) {
+                OutlinedButton(
+                    onClick = onConfirmOemAndNext,
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, palette.green.copy(alpha = 0.45f)),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(48.dp)
+                        .height(46.dp)
+                        .testTag("perm_wizard_oem_done")
+                ) {
+                    Text(
+                        text = when (lang) {
+                            AppLanguage.ARABIC -> "فعّلته / التالي"
+                            AppLanguage.FRENCH -> "Je l'ai activé / Suivant"
+                            AppLanguage.ENGLISH -> "I enabled it / Next"
+                        },
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                        color = palette.green
+                    )
+                }
+            }
+
+            // Subtle Later button (skips only the current step so the wizard stays clean & non-pushy)
+            if (!stepGranted) {
+                TextButton(
+                    onClick = onSkipStep,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(44.dp)
                         .testTag("onboarding_permissions_later")
                 ) {
                     Text(
-                        text = "لاحقاً",
+                        text = when (lang) {
+                            AppLanguage.ARABIC -> "لاحقاً"
+                            AppLanguage.FRENCH -> "Plus tard"
+                            AppLanguage.ENGLISH -> "Later"
+                        },
                         color = palette.muted,
                         style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
                     )

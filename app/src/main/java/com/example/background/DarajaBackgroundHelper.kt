@@ -258,6 +258,84 @@ object DarajaBackgroundHelper {
         return openAppDetailsSettings(context)
     }
 
+    /**
+     * True ONLY on OEMs with a dedicated Autostart/Background-Launch screen
+     * (`XIAOMI`, `OPPO_REALME`, `HUAWEI_HONOR`, `VIVO`, `TECNO_INFINIX`) when at least
+     * one candidate activity resolves via `PackageManager`.
+     */
+    fun hasResolvableOemAutostartScreen(context: Context): Boolean {
+        val brand = detectOemBrand()
+        if (brand == DarajaOemBrand.GENERIC || brand == DarajaOemBrand.SAMSUNG) {
+            return false
+        }
+        val pm = context.packageManager ?: return false
+        return oemAutostartIntents(brand).any { component ->
+            runCatching {
+                val intent = Intent().apply { this.component = component }
+                pm.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY) != null
+            }.getOrDefault(false)
+        }
+    }
+
+    /**
+     * Launches the exact OEM Autostart activity directly (without falling back to generic App Info).
+     * Returns true if an OEM activity was opened.
+     */
+    fun openOemAutostartDirect(context: Context): Boolean {
+        val brand = detectOemBrand()
+        if (brand == DarajaOemBrand.GENERIC || brand == DarajaOemBrand.SAMSUNG) {
+            return false
+        }
+        for (component in oemAutostartIntents(brand)) {
+            val launched = runCatching {
+                val intent = Intent().apply {
+                    this.component = component
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    putExtra("package_name", context.packageName)
+                    putExtra("packageName", context.packageName)
+                }
+                context.startActivity(intent)
+                true
+            }.getOrDefault(false)
+            if (launched) return true
+        }
+        return false
+    }
+
+    /** Concise 1-line localized hint naming the exact switch to enable on the detected OEM screen. */
+    fun oemAutostartShortHint(brand: DarajaOemBrand, lang: AppLanguage): String = when (brand) {
+        DarajaOemBrand.XIAOMI -> when (lang) {
+            AppLanguage.ARABIC -> "فعّل مفتاح «التشغيل التلقائي / Autostart» بجانب تطبيق درجة."
+            AppLanguage.FRENCH -> "Activez l'interrupteur « Démarrage automatique » pour Daraja."
+            AppLanguage.ENGLISH -> "Turn on the \"Autostart\" switch next to Daraja."
+        }
+        DarajaOemBrand.OPPO_REALME -> when (lang) {
+            AppLanguage.ARABIC -> "فعّل مفتاح «التشغيل التلقائي / Auto-launch» لتطبيق درجة."
+            AppLanguage.FRENCH -> "Activez « Lancement automatique » pour Daraja."
+            AppLanguage.ENGLISH -> "Turn on \"Auto-launch\" next to Daraja."
+        }
+        DarajaOemBrand.HUAWEI_HONOR -> when (lang) {
+            AppLanguage.ARABIC -> "بدّل إلى «إدارة يدوياً» وفعّل «التشغيل التلقائي» والعمل بالخلفية."
+            AppLanguage.FRENCH -> "Passez en « Gestion manuelle » et activez le lancement automatique."
+            AppLanguage.ENGLISH -> "Switch to \"Manage manually\" and enable Auto-launch."
+        }
+        DarajaOemBrand.VIVO -> when (lang) {
+            AppLanguage.ARABIC -> "فعّل مفتاح «التشغيل التلقائي / Autostart» لتطبيق درجة."
+            AppLanguage.FRENCH -> "Activez l'interrupteur « Démarrage auto » pour Daraja."
+            AppLanguage.ENGLISH -> "Turn on the \"Autostart\" switch for Daraja."
+        }
+        DarajaOemBrand.TECNO_INFINIX -> when (lang) {
+            AppLanguage.ARABIC -> "فعّل «التشغيل التلقائي / Auto-start» لتطبيق درجة في Phone Master."
+            AppLanguage.FRENCH -> "Activez « Auto-start » pour Daraja dans Phone Master."
+            AppLanguage.ENGLISH -> "Turn on \"Auto-start\" for Daraja in Phone Master."
+        }
+        DarajaOemBrand.SAMSUNG, DarajaOemBrand.GENERIC -> when (lang) {
+            AppLanguage.ARABIC -> "اسمح للتطبيق بالعمل في الخلفية من صفحة التطبيق."
+            AppLanguage.FRENCH -> "Autorisez l'exécution en arrière-plan pour Daraja."
+            AppLanguage.ENGLISH -> "Allow background running for Daraja."
+        }
+    }
+
     private fun oemAutostartIntents(brand: DarajaOemBrand): List<ComponentName> = when (brand) {
         DarajaOemBrand.XIAOMI -> listOf(
             ComponentName("com.miui.securitycenter", "com.miui.permcenter.autostart.AutoStartManagementActivity"),

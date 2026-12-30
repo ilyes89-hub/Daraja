@@ -44,6 +44,38 @@ object BiometricLockHelper {
         }
     }
 
+    /**
+     * Checks strictly whether the device has enrolled biometric credentials
+     * (fingerprint / face / iris) — unlike [canAuthenticate], does NOT return true
+     * for PIN/pattern-only devices.
+     */
+    fun hasEnrolledBiometrics(context: Context): Boolean {
+        return try {
+            when {
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.R -> {
+                    val bm = context.getSystemService(BiometricManager::class.java) ?: return false
+                    val authenticators = BiometricManager.Authenticators.BIOMETRIC_STRONG or
+                        BiometricManager.Authenticators.BIOMETRIC_WEAK
+                    bm.canAuthenticate(authenticators) == BiometricManager.BIOMETRIC_SUCCESS
+                }
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q -> {
+                    val bm = context.getSystemService(BiometricManager::class.java) ?: return false
+                    @Suppress("DEPRECATION")
+                    bm.canAuthenticate() == BiometricManager.BIOMETRIC_SUCCESS
+                }
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.M -> {
+                    @Suppress("DEPRECATION")
+                    val fm = context.getSystemService(Context.FINGERPRINT_SERVICE) as? android.hardware.fingerprint.FingerprintManager
+                    @Suppress("DEPRECATION")
+                    fm != null && fm.isHardwareDetected && fm.hasEnrolledFingerprints()
+                }
+                else -> false
+            }
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     fun isKeyguardSecure(context: Context): Boolean {
         return try {
             val km = context.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager

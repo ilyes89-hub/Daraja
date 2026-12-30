@@ -426,46 +426,81 @@ fun DarajaRootApp(
     var exactAlarmAllowed by remember {
         mutableStateOf(DarajaPermissionHelper.isExactAlarmAllowed(context))
     }
+    var oemAutostartAvailable by remember {
+        mutableStateOf(com.example.background.DarajaBackgroundHelper.hasResolvableOemAutostartScreen(context))
+    }
+    var oemAutostartConfirmed by remember {
+        mutableStateOf(DarajaPermissionHelper.isOemAutostartConfirmed(context))
+    }
+    var wizardSteps by remember { mutableStateOf<List<com.example.ui.components.DarajaPermissionStep>>(emptyList()) }
+    var wizardStepIndex by rememberSaveable { mutableIntStateOf(0) }
+    var wizardJustGranted by remember { mutableStateOf(false) }
     var showPermissionOnboarding by rememberSaveable { mutableStateOf(false) }
-    var pendingBatteryAfterNotif by rememberSaveable { mutableStateOf(false) }
+    var permissionWizardFinished by rememberSaveable {
+        mutableStateOf(DarajaPermissionHelper.isOnboardingDismissed(context))
+    }
+
+    fun advanceWizardOrFinish() {
+        wizardJustGranted = false
+        val nextIndex = wizardStepIndex + 1
+        if (nextIndex < wizardSteps.size) {
+            wizardStepIndex = nextIndex
+        } else {
+            showPermissionOnboarding = false
+            DarajaPermissionHelper.setOnboardingDismissed(context, true)
+            permissionWizardFinished = true
+        }
+    }
+
+    // Brief celebratory green checkmark before smoothly advancing to the next step
+    LaunchedEffect(wizardJustGranted, wizardStepIndex, showPermissionOnboarding) {
+        if (showPermissionOnboarding && wizardJustGranted) {
+            delay(500L)
+            advanceWizardOrFinish()
+        }
+    }
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) {
-        val nowNotif = DarajaPermissionHelper.isNotificationGranted(context)
+        val nowNotif = com.example.background.DarajaBackgroundHelper.isNotificationsEnabled(context)
         val nowBattery = DarajaPermissionHelper.isBatteryUnrestricted(context)
         val nowExact = DarajaPermissionHelper.isExactAlarmAllowed(context)
         notifGranted = nowNotif
         batteryUnrestricted = nowBattery
         exactAlarmAllowed = nowExact
-        if (pendingBatteryAfterNotif) {
-            pendingBatteryAfterNotif = false
-            when {
-                !nowExact -> DarajaPermissionHelper.openExactAlarmSettings(context)
-                !nowBattery -> DarajaPermissionHelper.openBatteryOptimizationSettings(context)
-                nowNotif -> {
-                    showPermissionOnboarding = false
-                    DarajaPermissionHelper.setOnboardingDismissed(context, true)
-                }
+        if (showPermissionOnboarding &&
+            wizardSteps.getOrNull(wizardStepIndex) == com.example.ui.components.DarajaPermissionStep.NOTIFICATIONS
+        ) {
+            if (nowNotif) {
+                wizardJustGranted = true
             }
-        } else if (nowNotif && nowBattery && nowExact) {
-            showPermissionOnboarding = false
-            DarajaPermissionHelper.setOnboardingDismissed(context, true)
         }
     }
 
     DisposableEffect(lifecycleOwner, context) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
-                val nowNotif = DarajaPermissionHelper.isNotificationGranted(context)
+                val nowNotif = com.example.background.DarajaBackgroundHelper.isNotificationsEnabled(context)
                 val nowBattery = DarajaPermissionHelper.isBatteryUnrestricted(context)
                 val nowExact = DarajaPermissionHelper.isExactAlarmAllowed(context)
+                val nowOem = com.example.background.DarajaBackgroundHelper.hasResolvableOemAutostartScreen(context)
                 notifGranted = nowNotif
                 batteryUnrestricted = nowBattery
                 exactAlarmAllowed = nowExact
-                if (showPermissionOnboarding && nowNotif && nowBattery && nowExact) {
-                    showPermissionOnboarding = false
-                    DarajaPermissionHelper.setOnboardingDismissed(context, true)
+                oemAutostartAvailable = nowOem
+                if (showPermissionOnboarding) {
+                    val activeStep = wizardSteps.getOrNull(wizardStepIndex)
+                    val isNowGranted = when (activeStep) {
+                        com.example.ui.components.DarajaPermissionStep.NOTIFICATIONS -> nowNotif
+                        com.example.ui.components.DarajaPermissionStep.BATTERY -> nowBattery
+                        com.example.ui.components.DarajaPermissionStep.EXACT_ALARMS -> nowExact
+                        com.example.ui.components.DarajaPermissionStep.OEM_AUTOSTART -> oemAutostartConfirmed
+                        null -> true
+                    }
+                    if (isNowGranted && activeStep != null) {
+                        wizardJustGranted = true
+                    }
                 }
                 if (AppUpdateCheckScheduler.shouldRunForegroundCheck(context)) {
                     resumeCheckTick += 1
@@ -479,27 +514,47 @@ fun DarajaRootApp(
     LaunchedEffect(
         uiState.isLoggedIn,
         showSplash,
-        uiState.showBiometricOptInDialog,
+        hasAcceptedPrivacyOnboarding,
         showEminhaPortal
     ) {
         if (!showSplash &&
             uiState.isLoggedIn &&
-            !uiState.showBiometricOptInDialog &&
-            !showEminhaPortal &&
-            !DarajaPermissionHelper.isOnboardingDismissed(context)
+            hasAcceptedPrivacyOnboarding &&
+            !showEminhaPortal
         ) {
-            // Polite 2-second delay after entering main screen before showing onboarding sheet
-            delay(2000L)
-            val nowNotif = DarajaPermissionHelper.isNotificationGranted(context)
+            if (DarajaPermissionHelper.isOnboardingDismissed(context)) {
+                permissionWizardFinished = true
+                return@LaunchedEffect
+            }
+            // Polite pause after entering Home before starting the sequential Permission Wizard
+            delay(1400L)
+            val nowNotif = com.example.background.DarajaBackgroundHelper.isNotificationsEnabled(context)
             val nowBattery = DarajaPermissionHelper.isBatteryUnrestricted(context)
             val nowExact = DarajaPermissionHelper.isExactAlarmAllowed(context)
+            val nowOem = com.example.background.DarajaBackgroundHelper.hasResolvableOemAutostartScreen(context)
+            val nowOemConfirmed = DarajaPermissionHelper.isOemAutostartConfirmed(context)
             notifGranted = nowNotif
             batteryUnrestricted = nowBattery
             exactAlarmAllowed = nowExact
-            if (!nowNotif || !nowBattery || !nowExact) {
+            oemAutostartAvailable = nowOem
+            oemAutostartConfirmed = nowOemConfirmed
+            val pending = DarajaPermissionHelper.buildPendingSteps(
+                context = context,
+                notificationsGranted = nowNotif,
+                batteryUnrestricted = nowBattery,
+                exactAlarmAllowed = nowExact,
+                oemAutostartAvailable = nowOem,
+                oemAutostartConfirmed = nowOemConfirmed
+            )
+            if (pending.isNotEmpty()) {
+                wizardSteps = pending
+                wizardStepIndex = 0
+                wizardJustGranted = false
+                permissionWizardFinished = false
                 showPermissionOnboarding = true
             } else {
                 DarajaPermissionHelper.setOnboardingDismissed(context, true)
+                permissionWizardFinished = true
             }
         }
     }
@@ -925,10 +980,31 @@ fun DarajaRootApp(
                                             onCheckGradesNow = viewModel::triggerManualGradeCheck,
                                             onOpenSubScreen = viewModel::openSubScreen,
                                             onOpenPermissionsOnboarding = {
-                                                notifGranted = DarajaPermissionHelper.isNotificationGranted(context)
-                                                exactAlarmAllowed = DarajaPermissionHelper.isExactAlarmAllowed(context)
-                                                batteryUnrestricted = DarajaPermissionHelper.isBatteryUnrestricted(context)
-                                                showPermissionOnboarding = true
+                                                val nowNotif = com.example.background.DarajaBackgroundHelper.isNotificationsEnabled(context)
+                                                val nowExact = DarajaPermissionHelper.isExactAlarmAllowed(context)
+                                                val nowBattery = DarajaPermissionHelper.isBatteryUnrestricted(context)
+                                                val nowOemAvailable = com.example.background.DarajaBackgroundHelper.hasResolvableOemAutostartScreen(context)
+                                                notifGranted = nowNotif
+                                                exactAlarmAllowed = nowExact
+                                                batteryUnrestricted = nowBattery
+                                                oemAutostartAvailable = nowOemAvailable
+                                                oemAutostartConfirmed = false
+                                                val freshSteps = DarajaPermissionHelper.buildPendingSteps(
+                                                    context = context,
+                                                    notificationsGranted = nowNotif,
+                                                    batteryUnrestricted = nowBattery,
+                                                    exactAlarmAllowed = nowExact,
+                                                    oemAutostartAvailable = nowOemAvailable,
+                                                    oemAutostartConfirmed = false
+                                                )
+                                                if (freshSteps.isNotEmpty()) {
+                                                    wizardSteps = freshSteps
+                                                    wizardStepIndex = 0
+                                                    wizardJustGranted = false
+                                                    showPermissionOnboarding = true
+                                                } else {
+                                                    DarajaPermissionHelper.openAppDetailsSettings(context)
+                                                }
                                             },
                                             onOpenTimetable = {
                                                 viewModel.closeSubScreen()
@@ -1095,8 +1171,87 @@ fun DarajaRootApp(
             )
         }
 
-        // First-Login Biometric Lock Opt-In Dialog
-        if (uiState.showBiometricOptInDialog && !showSplash && uiState.isLoggedIn && hasAcceptedPrivacyOnboarding) {
+        // Sequential Step-by-Step Permission Wizard (Notifications -> Battery -> Exact Alarms -> OEM Autostart)
+        val activeWizardStep = wizardSteps.getOrNull(wizardStepIndex)
+        if (showPermissionOnboarding &&
+            activeWizardStep != null &&
+            !showSplash &&
+            uiState.isLoggedIn &&
+            hasAcceptedPrivacyOnboarding &&
+            !showEminhaPortal
+        ) {
+            PermissionOnboardingBottomSheet(
+                step = activeWizardStep,
+                stepIndex = wizardStepIndex,
+                totalSteps = wizardSteps.size,
+                stepGranted = wizardJustGranted,
+                onEnableStep = {
+                    when (activeWizardStep) {
+                        com.example.ui.components.DarajaPermissionStep.NOTIFICATIONS -> {
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                if (DarajaPermissionHelper.isNotificationPermanentlyDenied(context)) {
+                                    DarajaPermissionHelper.openNotificationSettings(context)
+                                } else {
+                                    DarajaPermissionHelper.markNotificationAskedOnce(context)
+                                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                }
+                            } else {
+                                advanceWizardOrFinish()
+                            }
+                        }
+                        com.example.ui.components.DarajaPermissionStep.BATTERY -> {
+                            DarajaPermissionHelper.openBatteryOptimizationSettings(context)
+                        }
+                        com.example.ui.components.DarajaPermissionStep.EXACT_ALARMS -> {
+                            DarajaPermissionHelper.openExactAlarmSettings(context)
+                        }
+                        com.example.ui.components.DarajaPermissionStep.OEM_AUTOSTART -> {
+                            val opened = com.example.background.DarajaBackgroundHelper.openOemAutostartDirect(context)
+                            if (!opened) {
+                                DarajaPermissionHelper.openAppDetailsSettings(context)
+                            }
+                        }
+                    }
+                },
+                onConfirmOemAndNext = {
+                    DarajaPermissionHelper.setOemAutostartConfirmed(context, true)
+                    oemAutostartConfirmed = true
+                    advanceWizardOrFinish()
+                },
+                onSkipStep = {
+                    if (activeWizardStep == com.example.ui.components.DarajaPermissionStep.OEM_AUTOSTART) {
+                        DarajaPermissionHelper.setOemAutostartConfirmed(context, true)
+                        oemAutostartConfirmed = true
+                    }
+                    advanceWizardOrFinish()
+                },
+                onDismissAll = {
+                    DarajaPermissionHelper.setOnboardingDismissed(context, true)
+                    showPermissionOnboarding = false
+                    wizardJustGranted = false
+                    permissionWizardFinished = true
+                }
+            )
+        }
+
+        // First-Login Biometric Lock Opt-In Dialog — STRICTLY LAST after Permission Wizard completes/skips
+        val hasEnrolledBiometrics = remember(showPermissionOnboarding, permissionWizardFinished, uiState.showBiometricOptInDialog) {
+            com.example.security.BiometricLockHelper.hasEnrolledBiometrics(context)
+        }
+        LaunchedEffect(uiState.showBiometricOptInDialog, permissionWizardFinished, hasEnrolledBiometrics) {
+            if (uiState.showBiometricOptInDialog && permissionWizardFinished && !hasEnrolledBiometrics) {
+                viewModel.declineBiometricOptIn()
+            }
+        }
+        if (uiState.showBiometricOptInDialog &&
+            hasEnrolledBiometrics &&
+            !showSplash &&
+            uiState.isLoggedIn &&
+            hasAcceptedPrivacyOnboarding &&
+            !showEminhaPortal &&
+            !showPermissionOnboarding &&
+            permissionWizardFinished
+        ) {
             val palette = LocalDarajaPalette.current
             val optInTitle = when (uiState.language) {
                 AppLanguage.ARABIC -> "تفعيل القفل بالبصمة أو الوجه"
@@ -1149,8 +1304,8 @@ fun DarajaRootApp(
                         onClick = viewModel::acceptBiometricOptIn,
                         shape = RoundedCornerShape(14.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = Color(0xFF1B6B4A),
-                            contentColor = Color.White
+                            containerColor = palette.green,
+                            contentColor = if (palette.isDark) Color(0xFF061610) else Color.White
                         ),
                         modifier = Modifier.testTag("biometric_opt_in_enable")
                     ) {
@@ -1164,61 +1319,6 @@ fun DarajaRootApp(
                     ) {
                         Text(notNowText, color = palette.muted)
                     }
-                }
-            )
-        }
-
-        // Delayed, Polite Notifications, Exact Alarms & Battery Permission Onboarding Sheet
-        if (showPermissionOnboarding &&
-            !showSplash &&
-            uiState.isLoggedIn &&
-            !uiState.showBiometricOptInDialog &&
-            !showEminhaPortal
-        ) {
-            PermissionOnboardingBottomSheet(
-                notificationsGranted = notifGranted,
-                exactAlarmAllowed = exactAlarmAllowed,
-                batteryUnrestricted = batteryUnrestricted,
-                onRequestNotifications = {
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                        notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                    } else {
-                        DarajaPermissionHelper.openNotificationSettings(context)
-                    }
-                },
-                onRequestExactAlarm = {
-                    DarajaPermissionHelper.openExactAlarmSettings(context)
-                },
-                onRequestBattery = {
-                    DarajaPermissionHelper.openBatteryOptimizationSettings(context)
-                },
-                onGrantNow = {
-                    val nowNotif = DarajaPermissionHelper.isNotificationGranted(context)
-                    val nowExact = DarajaPermissionHelper.isExactAlarmAllowed(context)
-                    val nowBattery = DarajaPermissionHelper.isBatteryUnrestricted(context)
-                    notifGranted = nowNotif
-                    exactAlarmAllowed = nowExact
-                    batteryUnrestricted = nowBattery
-                    when {
-                        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !nowNotif -> {
-                            pendingBatteryAfterNotif = true
-                            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                        }
-                        !nowExact -> {
-                            DarajaPermissionHelper.openExactAlarmSettings(context)
-                        }
-                        !nowBattery -> {
-                            DarajaPermissionHelper.openBatteryOptimizationSettings(context)
-                        }
-                        else -> {
-                            showPermissionOnboarding = false
-                            DarajaPermissionHelper.setOnboardingDismissed(context, true)
-                        }
-                    }
-                },
-                onLater = {
-                    DarajaPermissionHelper.setOnboardingDismissed(context, true)
-                    showPermissionOnboarding = false
                 }
             )
         }
