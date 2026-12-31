@@ -104,6 +104,7 @@ object MealAutoBookExecutor {
                 isError = true
             )
             saveRunResult(
+                context = context,
                 cache = encryptedCache,
                 current = config,
                 newLastDate = null,
@@ -170,6 +171,7 @@ object MealAutoBookExecutor {
                 isError = true
             )
             saveRunResult(
+                context = context,
                 cache = encryptedCache,
                 current = config,
                 newLastDate = null,
@@ -247,6 +249,7 @@ object MealAutoBookExecutor {
                 )
                 if (authErr) {
                     saveRunResult(
+                        context = context,
                         cache = encryptedCache,
                         current = config,
                         newLastDate = null,
@@ -376,6 +379,7 @@ object MealAutoBookExecutor {
                 isError = missingDepot
             )
             saveRunResult(
+                context = context,
                 cache = encryptedCache,
                 current = config,
                 newLastDate = newLastDate,
@@ -461,6 +465,7 @@ object MealAutoBookExecutor {
                 isError = false
             )
             saveRunResult(
+                context = context,
                 cache = encryptedCache,
                 current = config,
                 newLastDate = todayIso,
@@ -625,6 +630,7 @@ object MealAutoBookExecutor {
         }
 
         saveRunResult(
+            context = context,
             cache = cache,
             current = config,
             newLastDate = null,
@@ -671,6 +677,7 @@ object MealAutoBookExecutor {
     }
 
     private fun saveRunResult(
+        context: Context,
         cache: EncryptedAcademicCache,
         current: MealAutoBookConfig,
         newLastDate: String?,
@@ -701,7 +708,7 @@ object MealAutoBookExecutor {
         com.example.background.DarajaBackgroundHelper.recordLastAutoBookingRun(
             context = context,
             status = status,
-            isError = status == STATUS_FAILED,
+            isError = status == STATUS_FAILED || status == STATUS_SESSION_EXPIRED,
             timestampMs = nowMillis
         )
     }
