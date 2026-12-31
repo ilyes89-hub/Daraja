@@ -15,6 +15,7 @@ import java.io.InputStream
 object DarajaAiStore {
     private const val DIR_NAME = "daraja_ai"
     private const val DOCS_DIR_NAME = "docs"
+    private const val IMAGES_DIR_NAME = "images"
     private const val THREADS_FILE = "threads.json"
     private const val DOCS_INDEX_FILE = "docs_index.json"
     private const val MAX_THREADS = 50
@@ -29,11 +30,14 @@ object DarajaAiStore {
     private const val KEY_PRESERVE_TERMS = "daraja_ai_preserve_terms"
     private const val KEY_TRANSPORT_MODE = "daraja_ai_transport_mode"
 
-    private fun storeDir(context: Context): File =
+    internal fun storeDir(context: Context): File =
         File(context.applicationContext.filesDir, DIR_NAME)
 
     internal fun docsDir(context: Context): File =
         File(storeDir(context), DOCS_DIR_NAME)
+
+    internal fun imagesDir(context: Context): File =
+        File(storeDir(context), IMAGES_DIR_NAME)
 
     private fun threadsFile(context: Context): File =
         File(storeDir(context), THREADS_FILE)
@@ -43,6 +47,17 @@ object DarajaAiStore {
 
     private fun docJsonFile(context: Context, docId: String): File =
         File(docsDir(context), "$docId.json")
+
+    internal fun resolveImageFile(context: Context, fileName: String?): File? {
+        if (fileName == null || !isSafeFileName(fileName)) return null
+        val file = File(imagesDir(context), fileName)
+        return if (file.exists() && file.isFile) file else null
+    }
+
+    internal fun deleteImageFile(context: Context, fileName: String?) {
+        if (fileName == null || !isSafeFileName(fileName)) return
+        runCatching { File(imagesDir(context), fileName).delete() }
+    }
 
     private fun isSafeFileName(name: String): Boolean =
         name.isNotBlank() &&
@@ -68,7 +83,7 @@ object DarajaAiStore {
             .apply()
     }
 
-    private fun writeAtomicBytes(target: File, bytes: ByteArray): Boolean {
+    internal fun writeAtomicBytes(target: File, bytes: ByteArray): Boolean {
         val parent = target.parentFile ?: return false
         if (!parent.exists() && !parent.mkdirs()) return false
         val temp = File(parent, "${target.name}.tmp")

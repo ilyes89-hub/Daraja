@@ -44,6 +44,7 @@ sealed class DarajaAiError(val code: String) {
     data object Offline : DarajaAiError("offline")
     data object RateLimited : DarajaAiError("rate_limited")
     data object InvalidKey : DarajaAiError("invalid_key")
+    data object ImageUnsupported : DarajaAiError("image_unsupported")
     data class ServerError(
         val statusCode: Int? = null,
         val detail: String? = null
@@ -65,6 +66,11 @@ sealed class DarajaAiError(val code: String) {
             AppLanguage.FRENCH -> "Clé API invalide ou refusée. Vérifiez-la dans les paramètres."
             AppLanguage.ENGLISH -> "API key is invalid or unauthorized. Check it in AI settings."
         }
+        ImageUnsupported -> when (appLang) {
+            AppLanguage.ARABIC -> "خادم المساعد الحالي لا يدعم قراءة الصور بعد (نص فقط). يمكنك استخدام مفتاح Gemini الخاص في الإعدادات لقراءة الصور واستخراج النص."
+            AppLanguage.FRENCH -> "Le proxy actuel ne prend pas encore en charge les images (texte uniquement). Ajoutez votre propre clé Gemini dans les paramètres pour analyser des images."
+            AppLanguage.ENGLISH -> "The current proxy does not support images yet (text-only). Add your own Gemini API key in settings to analyze images and extract text."
+        }
         is ServerError -> {
             val codePart = statusCode?.let { " (HTTP $it)" }.orEmpty()
             val detailPart = detail?.takeIf { it.isNotBlank() }?.let { " — $it" }.orEmpty()
@@ -82,6 +88,7 @@ sealed class DarajaAiError(val code: String) {
                 "offline" -> Offline
                 "rate_limited" -> RateLimited
                 "invalid_key" -> InvalidKey
+                "image_unsupported" -> ImageUnsupported
                 else -> ServerError(statusCode = statusCode, detail = detail)
             }
     }
@@ -131,6 +138,20 @@ data class DarajaAiDocChunk(
     val docTitle: String,
     val pageNumber: Int,
     val text: String
+)
+
+data class DarajaAiImageAttachment(
+    val id: String = UUID.randomUUID().toString(),
+    val fileName: String, // Relative filename under filesDir/daraja_ai/images/
+    val mimeType: String = "image/jpeg",
+    val sizeBytes: Long = 0L,
+    val widthPx: Int = 0,
+    val heightPx: Int = 0
+)
+
+data class DarajaAiImagePayload(
+    val mimeType: String,
+    val base64: String
 )
 
 data class DarajaAiThread(

@@ -31,16 +31,19 @@ sealed class DarajaAiStreamEvent {
     data class Error(val error: DarajaAiError) : DarajaAiStreamEvent()
 }
 
+class DarajaAiTransportException(val aiError: DarajaAiError) : Exception(aiError.code)
+
 /**
  * Isolated HTTPS-only SSE streaming transport for Daraja AI.
  * Completely independent from ProgresApiClient and WebetuCrypto.
  */
 object DarajaAiTransport {
     const val DEFAULT_PROXY_BASE_URL = "https://daraja-ai-proxy.contact-daraja-app.workers.dev"
+    const val DEFAULT_MAX_TOKENS = 3072
     private const val PROXY_HEALTH_PATH = "/health"
     private const val PROXY_CHAT_PATH = "/v1/chat"
     private const val GEMINI_STREAM_URL =
-        "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:streamGenerateContent?alt=sse"
+        "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:streamGenerateContent?alt=sse"
 
     private const val PREFS_NAME = "daraja_app_prefs"
     private const val KEY_ANON_DEVICE_ID = "daraja_ai_anon_device_id"
@@ -50,7 +53,7 @@ object DarajaAiTransport {
         OkHttpClient.Builder()
             .connectTimeout(20, TimeUnit.SECONDS)
             .readTimeout(90, TimeUnit.SECONDS)
-            .writeTimeout(20, TimeUnit.SECONDS)
+            .writeTimeout(30, TimeUnit.SECONDS)
             .followRedirects(false)
             .build()
     }
@@ -94,13 +97,51 @@ object DarajaAiTransport {
             }.getOrDefault(false)
         }
 
+    suspend fun collectCompletion(
+        context: Context,
+        messages: List<DarajaAiMessage>,
+        academicContext: String,
+        preferences: DarajaAiPreferences,
+        byokApiKey: String? = null,
+        maxTokens: Int = DEFAULT_MAX_TOKENS
+    ): Result<String> {
+        val buffer = StringBuilder()
+        var streamError: DarajaAiError? = null
+        streamChat(
+            context = context,
+            messages = messages,
+            academicContext = academicContext,
+            preferences = preferences,
+            byokApiKey = byokApiKey,
+            maxTokens = maxTokens
+        ).collect { event ->
+            when (event) {
+                is DarajaAiStreamEvent.Delta -> buffer.append(event.text)
+                is DarajaAiStreamEvent.Error -> streamError = event.error
+                DarajaAiStreamEvent.Done -> Unit
+            }
+        }
+        val err = streamError
+        if (err != null) {
+            return Result.failure(DarajaAiTransportException(err))
+        }
+        val text = buffer.toString().trim()
+        return if (text.isEmpty()) {
+            Result.failure(DarajaAiTransportException(DarajaAiError.ServerError(detail = "Empty response")))
+        } else {
+            Result.success(text)
+        }
+    }
+
     fun streamChat(
         context: Context,
         messages: List<DarajaAiMessage>,
         academicContext: String,
         preferences: DarajaAiPreferences,
         byokApiKey: String? = null,
-        proxyBaseUrl: String = DEFAULT_PROXY_BASE_URL
+        proxyBaseUrl: String = DEFAULT_PROXY_BASE_URL,
+        maxTokens: Int = DEFAULT_MAX_TOKENS,
+        image: DarajaAiImagePayload? = null
     ): Flow<DarajaAiStreamEvent> {
         val effectiveMode = if (preferences.transportMode == DarajaAiTransportMode.BYOK) {
             DarajaAiTransportMode.BYOK
@@ -116,12 +157,12 @@ object DarajaAiTransport {
                         close()
                     }
                 } else {
-                    streamByokGemini(messages, academicContext, preferences, trimmedKey)
+                    streamByokGemini(messages, academicContext, preferences, trimmedKey, maxTokens, image)
                 }
             }
             DarajaAiTransportMode.PROXY -> {
                 val anonDeviceId = getOrCreateDeviceId(context)
-                streamProxy(messages, academicContext, preferences, anonDeviceId, proxyBaseUrl)
+                streamProxy(messages, academicContext, preferences, anonDeviceId, proxyBaseUrl, maxTokens, image)
             }
         }
     }
@@ -131,7 +172,9 @@ object DarajaAiTransport {
         academicContext: String,
         preferences: DarajaAiPreferences,
         deviceId: String,
-        proxyBaseUrl: String
+        proxyBaseUrl: String,
+        maxTokens: Int,
+        image: DarajaAiImagePayload?
     ): Flow<DarajaAiStreamEvent> = callbackFlow {
         val cleanBase = proxyBaseUrl.trim().trimEnd('/')
         if (!cleanBase.startsWith("https://")) {
@@ -148,6 +191,16 @@ object DarajaAiTransport {
             put("lang", preferences.language.code)
             put("preserveScientificTerms", preferences.preserveScientificTerms)
             put("deviceId", deviceId)
+            put("max_tokens", maxTokens)
+            if (image != null) {
+                put(
+                    "image",
+                    JSONObject().apply {
+                        put("mimeType", image.mimeType)
+                        put("base64", image.base64)
+                    }
+                )
+            }
         }.toString()
 
         val request = Request.Builder()
@@ -165,6 +218,7 @@ object DarajaAiTransport {
                 call = call,
                 cancelled = cancelled,
                 isByokGemini = false,
+                hasImage = image != null,
                 onEvent = { trySend(it) }
             )
             close()
@@ -182,17 +236,33 @@ object DarajaAiTransport {
         messages: List<DarajaAiMessage>,
         academicContext: String,
         preferences: DarajaAiPreferences,
-        apiKey: String
+        apiKey: String,
+        maxTokens: Int,
+        image: DarajaAiImagePayload?
     ): Flow<DarajaAiStreamEvent> = callbackFlow {
         val systemPrompt = buildByokSystemInstruction(preferences, academicContext)
+        val validMessages = messages.filter { it.content.isNotBlank() && it.error == null }
+        val lastUserIdx = validMessages.indexOfLast { it.role == DarajaAiRole.USER }
+
         val contents = JSONArray()
-        for (msg in messages) {
-            if (msg.content.isBlank() || msg.error != null) continue
+        validMessages.forEachIndexed { idx, msg ->
             val role = if (msg.role == DarajaAiRole.ASSISTANT) "model" else "user"
+            val parts = JSONArray().put(JSONObject().put("text", msg.content))
+            if (image != null && idx == lastUserIdx) {
+                parts.put(
+                    JSONObject().put(
+                        "inline_data",
+                        JSONObject().apply {
+                            put("mime_type", image.mimeType)
+                            put("data", image.base64)
+                        }
+                    )
+                )
+            }
             contents.put(
                 JSONObject().apply {
                     put("role", role)
-                    put("parts", JSONArray().put(JSONObject().put("text", msg.content)))
+                    put("parts", parts)
                 }
             )
         }
@@ -202,6 +272,12 @@ object DarajaAiTransport {
                 JSONObject().put("parts", JSONArray().put(JSONObject().put("text", systemPrompt)))
             )
             put("contents", contents)
+            put(
+                "generationConfig",
+                JSONObject().apply {
+                    put("maxOutputTokens", maxTokens)
+                }
+            )
         }.toString()
 
         val request = Request.Builder()
@@ -220,6 +296,7 @@ object DarajaAiTransport {
                 call = call,
                 cancelled = cancelled,
                 isByokGemini = true,
+                hasImage = image != null,
                 onEvent = { trySend(it) }
             )
             close()
@@ -237,13 +314,14 @@ object DarajaAiTransport {
         call: Call,
         cancelled: AtomicBoolean,
         isByokGemini: Boolean,
+        hasImage: Boolean,
         onEvent: (DarajaAiStreamEvent) -> Unit
     ) {
         try {
             call.execute().use { resp ->
                 if (!resp.isSuccessful) {
                     val bodyStr = runCatching { resp.body?.string().orEmpty() }.getOrDefault("")
-                    onEvent(DarajaAiStreamEvent.Error(mapHttpError(resp.code, bodyStr, isByokGemini)))
+                    onEvent(DarajaAiStreamEvent.Error(mapHttpError(resp.code, bodyStr, isByokGemini, hasImage)))
                     return
                 }
                 val stream = resp.body?.byteStream() ?: run {
@@ -306,7 +384,12 @@ object DarajaAiTransport {
         }
     }
 
-    internal fun mapHttpError(statusCode: Int, bodyStr: String, isByokGemini: Boolean): DarajaAiError {
+    internal fun mapHttpError(
+        statusCode: Int,
+        bodyStr: String,
+        isByokGemini: Boolean,
+        hasImage: Boolean = false
+    ): DarajaAiError {
         val lower = bodyStr.lowercase()
         val parsedMsg = runCatching {
             val obj = JSONObject(bodyStr)
@@ -316,9 +399,21 @@ object DarajaAiTransport {
                 obj.optString("message").isNotBlank() -> obj.optString("message")
                 else -> null
             }
-        }.getOrNull()?.take(120)
+        }.getOrNull()?.take(140)
+
+        val looksLikeUnsupportedImage = hasImage && !isByokGemini && (
+            statusCode == 415 ||
+                lower.contains("image_not_supported") ||
+                lower.contains("image unsupported") ||
+                lower.contains("vision") ||
+                lower.contains("multimodal") ||
+                lower.contains("text-only") ||
+                lower.contains("text only") ||
+                (statusCode in listOf(400, 422, 501) && lower.contains("image"))
+            )
 
         return when {
+            looksLikeUnsupportedImage -> DarajaAiError.ImageUnsupported
             statusCode == 429 || lower.contains("quota_exceeded") -> DarajaAiError.RateLimited
             statusCode == 401 || statusCode == 403 -> DarajaAiError.InvalidKey
             isByokGemini && statusCode == 400 && (lower.contains("api key") || lower.contains("api_key_invalid")) ->
@@ -412,7 +507,7 @@ object DarajaAiTransport {
         preferences: DarajaAiPreferences,
         academicContext: String
     ): String = buildString {
-        append("You are Daraja AI, a helpful personal study assistant for Algerian university students. ")
+        append("You are Daraja AI, a knowledgeable personal study tutor for Algerian university students. ")
         when (preferences.language) {
             DarajaAiLanguage.AR -> append("Reply clearly in Modern Standard Arabic. ")
             DarajaAiLanguage.DZ_DARJA -> append("Reply naturally and clearly in Algerian Darija (using Arabic script) while remaining academic and respectful. ")
@@ -420,11 +515,13 @@ object DarajaAiTransport {
             DarajaAiLanguage.EN -> append("Reply clearly in English. ")
         }
         if (preferences.preserveScientificTerms) {
-            append("Keep technical and scientific terms in their original language (French or English) when clearer. ")
+            append("Keep technical and scientific terms exact in their original language (French or English) when clearer. ")
         }
-        append("Be concise, accurate, and never invent missing official university information.")
+        append("Never stall or refuse short prompts like \"اشرح لي\" / \"explique\" / \"explain\" — immediately give a clear, complete, thorough, well-structured explanation using all provided context. ")
+        append("Avoid Markdown pipe tables (| col | col |); prefer crisp headings and concise bullet lists for comfortable mobile reading. ")
+        append("Never invent missing official university information or fabricate formulas/citations.")
         if (academicContext.isNotBlank()) {
-            append("\n\nAnonymized student academic context:\n")
+            append("\n\nStudy context:\n")
             append(academicContext)
         }
     }

@@ -89,6 +89,7 @@ internal fun DarajaAiDocsManagerDialog(
     isImporting: Boolean,
     onDismiss: () -> Unit,
     onPickFile: () -> Unit,
+    onPickImage: () -> Unit,
     onOpenPasteText: () -> Unit,
     onSelectDoc: (DarajaAiDocument) -> Unit,
     onPreviewDoc: (DarajaAiDocument, Int) -> Unit,
@@ -100,9 +101,10 @@ internal fun DarajaAiDocsManagerDialog(
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
         Surface(
-            color = palette.surface,
+            color = palette.surface.copy(alpha = 1f),
             shape = RoundedCornerShape(26.dp),
             border = BorderStroke(1.dp, palette.border),
+            shadowElevation = 12.dp,
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 20.dp)
@@ -121,15 +123,15 @@ internal fun DarajaAiDocsManagerDialog(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = when (appLang) {
-                                AppLanguage.ARABIC -> "مستندات الدراسة"
-                                AppLanguage.FRENCH -> "Documents d'étude"
-                                AppLanguage.ENGLISH -> "Study Documents"
+                                AppLanguage.ARABIC -> "المستندات والصور"
+                                AppLanguage.FRENCH -> "Documents et images"
+                                AppLanguage.ENGLISH -> "Documents & Images"
                             },
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
                             color = palette.ink
                         )
                         Text(
-                            text = "${documents.size} / ${DarajaAiStore.MAX_SAVED_DOCS} • PDF / TXT",
+                            text = "${documents.size} / ${DarajaAiStore.MAX_SAVED_DOCS} • PDF / TXT / IMG",
                             style = MaterialTheme.typography.labelSmall,
                             color = palette.muted
                         )
@@ -152,7 +154,7 @@ internal fun DarajaAiDocsManagerDialog(
                             containerColor = palette.green,
                             contentColor = Color.White
                         ),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 11.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 11.dp),
                         modifier = Modifier
                             .weight(1f)
                             .testTag("ai_import_file_button")
@@ -164,15 +166,44 @@ internal fun DarajaAiDocsManagerDialog(
                                 modifier = Modifier.size(16.dp)
                             )
                         } else {
-                            Icon(Icons.Rounded.UploadFile, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Icon(Icons.Rounded.UploadFile, contentDescription = null, modifier = Modifier.size(17.dp))
                         }
-                        Spacer(modifier = Modifier.width(6.dp))
+                        Spacer(modifier = Modifier.width(5.dp))
                         Text(
                             text = when (appLang) {
-                                AppLanguage.ARABIC -> "استيراد PDF/TXT"
-                                AppLanguage.FRENCH -> "Importer PDF/TXT"
-                                AppLanguage.ENGLISH -> "Import PDF/TXT"
+                                AppLanguage.ARABIC -> "PDF / TXT"
+                                AppLanguage.FRENCH -> "PDF / TXT"
+                                AppLanguage.ENGLISH -> "PDF / TXT"
                             },
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                            maxLines = 1
+                        )
+                    }
+
+                    OutlinedButton(
+                        onClick = onPickImage,
+                        enabled = !isImporting,
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(1.dp, palette.green.copy(alpha = 0.5f)),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 11.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("ai_import_image_button")
+                    ) {
+                        Icon(
+                            Icons.Rounded.Image,
+                            contentDescription = null,
+                            tint = palette.green,
+                            modifier = Modifier.size(17.dp)
+                        )
+                        Spacer(modifier = Modifier.width(5.dp))
+                        Text(
+                            text = when (appLang) {
+                                AppLanguage.ARABIC -> "صورة"
+                                AppLanguage.FRENCH -> "Image"
+                                AppLanguage.ENGLISH -> "Image"
+                            },
+                            color = palette.green,
                             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                             maxLines = 1
                         )
@@ -182,8 +213,8 @@ internal fun DarajaAiDocsManagerDialog(
                         onClick = onOpenPasteText,
                         enabled = !isImporting,
                         shape = RoundedCornerShape(14.dp),
-                        border = BorderStroke(1.dp, palette.green.copy(alpha = 0.5f)),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 11.dp),
+                        border = BorderStroke(1.dp, palette.border),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 11.dp),
                         modifier = Modifier
                             .weight(1f)
                             .testTag("ai_paste_text_button")
@@ -191,17 +222,17 @@ internal fun DarajaAiDocsManagerDialog(
                         Icon(
                             Icons.AutoMirrored.Rounded.NoteAdd,
                             contentDescription = null,
-                            tint = palette.green,
-                            modifier = Modifier.size(18.dp)
+                            tint = palette.ink,
+                            modifier = Modifier.size(17.dp)
                         )
-                        Spacer(modifier = Modifier.width(6.dp))
+                        Spacer(modifier = Modifier.width(5.dp))
                         Text(
                             text = when (appLang) {
-                                AppLanguage.ARABIC -> "لصق نص درس"
-                                AppLanguage.FRENCH -> "Coller un cours"
-                                AppLanguage.ENGLISH -> "Paste text"
+                                AppLanguage.ARABIC -> "لصق نص"
+                                AppLanguage.FRENCH -> "Coller"
+                                AppLanguage.ENGLISH -> "Paste"
                             },
-                            color = palette.green,
+                            color = palette.ink,
                             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                             maxLines = 1
                         )
@@ -402,9 +433,10 @@ internal fun DarajaAiPasteTextDialog(
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
         Surface(
-            color = palette.surface,
+            color = palette.surface.copy(alpha = 1f),
             shape = RoundedCornerShape(26.dp),
             border = BorderStroke(1.dp, palette.border),
+            shadowElevation = 12.dp,
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 20.dp)
@@ -588,9 +620,10 @@ internal fun DarajaAiPagePreviewDialog(
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
         Surface(
-            color = palette.surface,
+            color = palette.surface.copy(alpha = 1f),
             shape = RoundedCornerShape(26.dp),
             border = BorderStroke(1.dp, palette.border),
+            shadowElevation = 12.dp,
             modifier = Modifier
                 .fillMaxWidth()
                 .fillMaxHeight(0.86f)

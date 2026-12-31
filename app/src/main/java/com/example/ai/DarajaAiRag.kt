@@ -3,15 +3,18 @@ package com.example.ai
 import kotlin.math.ln
 
 /**
- * Lightweight, zero-dependency on-device retrieval & Smart Summary builder for Daraja AI Phase 2.
- * Selects the highest-relevance page-tagged excerpts within a compact budget (~5800 chars)
- * so Cloudflare Workers AI answers accurately and fast with grounded page citations.
+ * On-device retrieval & Smart Summary builder for Daraja AI.
+ * - Full documents fitting within [MAX_FULL_DOC_CHARS] (48,000 chars) are sent completely with [Page X] headers.
+ * - On broad overview/summary queries over larger docs, allocates a proportional per-page budget
+ *   so every single page is represented instead of stopping at pages 1–3.
+ * - Targeted questions over huge docs use [MAX_RETRIEVAL_CHARS] (24,000 chars) with TF/IDF + page-number boost.
  */
 object DarajaAiRag {
 
-    const val MAX_RETRIEVAL_CHARS = 5800
-    private const val DEFAULT_CHUNK_TARGET = 650
-    private const val DEFAULT_CHUNK_OVERLAP = 90
+    const val MAX_FULL_DOC_CHARS = 48_000
+    const val MAX_RETRIEVAL_CHARS = 24_000
+    private const val DEFAULT_CHUNK_TARGET = 800
+    private const val DEFAULT_CHUNK_OVERLAP = 100
 
     private val STOP_WORDS = setOf(
         // English
@@ -33,8 +36,8 @@ object DarajaAiRag {
         "بل", "حتى", "بعد", "قبل", "بين", "عند", "كل", "بعض", "غير", "فقط", "جدا", "اشرح", "عطيني"
     )
 
-    private val SUMMARY_INTENT_REGEX = Regex(
-        """(résum|resum|synth[èe]s|summary|summari|overview|key\s+points|exam\s+points|ملخص|لخص|تلخيص|خلاصة|أهم\s+الأفكار|نقاط\s+الامتحان|lakhis|molakhas)""",
+    private val BROAD_EXPLAIN_INTENT_REGEX = Regex(
+        """(résum|resum|synth[èe]s|summary|summari|overview|explain|explique|comprehend|tout\s+le|entier|full\s+doc|key\s+points|exam\s+points|quiz|qcm|flashcard|ملخص|لخص|تلخيص|خلاصة|اشرح|شرح|فهمني|فهم|كامل|أهم\s+الأفكار|نقاط\s+الامتحان|lakhis|molakhas|fahamni)""",
         RegexOption.IGNORE_CASE
     )
 
@@ -51,7 +54,7 @@ object DarajaAiRag {
         overlapChars: Int = DEFAULT_CHUNK_OVERLAP
     ): List<DarajaAiDocChunk> {
         val chunks = mutableListOf<DarajaAiDocChunk>()
-        val safeTarget = chunkTargetChars.coerceIn(250, 1200)
+        val safeTarget = chunkTargetChars.coerceIn(250, 1600)
         val safeOverlap = overlapChars.coerceIn(0, safeTarget / 3)
 
         for (page in doc.pages) {
@@ -106,25 +109,45 @@ object DarajaAiRag {
         query: String,
         maxChars: Int = MAX_RETRIEVAL_CHARS
     ): List<DarajaAiDocChunk> {
-        val allChunks = buildChunks(doc)
-        if (allChunks.isEmpty()) return emptyList()
+        val nonEmptyPages = doc.pages
+            .map { it.copy(text = it.text.replace("\r\n", "\n").trim()) }
+            .filter { it.text.isNotEmpty() }
+            .sortedBy { it.pageNumber }
+        if (nonEmptyPages.isEmpty()) return emptyList()
 
-        // If the entire document fits in budget, include it directly in page order.
-        val totalLen = allChunks.sumOf { it.text.length + 24 }
-        if (totalLen <= maxChars) return allChunks
+        // 1. If the entire document fits inside MAX_FULL_DOC_CHARS (48,000), send EVERY extracted page in full!
+        val fullDocLen = nonEmptyPages.sumOf { it.text.length + 20 }
+        if (fullDocLen <= MAX_FULL_DOC_CHARS) {
+            return nonEmptyPages.map {
+                DarajaAiDocChunk(
+                    docId = doc.id,
+                    docTitle = doc.title,
+                    pageNumber = it.pageNumber,
+                    text = it.text
+                )
+            }
+        }
 
         val explicitPages = EXPLICIT_PAGE_REGEX.findAll(query)
             .mapNotNull { normalizeCitationDigits(it.groupValues[1]).toIntOrNull() }
             .filter { it in 1..doc.pageCount }
             .toSet()
 
-        val isSummaryQuery = SUMMARY_INTENT_REGEX.containsMatchIn(query)
-        val queryTokens = tokenize(query)
+        val trimmedQuery = query.trim()
+        val isBroadQuery = BROAD_EXPLAIN_INTENT_REGEX.containsMatchIn(trimmedQuery) ||
+            trimmedQuery.length <= 18
 
-        if (isSummaryQuery && explicitPages.isEmpty()) {
-            return spreadChunksAcrossDocument(allChunks, maxChars)
+        // 2. Broad overview / summary / short prompts ("اشرح لي", "لخص", "résume", "explain")
+        // over huge docs (> 48,000 chars): include proportional excerpts from EVERY page!
+        if (isBroadQuery && explicitPages.isEmpty()) {
+            return proportionalAllPagesExcerpts(doc, nonEmptyPages, MAX_FULL_DOC_CHARS)
         }
 
+        // 3. Targeted question over a large doc (> 48,000 chars): TF/IDF + page boost within MAX_RETRIEVAL_CHARS (24,000).
+        val allChunks = buildChunks(doc)
+        if (allChunks.isEmpty()) return emptyList()
+
+        val queryTokens = tokenize(trimmedQuery)
         val docFreq = mutableMapOf<String, Int>()
         val chunkTokensList = allChunks.map { chunk ->
             val tokens = tokenize(chunk.text)
@@ -132,12 +155,12 @@ object DarajaAiRag {
             tokens
         }
         val numDocs = allChunks.size.toDouble()
-        val normalizedPhrase = query.trim().lowercase().takeIf { it.length in 5..60 }
+        val normalizedPhrase = trimmedQuery.lowercase().takeIf { it.length in 5..60 }
 
         val scored = allChunks.mapIndexed { idx, chunk ->
             var score = 0.0
             if (chunk.pageNumber in explicitPages) {
-                score += 100.0
+                score += 120.0
             }
             val tokens = chunkTokensList[idx]
             if (queryTokens.isNotEmpty() && tokens.isNotEmpty()) {
@@ -153,20 +176,18 @@ object DarajaAiRag {
                 }
             }
             if (normalizedPhrase != null && chunk.text.lowercase().contains(normalizedPhrase)) {
-                score += 8.0
+                score += 10.0
             }
-            // Slight preference for earlier intro/definition chunks on ties
             score += (1.0 / (idx + 20.0))
             Triple(idx, chunk, score)
         }
 
         val hasPositiveMatch = explicitPages.isNotEmpty() || scored.any { it.third >= 0.5 }
-        val ranked = if (hasPositiveMatch) {
-            scored.sortedByDescending { it.third }.map { it.second }
-        } else {
-            return spreadChunksAcrossDocument(allChunks, maxChars)
+        if (!hasPositiveMatch) {
+            return proportionalAllPagesExcerpts(doc, nonEmptyPages, maxChars)
         }
 
+        val ranked = scored.sortedByDescending { it.third }.map { it.second }
         val selected = mutableListOf<DarajaAiDocChunk>()
         var usedChars = 0
         for (chunk in ranked) {
@@ -175,33 +196,46 @@ object DarajaAiRag {
                 selected.add(chunk)
                 usedChars += cost
             }
-            if (usedChars >= maxChars - 120) break
+            if (usedChars >= maxChars - 160) break
         }
         return selected.sortedBy { it.pageNumber }
     }
 
-    private fun spreadChunksAcrossDocument(
-        allChunks: List<DarajaAiDocChunk>,
+    /**
+     * Distributes budget proportionally across every single non-empty page so broad summaries
+     * and explanations cover the entire document from page 1 to the final page.
+     */
+    private fun proportionalAllPagesExcerpts(
+        doc: DarajaAiDocument,
+        nonEmptyPages: List<DarajaAiDocPage>,
         maxChars: Int
     ): List<DarajaAiDocChunk> {
-        val selected = mutableListOf<DarajaAiDocChunk>()
-        val targetCount = (maxChars / 680).coerceIn(3, allChunks.size)
-        val usedIndices = mutableSetOf<Int>()
-        var usedChars = 0
+        val overheadPerPage = 18
+        val availableBudget = (maxChars - nonEmptyPages.size * overheadPerPage).coerceAtLeast(nonEmptyPages.size * 120)
+        val totalLen = nonEmptyPages.sumOf { it.text.length }.coerceAtLeast(1)
+        val minPerPage = (availableBudget / (nonEmptyPages.size * 2)).coerceIn(80, 320)
 
-        if (targetCount == 1) {
-            return listOf(allChunks.first())
+        return nonEmptyPages.map { page ->
+            val share = ((page.text.length.toDouble() / totalLen.toDouble()) * availableBudget).toInt()
+            val target = share.coerceAtLeast(minPerPage).coerceAtMost(page.text.length)
+            val excerpt = if (page.text.length <= target) {
+                page.text
+            } else {
+                // Keep opening (70%) + closing (30%) so definitions and concluding rules both survive
+                val headLen = ((target * 7) / 10).coerceAtLeast(40)
+                val tailLen = (target - headLen - 5).coerceAtLeast(20)
+                val head = page.text.substring(0, headLen).substringBeforeLast(' ', page.text.substring(0, headLen)).trim()
+                val tailRaw = page.text.substring((page.text.length - tailLen).coerceAtLeast(headLen))
+                val tail = tailRaw.substringAfter(' ', tailRaw).trim()
+                "$head … $tail"
+            }
+            DarajaAiDocChunk(
+                docId = doc.id,
+                docTitle = doc.title,
+                pageNumber = page.pageNumber,
+                text = excerpt
+            )
         }
-        for (slot in 0 until targetCount) {
-            val idx = ((slot.toDouble() / (targetCount - 1).toDouble()) * (allChunks.size - 1)).toInt()
-            if (!usedIndices.add(idx)) continue
-            val chunk = allChunks[idx]
-            val cost = chunk.text.length + 24
-            if (selected.isNotEmpty() && usedChars + cost > maxChars) continue
-            selected.add(chunk)
-            usedChars += cost
-        }
-        return selected.sortedBy { it.pageNumber }
     }
 
     private fun tokenize(text: String): List<String> {
@@ -231,23 +265,28 @@ object DarajaAiRag {
             DarajaAiLanguage.AR, DarajaAiLanguage.DZ_DARJA -> "[ص. X]"
             DarajaAiLanguage.FR, DarajaAiLanguage.EN -> "[p. X]"
         }
+        val coveredPages = chunks.map { it.pageNumber }.distinct().sorted()
         return buildString {
             append("ATTACHED STUDY DOCUMENT (PRIMARY SOURCE): \"")
             append(doc.title)
             append("\" (")
             append(doc.pageCount)
-            append(" pages)\n")
+            append(" total pages; ")
+            append(coveredPages.size)
+            append(" pages provided below)\n")
             if (doc.isPageCountTruncated) {
-                append("Note: Only the first ${DarajaAiStore.MAX_PDF_PAGES} pages were indexed.\n")
+                append("Note: Only the first ${DarajaAiStore.MAX_PDF_PAGES} pages were extracted.\n")
             }
-            append("STRICT GROUNDING RULES:\n")
-            append("1. Answer strictly using the [Page X] excerpts below.\n")
-            append("2. Cite every factual claim with exact page marker format ")
+            append("STRICT TUTOR & GROUNDING RULES:\n")
+            append("1. Understand the student's exact question context (this attached document, their anonymized academic profile/modules, and the conversation history).\n")
+            append("2. Never stall, refuse, or ask unnecessary clarifying questions on short prompts like \"اشرح لي\" / \"explique\" / \"explain\" — immediately deliver a clear, complete, thorough, well-structured explanation covering the whole document.\n")
+            append("3. Answer strictly from the [Page X] content below and cite every factual claim using exact format ")
             append(citeTag)
-            append(" matching the excerpt's page number.\n")
-            append("3. If the requested information is NOT present in these excerpts, say so honestly instead of guessing.\n")
-            append("4. Do NOT fabricate quotes, page numbers, or formulas.\n\n")
-            append("DOCUMENT EXCERPTS:\n")
+            append(".\n")
+            append("4. Keep scientific and technical terms exact in their original notation/language when clearer.\n")
+            append("5. Avoid Markdown pipe tables (| col | col |); prefer crisp headings and concise bullet lists for comfortable mobile reading.\n")
+            append("6. If something asked is genuinely NOT in these pages, say so honestly instead of fabricating quotes, page numbers, or formulas.\n\n")
+            append("DOCUMENT CONTENT:\n")
             for (chunk in chunks) {
                 append("[Page ${chunk.pageNumber}]\n")
                 append(chunk.text)
@@ -261,32 +300,32 @@ object DarajaAiRag {
         language: DarajaAiLanguage
     ): String = when (language) {
         DarajaAiLanguage.AR ->
-            "قدّم ملخصاً ذكياً ومنظماً لمستند «${doc.title}» اعتماداً فقط على المقتطفات المرفقة، مع تقسيم الإجابة إلى 4 أقسام واضحة:\n" +
-                "1. الأفكار الرئيسية\n" +
-                "2. التعريفات المهمة\n" +
-                "3. القوانين أو الصيغ الأساسية\n" +
-                "4. نقاط متوقعة للامتحان\n" +
+            "قدّم ملخصاً ذكياً وشاملاً ومنظماً لكامل مستند «${doc.title}» (${doc.pageCount} صفحات) اعتماداً على المحتوى المرفق، بدون استخدام جداول Markdown، مع تقسيم الإجابة إلى 4 أقسام واضحة وكاملة:\n" +
+                "## 1. الأفكار الرئيسية\n" +
+                "## 2. التعريفات المهمة\n" +
+                "## 3. القوانين والصيغ الأساسية\n" +
+                "## 4. نقاط متوقعة للامتحان\n" +
                 "أضف مرجع الصفحة بصيغة [ص. X] بعد كل معلومة."
         DarajaAiLanguage.DZ_DARJA ->
-            "ديرلي ملخص ذكي ومنظم للـ PDF «${doc.title}» اعتماداً غير على المقاطع المرفقة، في 4 أقسام واضحة:\n" +
-                "1. الأفكار الرئيسية\n" +
-                "2. التعريفات المهمة\n" +
-                "3. القوانين ولا الصيغ الأساسية\n" +
-                "4. نقاط يقدروا يطيحو في الامتحان\n" +
+            "ديرلي ملخص ذكي وشامل لكامل الـ PDF «${doc.title}» (${doc.pageCount} صفحات) اعتماداً على المقاطع المرفقة، بدون جداول Markdown، في 4 أقسام واضحة:\n" +
+                "## 1. الأفكار الرئيسية\n" +
+                "## 2. التعريفات المهمة\n" +
+                "## 3. القوانين والصيغ الأساسية\n" +
+                "## 4. نقاط يقدروا يطيحو في الامتحان\n" +
                 "وزيد رقم الصفحة بصيغة [ص. X] بعد كل فكرة."
         DarajaAiLanguage.FR ->
-            "Fais un résumé intelligent et structuré du document « ${doc.title} » uniquement à partir des extraits fournis, en 4 sections claires :\n" +
-                "1. Idées clés\n" +
-                "2. Définitions essentielles\n" +
-                "3. Formules / règles importantes\n" +
-                "4. Points probables d'examen\n" +
+            "Fais un résumé intelligent, complet et structuré de l'ensemble du document « ${doc.title} » (${doc.pageCount} pages) à partir des extraits fournis, sans tableaux Markdown, en 4 sections claires :\n" +
+                "## 1. Idées clés\n" +
+                "## 2. Définitions essentielles\n" +
+                "## 3. Formules / règles importantes\n" +
+                "## 4. Points probables d'examen\n" +
                 "Ajoute une citation de page au format [p. X] après chaque fait."
         DarajaAiLanguage.EN ->
-            "Create a structured Smart Summary of \"${doc.title}\" strictly from the provided excerpts, organized into 4 clear sections:\n" +
-                "1. Key Ideas\n" +
-                "2. Important Definitions\n" +
-                "3. Formulas / Core Rules\n" +
-                "4. Likely Exam Points\n" +
+            "Create a complete, structured Smart Summary covering all of \"${doc.title}\" (${doc.pageCount} pages) from the provided content, without Markdown pipe tables, organized into 4 clear sections:\n" +
+                "## 1. Key Ideas\n" +
+                "## 2. Important Definitions\n" +
+                "## 3. Formulas / Core Rules\n" +
+                "## 4. Likely Exam Points\n" +
                 "Include a page citation [p. X] after every factual claim."
     }
 }

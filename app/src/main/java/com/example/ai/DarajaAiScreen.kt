@@ -3,6 +3,7 @@ package com.example.ai
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.graphics.Bitmap
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -17,6 +18,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -58,11 +60,14 @@ import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.PictureAsPdf
+import androidx.compose.material.icons.rounded.Quiz
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material.icons.rounded.Style
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
@@ -97,6 +102,8 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
@@ -154,11 +161,37 @@ fun DarajaAiScreen(
     var showDocsDialog by remember { mutableStateOf(false) }
     var showPasteTextDialog by remember { mutableStateOf(false) }
     var previewTarget by remember { mutableStateOf<Pair<DarajaAiDocument, Int>?>(null) }
+    var attachedImage by remember { mutableStateOf<DarajaAiImageAttachment?>(null) }
+    var attachedImageThumb by remember { mutableStateOf<Bitmap?>(null) }
+    var studyData by remember { mutableStateOf(DarajaAiStudyStore.load(context)) }
+    var showQuizDialog by remember { mutableStateOf(false) }
+    var showFlashcardsDialog by remember { mutableStateOf(false) }
+
+    LaunchedEffect(attachedImage?.id) {
+        val prev = attachedImageThumb
+        attachedImageThumb = null
+        prev?.takeIf { !it.isRecycled }?.recycle()
+        val img = attachedImage
+        if (img != null) {
+            attachedImageThumb = DarajaAiImageProcessor.loadThumbnailBitmap(context, img, maxPx = 220)
+        }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            attachedImageThumb?.takeIf { !it.isRecycled }?.recycle()
+            attachedImageThumb = null
+        }
+    }
 
     val listState = rememberLazyListState()
     val activeThread = threads.firstOrNull { it.id == activeThreadId } ?: threads.firstOrNull()
     val activeDoc = remember(savedDocs, activeThread?.attachedDocId) {
         activeThread?.attachedDocId?.let { id -> savedDocs.firstOrNull { it.id == id } }
+    }
+    val totalDueCards = remember(studyData) {
+        val now = System.currentTimeMillis()
+        studyData.decks.sumOf { it.dueCount(now) }
     }
     val messages = activeThread?.messages.orEmpty()
     val isStreaming = activeStreamJob?.isActive == true || messages.any { it.isStreaming }
@@ -184,6 +217,14 @@ fun DarajaAiScreen(
     fun updatePrefs(next: DarajaAiPreferences) {
         prefs = next
         DarajaAiStore.savePreferences(context, next)
+    }
+
+    fun clearAttachedImage() {
+        val img = attachedImage
+        attachedImage = null
+        if (img != null) {
+            DarajaAiStore.deleteImageFile(context, img.fileName)
+        }
     }
 
     fun attachDocToActiveThread(docId: String?) {
@@ -230,12 +271,35 @@ fun DarajaAiScreen(
         isImportingDoc = true
         scope.launch {
             try {
-                val res = DarajaAiDocumentProcessor.importFromUri(
-                    context = context,
-                    uri = uri,
-                    existingCount = savedDocs.size
-                )
-                handleImportResult(res)
+                val mime = context.contentResolver.getType(uri)?.lowercase().orEmpty()
+                if (mime.startsWith("image/")) {
+                    val img = DarajaAiImageProcessor.importAndCompressImage(context, uri)
+                    if (img != null) {
+                        clearAttachedImage()
+                        attachedImage = img
+                        showDocsDialog = false
+                        val msg = when (appLang) {
+                            AppLanguage.ARABIC -> "تم إرفاق الصورة وجاهزة للتحليل أو استخراج النص."
+                            AppLanguage.FRENCH -> "Image jointe et prête pour l'analyse."
+                            AppLanguage.ENGLISH -> "Image attached and ready to analyze."
+                        }
+                        Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                    } else {
+                        val msg = when (appLang) {
+                            AppLanguage.ARABIC -> "تعذر قراءة أو ضغط الصورة المختارة."
+                            AppLanguage.FRENCH -> "Impossible de lire ou compresser cette image."
+                            AppLanguage.ENGLISH -> "Failed to read or compress the selected image."
+                        }
+                        Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
+                    }
+                } else {
+                    val res = DarajaAiDocumentProcessor.importFromUri(
+                        context = context,
+                        uri = uri,
+                        existingCount = savedDocs.size
+                    )
+                    handleImportResult(res)
+                }
             } finally {
                 isImportingDoc = false
             }
@@ -387,6 +451,11 @@ fun DarajaAiScreen(
             academicContext
         }
 
+        val imageSnapshot = attachedImage
+        if (retryReplaceAssistantId == null && imageSnapshot != null) {
+            attachedImage = null
+        }
+
         val byokKey = if (prefs.transportMode == DarajaAiTransportMode.BYOK) {
             encryptedCache.getAiByokApiKey()
         } else null
@@ -396,12 +465,17 @@ fun DarajaAiScreen(
             var finishedWithError: DarajaAiError? = null
 
             try {
+                val imagePayload = imageSnapshot?.let { img ->
+                    DarajaAiImageProcessor.loadImagePayload(context, img)
+                }
                 DarajaAiTransport.streamChat(
                     context = context,
                     messages = historyForRequest,
                     academicContext = groundedContext,
                     preferences = prefs,
-                    byokApiKey = byokKey
+                    byokApiKey = byokKey,
+                    maxTokens = DarajaAiTransport.DEFAULT_MAX_TOKENS,
+                    image = imagePayload
                 ).collect { event ->
                     when (event) {
                         is DarajaAiStreamEvent.Delta -> {
@@ -471,6 +545,8 @@ fun DarajaAiScreen(
 
     BackHandler {
         when {
+            showQuizDialog -> showQuizDialog = false
+            showFlashcardsDialog -> showFlashcardsDialog = false
             previewTarget != null -> previewTarget = null
             showPasteTextDialog -> showPasteTextDialog = false
             showDocsDialog -> showDocsDialog = false
@@ -690,6 +766,79 @@ fun DarajaAiScreen(
                         )
                     }
                 }
+
+                // Phase 3: Quiz chip
+                Surface(
+                    color = palette.surface,
+                    shape = RoundedCornerShape(99.dp),
+                    border = BorderStroke(1.dp, palette.green.copy(alpha = 0.35f)),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(99.dp))
+                        .darajaTactile(onClick = { showQuizDialog = true })
+                        .testTag("ai_quiz_chip")
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Quiz,
+                            contentDescription = null,
+                            tint = palette.green,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Text(
+                            text = when (appLang) {
+                                AppLanguage.ARABIC -> "كويز"
+                                AppLanguage.FRENCH -> "Quiz"
+                                AppLanguage.ENGLISH -> "Quiz"
+                            },
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            color = palette.ink,
+                            maxLines = 1
+                        )
+                    }
+                }
+
+                // Phase 3: SM-2 Flashcards chip (shows due count when > 0)
+                Surface(
+                    color = if (totalDueCards > 0) palette.greenSoft else palette.surface,
+                    shape = RoundedCornerShape(99.dp),
+                    border = BorderStroke(1.dp, palette.green.copy(alpha = if (totalDueCards > 0) 0.55f else 0.35f)),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(99.dp))
+                        .darajaTactile(onClick = { showFlashcardsDialog = true })
+                        .testTag("ai_flashcards_chip")
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Style,
+                            contentDescription = null,
+                            tint = palette.green,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Text(
+                            text = buildString {
+                                append(
+                                    when (appLang) {
+                                        AppLanguage.ARABIC -> "بطاقات"
+                                        AppLanguage.FRENCH -> "Cartes"
+                                        AppLanguage.ENGLISH -> "Flashcards"
+                                    }
+                                )
+                                if (totalDueCards > 0) append(" ($totalDueCards)")
+                            },
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            color = if (totalDueCards > 0) palette.green else palette.ink,
+                            maxLines = 1
+                        )
+                    }
+                }
             }
 
             Spacer(modifier = Modifier.height(6.dp))
@@ -857,6 +1006,112 @@ fun DarajaAiScreen(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
+                    // Active Image Pill (thumbnail + one-tap Extract text + remove)
+                    if (attachedImage != null) {
+                        val imgInfo = attachedImage!!
+                        Surface(
+                            color = palette.greenSoft,
+                            shape = RoundedCornerShape(16.dp),
+                            border = BorderStroke(1.dp, palette.green.copy(alpha = 0.35f)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 12.dp, end = 12.dp, top = 10.dp)
+                                .testTag("ai_active_image_pill")
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                val thumb = attachedImageThumb
+                                if (thumb != null && !thumb.isRecycled) {
+                                    Image(
+                                        bitmap = thumb.asImageBitmap(),
+                                        contentDescription = null,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier
+                                            .size(40.dp)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .border(1.dp, palette.border, RoundedCornerShape(10.dp))
+                                    )
+                                } else {
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier
+                                            .size(40.dp)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(palette.surface)
+                                    ) {
+                                        Icon(
+                                            Icons.Rounded.Image,
+                                            contentDescription = null,
+                                            tint = palette.green,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
+                                }
+
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = when (appLang) {
+                                            AppLanguage.ARABIC -> "صورة مرفقة"
+                                            AppLanguage.FRENCH -> "Image jointe"
+                                            AppLanguage.ENGLISH -> "Image attached"
+                                        },
+                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                        color = palette.ink,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = "${imgInfo.widthPx}×${imgInfo.heightPx} • ${(imgInfo.sizeBytes / 1024L).coerceAtLeast(1L)} KB",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = palette.muted,
+                                        maxLines = 1
+                                    )
+                                }
+
+                                Surface(
+                                    color = palette.green,
+                                    shape = RoundedCornerShape(99.dp),
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(99.dp))
+                                        .darajaTactile(
+                                            enabled = !isStreaming,
+                                            onClick = {
+                                                sendPrompt(DarajaAiImageProcessor.buildExtractTextPrompt(prefs.language))
+                                            }
+                                        )
+                                        .testTag("ai_extract_image_text_chip")
+                                ) {
+                                    Text(
+                                        text = when (appLang) {
+                                            AppLanguage.ARABIC -> "استخراج النص"
+                                            AppLanguage.FRENCH -> "Extraire texte"
+                                            AppLanguage.ENGLISH -> "Extract text"
+                                        },
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = Color.White,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                        maxLines = 1
+                                    )
+                                }
+
+                                IconButton(
+                                    onClick = { clearAttachedImage() },
+                                    modifier = Modifier.size(28.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Rounded.Close,
+                                        contentDescription = null,
+                                        tint = palette.muted,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+
                     // Active Document Pill / Scanned PDF Notice
                     if (activeDoc != null) {
                         if (activeDoc.isScannedOrUnreadable) {
@@ -1157,14 +1412,22 @@ fun DarajaAiScreen(
                                 )
                             }
                         } else {
-                            val canSend = composerText.isNotBlank()
+                            val canSend = composerText.isNotBlank() || attachedImage != null
                             Box(
                                 contentAlignment = Alignment.Center,
                                 modifier = Modifier
                                     .size(48.dp)
                                     .clip(RoundedCornerShape(16.dp))
                                     .background(if (canSend) palette.green else palette.greenSoft)
-                                    .darajaTactile(enabled = canSend, onClick = { sendPrompt(composerText) })
+                                    .darajaTactile(
+                                        enabled = canSend,
+                                        onClick = {
+                                            val textToSend = composerText.ifBlank {
+                                                DarajaAiImageProcessor.buildExtractTextPrompt(prefs.language)
+                                            }
+                                            sendPrompt(textToSend)
+                                        }
+                                    )
                                     .testTag("ai_send_button")
                             ) {
                                 Icon(
@@ -1189,7 +1452,10 @@ fun DarajaAiScreen(
             isImporting = isImportingDoc,
             onDismiss = { showDocsDialog = false },
             onPickFile = {
-                openDocLauncher.launch(arrayOf("application/pdf", "text/plain"))
+                openDocLauncher.launch(arrayOf("application/pdf", "text/plain", "image/*"))
+            },
+            onPickImage = {
+                openDocLauncher.launch(arrayOf("image/*"))
             },
             onOpenPasteText = {
                 showDocsDialog = false
@@ -1203,6 +1469,50 @@ fun DarajaAiScreen(
                 previewTarget = doc to page
             },
             onDeleteDoc = { doc -> deleteDocument(doc) }
+        )
+    }
+
+    if (showQuizDialog) {
+        val byokKey = if (prefs.transportMode == DarajaAiTransportMode.BYOK) {
+            encryptedCache.getAiByokApiKey()
+        } else null
+        DarajaAiQuizDialog(
+            activeDoc = activeDoc,
+            academicContext = academicContext,
+            preferences = prefs,
+            byokApiKey = byokKey,
+            savedQuizzes = studyData.quizzes,
+            appLang = appLang,
+            onQuizzesChanged = { updatedQuizzes ->
+                studyData = studyData.copy(quizzes = updatedQuizzes)
+            },
+            onOpenCitation = { page, src ->
+                showQuizDialog = false
+                openCitationPage(page, src)
+            },
+            onDismiss = { showQuizDialog = false }
+        )
+    }
+
+    if (showFlashcardsDialog) {
+        val byokKey = if (prefs.transportMode == DarajaAiTransportMode.BYOK) {
+            encryptedCache.getAiByokApiKey()
+        } else null
+        DarajaAiFlashcardsDialog(
+            activeDoc = activeDoc,
+            academicContext = academicContext,
+            preferences = prefs,
+            byokApiKey = byokKey,
+            savedDecks = studyData.decks,
+            appLang = appLang,
+            onDecksChanged = { updatedDecks ->
+                studyData = studyData.copy(decks = updatedDecks)
+            },
+            onOpenCitation = { page, src ->
+                showFlashcardsDialog = false
+                openCitationPage(page, src)
+            },
+            onDismiss = { showFlashcardsDialog = false }
         )
     }
 
@@ -1302,17 +1612,19 @@ private fun UserMessageBubble(
                 bottomStart = 20.dp,
                 bottomEnd = 6.dp
             ),
-            modifier = Modifier.widthIn(max = 300.dp)
+            modifier = Modifier.widthIn(max = 312.dp)
         ) {
             CompositionLocalProvider(LocalLayoutDirection provides layoutDirectionFor(isRtl)) {
                 Text(
                     text = text,
                     style = MaterialTheme.typography.bodyMedium.copy(
+                        fontSize = 15.5.sp,
+                        lineHeight = 25.sp,
                         textDirection = textDirectionFor(isRtl),
                         textAlign = TextAlign.Start
                     ),
                     color = Color.White,
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                    modifier = Modifier.padding(horizontal = 15.dp, vertical = 11.dp)
                 )
             }
         }
@@ -1331,11 +1643,13 @@ private fun AssistantMessageBubble(
 ) {
     val palette = LocalDarajaPalette.current
     val appLayoutDirection = LocalLayoutDirection.current
+    val bodyInk = if (palette.isDark) Color(0xFFF1F7F4) else Color(0xFF0E1F17)
     val codeBg = if (palette.isDark) Color(0xFF1A3A2E) else Color(0xFFE2EFE9)
     val codeFg = if (palette.isDark) Color(0xFF6EE7B7) else Color(0xFF0A4A31)
     val mathFg = if (palette.isDark) Color(0xFF99F6E4) else Color(0xFF0B5D41)
     val citationBg = if (palette.isDark) Color(0xFF0D4633) else Color(0xFFD5F3E6)
     val citationFg = if (palette.isDark) Color(0xFF6EE7B7) else Color(0xFF065F46)
+    val quoteBg = if (palette.isDark) Color(0xFF102A20) else Color(0xFFEBF7F1)
     val defaultSourceName = message.citations.firstOrNull()?.sourceName
 
     val messageIsRtl = remember(message.content, fallbackLanguage) {
@@ -1371,27 +1685,171 @@ private fun AssistantMessageBubble(
                 bottomEnd = 20.dp
             ),
             border = BorderStroke(1.dp, if (message.error != null) palette.danger.copy(alpha = 0.4f) else palette.border),
-            modifier = Modifier.widthIn(max = 324.dp)
+            modifier = Modifier.widthIn(max = 336.dp)
         ) {
             Column(
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                modifier = Modifier.padding(horizontal = 15.dp, vertical = 13.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 when {
                     message.content.isNotEmpty() -> {
                         CompositionLocalProvider(LocalLayoutDirection provides layoutDirectionFor(messageIsRtl)) {
                             Column(
                                 modifier = Modifier.fillMaxWidth(),
-                                verticalArrangement = Arrangement.spacedBy(5.dp)
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 blocks.forEachIndexed { idx, block ->
                                     val cursor = if (message.isStreaming && idx == lastContentBlockIdx) " ▍" else null
                                     when (block) {
                                         AiMarkdownBlock.Blank -> {
-                                            Spacer(modifier = Modifier.height(4.dp))
+                                            Spacer(modifier = Modifier.height(2.dp))
+                                        }
+                                        AiMarkdownBlock.Divider -> {
+                                            HorizontalDivider(
+                                                color = palette.border.copy(alpha = 0.8f),
+                                                modifier = Modifier.padding(vertical = 4.dp)
+                                            )
+                                        }
+                                        is AiMarkdownBlock.Blockquote -> {
+                                            val blockIsRtl = isRtlText(block.rawText, fallbackLanguage)
+                                            CompositionLocalProvider(
+                                                LocalLayoutDirection provides layoutDirectionFor(blockIsRtl)
+                                            ) {
+                                                val formatted = remember(
+                                                    block.rawText, codeBg, codeFg, mathFg, citationBg, citationFg, cursor, defaultSourceName
+                                                ) {
+                                                    formatAiInlineMarkdown(
+                                                        raw = block.rawText,
+                                                        codeBg = codeBg,
+                                                        codeFg = codeFg,
+                                                        trailingCursor = cursor,
+                                                        mathFg = mathFg,
+                                                        citationBg = citationBg,
+                                                        citationFg = citationFg,
+                                                        onCitationClick = { page -> onCitationClick(page, defaultSourceName) }
+                                                    )
+                                                }
+                                                Row(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .clip(RoundedCornerShape(12.dp))
+                                                        .background(quoteBg)
+                                                        .border(1.dp, palette.green.copy(alpha = 0.18f), RoundedCornerShape(12.dp))
+                                                        .padding(horizontal = 11.dp, vertical = 9.dp),
+                                                    horizontalArrangement = Arrangement.spacedBy(9.dp),
+                                                    verticalAlignment = Alignment.Top
+                                                ) {
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .width(3.dp)
+                                                            .height(22.dp)
+                                                            .clip(RoundedCornerShape(99.dp))
+                                                            .background(palette.green)
+                                                    )
+                                                    Text(
+                                                        text = formatted,
+                                                        style = MaterialTheme.typography.bodyMedium.copy(
+                                                            fontSize = 15.sp,
+                                                            lineHeight = 24.sp,
+                                                            textDirection = textDirectionFor(blockIsRtl),
+                                                            textAlign = TextAlign.Start
+                                                        ),
+                                                        color = bodyInk,
+                                                        modifier = Modifier.weight(1f)
+                                                    )
+                                                }
+                                            }
+                                        }
+                                        is AiMarkdownBlock.Table -> {
+                                            val tableSample = (block.headers + block.rows.flatten()).joinToString(" ")
+                                            val tableIsRtl = isRtlText(tableSample, fallbackLanguage)
+                                            CompositionLocalProvider(
+                                                LocalLayoutDirection provides layoutDirectionFor(tableIsRtl)
+                                            ) {
+                                                Column(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                                ) {
+                                                    if (block.rows.isEmpty()) {
+                                                        Surface(
+                                                            color = palette.surface2,
+                                                            shape = RoundedCornerShape(12.dp),
+                                                            border = BorderStroke(1.dp, palette.border),
+                                                            modifier = Modifier.fillMaxWidth()
+                                                        ) {
+                                                            Text(
+                                                                text = block.headers.joinToString("  •  "),
+                                                                style = MaterialTheme.typography.bodyMedium.copy(
+                                                                    fontSize = 14.5.sp,
+                                                                    lineHeight = 22.sp,
+                                                                    fontWeight = FontWeight.Bold,
+                                                                    textDirection = textDirectionFor(tableIsRtl),
+                                                                    textAlign = TextAlign.Start
+                                                                ),
+                                                                color = bodyInk,
+                                                                modifier = Modifier.padding(10.dp)
+                                                            )
+                                                        }
+                                                    } else {
+                                                        block.rows.forEach { rowCells ->
+                                                            Surface(
+                                                                color = palette.surface2,
+                                                                shape = RoundedCornerShape(12.dp),
+                                                                border = BorderStroke(1.dp, palette.border),
+                                                                modifier = Modifier.fillMaxWidth()
+                                                            ) {
+                                                                Column(
+                                                                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 8.dp),
+                                                                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                                                                ) {
+                                                                    rowCells.forEachIndexed { colIdx, cell ->
+                                                                        val header = block.headers.getOrNull(colIdx).orEmpty()
+                                                                        if (cell.isNotBlank()) {
+                                                                            val formattedCell = remember(
+                                                                                cell, header, codeBg, codeFg, mathFg, citationBg, citationFg, defaultSourceName
+                                                                            ) {
+                                                                                val lineText = if (header.isNotBlank()) "**$header:** $cell" else cell
+                                                                                formatAiInlineMarkdown(
+                                                                                    raw = lineText,
+                                                                                    codeBg = codeBg,
+                                                                                    codeFg = codeFg,
+                                                                                    mathFg = mathFg,
+                                                                                    citationBg = citationBg,
+                                                                                    citationFg = citationFg,
+                                                                                    onCitationClick = { page -> onCitationClick(page, defaultSourceName) }
+                                                                                )
+                                                                            }
+                                                                            Text(
+                                                                                text = formattedCell,
+                                                                                style = MaterialTheme.typography.bodyMedium.copy(
+                                                                                    fontSize = 14.5.sp,
+                                                                                    lineHeight = 22.sp,
+                                                                                    textDirection = textDirectionFor(tableIsRtl),
+                                                                                    textAlign = TextAlign.Start
+                                                                                ),
+                                                                                color = bodyInk
+                                                                            )
+                                                                        }
+                                                                    }
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
                                         }
                                         is AiMarkdownBlock.Heading -> {
                                             val blockIsRtl = isRtlText(block.rawText, fallbackLanguage)
+                                            val headingSize = when {
+                                                block.level <= 1 -> 18.sp
+                                                block.level == 2 -> 16.5.sp
+                                                else -> 15.5.sp
+                                            }
+                                            val headingLineHeight = when {
+                                                block.level <= 1 -> 27.sp
+                                                block.level == 2 -> 25.sp
+                                                else -> 24.sp
+                                            }
                                             CompositionLocalProvider(
                                                 LocalLayoutDirection provides layoutDirectionFor(blockIsRtl)
                                             ) {
@@ -1412,12 +1870,16 @@ private fun AssistantMessageBubble(
                                                 Text(
                                                     text = formatted,
                                                     style = MaterialTheme.typography.bodyMedium.copy(
+                                                        fontSize = headingSize,
+                                                        lineHeight = headingLineHeight,
                                                         fontWeight = FontWeight.ExtraBold,
                                                         textDirection = textDirectionFor(blockIsRtl),
                                                         textAlign = TextAlign.Start
                                                     ),
                                                     color = palette.ink,
-                                                    modifier = Modifier.fillMaxWidth()
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .padding(top = if (idx > 0) 4.dp else 0.dp)
                                                 )
                                             }
                                         }
@@ -1443,11 +1905,13 @@ private fun AssistantMessageBubble(
                                                 Row(
                                                     modifier = Modifier.fillMaxWidth(),
                                                     verticalAlignment = Alignment.Top,
-                                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                                    horizontalArrangement = Arrangement.spacedBy(7.dp)
                                                 ) {
                                                     Text(
                                                         text = "•",
                                                         style = MaterialTheme.typography.bodyMedium.copy(
+                                                            fontSize = 16.sp,
+                                                            lineHeight = 25.sp,
                                                             fontWeight = FontWeight.Bold
                                                         ),
                                                         color = palette.green
@@ -1455,10 +1919,12 @@ private fun AssistantMessageBubble(
                                                     Text(
                                                         text = formatted,
                                                         style = MaterialTheme.typography.bodyMedium.copy(
+                                                            fontSize = 15.5.sp,
+                                                            lineHeight = 25.sp,
                                                             textDirection = textDirectionFor(blockIsRtl),
                                                             textAlign = TextAlign.Start
                                                         ),
-                                                        color = palette.ink,
+                                                        color = bodyInk,
                                                         modifier = Modifier.weight(1f)
                                                     )
                                                 }
@@ -1486,11 +1952,13 @@ private fun AssistantMessageBubble(
                                                 Row(
                                                     modifier = Modifier.fillMaxWidth(),
                                                     verticalAlignment = Alignment.Top,
-                                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                                    horizontalArrangement = Arrangement.spacedBy(7.dp)
                                                 ) {
                                                     Text(
                                                         text = block.marker,
                                                         style = MaterialTheme.typography.bodyMedium.copy(
+                                                            fontSize = 15.5.sp,
+                                                            lineHeight = 25.sp,
                                                             fontWeight = FontWeight.Bold,
                                                             textDirection = TextDirection.Ltr
                                                         ),
@@ -1499,10 +1967,12 @@ private fun AssistantMessageBubble(
                                                     Text(
                                                         text = formatted,
                                                         style = MaterialTheme.typography.bodyMedium.copy(
+                                                            fontSize = 15.5.sp,
+                                                            lineHeight = 25.sp,
                                                             textDirection = textDirectionFor(blockIsRtl),
                                                             textAlign = TextAlign.Start
                                                         ),
-                                                        color = palette.ink,
+                                                        color = bodyInk,
                                                         modifier = Modifier.weight(1f)
                                                     )
                                                 }
@@ -1530,10 +2000,12 @@ private fun AssistantMessageBubble(
                                                 Text(
                                                     text = formatted,
                                                     style = MaterialTheme.typography.bodyMedium.copy(
+                                                        fontSize = 15.5.sp,
+                                                        lineHeight = 25.sp,
                                                         textDirection = textDirectionFor(blockIsRtl),
                                                         textAlign = TextAlign.Start
                                                     ),
-                                                    color = palette.ink,
+                                                    color = bodyInk,
                                                     modifier = Modifier.fillMaxWidth()
                                                 )
                                             }
@@ -1568,29 +2040,44 @@ private fun AssistantMessageBubble(
                     }
                 }
 
+                // Compact, ellipsized grouped source citations (no horizontal overflow!)
                 if (message.citations.isNotEmpty()) {
+                    val grouped = remember(message.citations) {
+                        message.citations
+                            .groupBy { it.sourceName.orEmpty().trim() }
+                            .entries
+                            .map { (src, items) ->
+                                src to items.mapNotNull { it.pageNumber }.distinct().sorted()
+                            }
+                    }
                     Row(
-                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        message.citations.forEach { citation ->
-                            val pageNum = citation.pageNumber
-                            val label = listOfNotNull(
-                                citation.sourceName,
-                                pageNum?.let {
-                                    if (appLang == AppLanguage.ARABIC) "ص. $it" else "p. $it"
-                                }
-                            ).joinToString(" • ")
+                        grouped.forEach { (src, pages) ->
+                            val shortSrc = if (src.length > 16) "${src.take(15).trimEnd()}…" else src
+                            val pagePrefix = if (appLang == AppLanguage.ARABIC) "ص. " else "p. "
+                            val pageSep = if (appLang == AppLanguage.ARABIC) "، " else ", "
+                            val pagesText = when {
+                                pages.isEmpty() -> ""
+                                pages.size <= 4 -> "$pagePrefix${pages.joinToString(pageSep)}"
+                                else -> "$pagePrefix${pages.take(3).joinToString(pageSep)} +${pages.size - 3}"
+                            }
+                            val label = listOf(shortSrc, pagesText).filter { it.isNotBlank() }.joinToString(" · ")
+                            val firstPage = pages.firstOrNull()
                             if (label.isNotBlank()) {
                                 Surface(
                                     color = citationBg,
                                     shape = RoundedCornerShape(99.dp),
                                     border = BorderStroke(1.dp, palette.green.copy(alpha = 0.28f)),
                                     modifier = Modifier
+                                        .widthIn(max = 260.dp)
                                         .clip(RoundedCornerShape(99.dp))
-                                        .clickable(enabled = pageNum != null) {
-                                            if (pageNum != null) {
-                                                onCitationClick(pageNum, citation.sourceName)
+                                        .clickable(enabled = firstPage != null) {
+                                            if (firstPage != null) {
+                                                onCitationClick(firstPage, src.ifBlank { null })
                                             }
                                         }
                                 ) {
@@ -1598,6 +2085,8 @@ private fun AssistantMessageBubble(
                                         text = label,
                                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                                         color = citationFg,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
                                         modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
                                     )
                                 }
@@ -1728,9 +2217,10 @@ private fun DarajaAiHistoryDialog(
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
         Surface(
-            color = palette.surface,
+            color = palette.surface.copy(alpha = 1f),
             shape = RoundedCornerShape(26.dp),
             border = BorderStroke(1.dp, palette.border),
+            shadowElevation = 12.dp,
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 20.dp)
@@ -1876,9 +2366,10 @@ private fun DarajaAiSettingsDialog(
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
         Surface(
-            color = palette.surface,
+            color = palette.surface.copy(alpha = 1f),
             shape = RoundedCornerShape(26.dp),
             border = BorderStroke(1.dp, palette.border),
+            shadowElevation = 12.dp,
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 20.dp)

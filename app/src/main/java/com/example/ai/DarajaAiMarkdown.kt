@@ -14,7 +14,10 @@ import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.LayoutDirection
 
 internal sealed class AiMarkdownBlock {
-    data class Heading(val rawText: String) : AiMarkdownBlock()
+    data class Heading(val level: Int, val rawText: String) : AiMarkdownBlock()
+    data class Blockquote(val rawText: String) : AiMarkdownBlock()
+    data object Divider : AiMarkdownBlock()
+    data class Table(val headers: List<String>, val rows: List<List<String>>) : AiMarkdownBlock()
     data class Bullet(val rawText: String) : AiMarkdownBlock()
     data class Numbered(val marker: String, val rawText: String) : AiMarkdownBlock()
     data class Paragraph(val rawText: String) : AiMarkdownBlock()
@@ -25,7 +28,10 @@ internal const val AI_CITATION_TAG = "daraja_ai_citation"
 
 private val BULLET_REGEX = Regex("""^\s*[-*•]\s+(.*)$""")
 private val NUMBERED_REGEX = Regex("""^\s*(\d+[.)])\s+(.*)$""")
-private val HEADING_REGEX = Regex("""^\s*#{1,6}\s+(.*)$""")
+private val HEADING_REGEX = Regex("""^\s*(#{1,6})\s+(.*)$""")
+private val BLOCKQUOTE_REGEX = Regex("""^\s*>\s?(.*)$""")
+private val DIVIDER_REGEX = Regex("""^\s*(?:[-*_]\s*){3,}$""")
+private val TABLE_SEPARATOR_REGEX = Regex("""^\s*\|?\s*:?-{2,}:?\s*(?:\|\s*:?-{2,}:?\s*)+\|?\s*$""")
 private val PURE_PRICE_REGEX = Regex("""^\s*\d{1,6}(?:[.,]\d{1,2})?\s*$""")
 private val MATH_OPERATOR_SPLIT_REGEX = Regex("""[\s+\-−×·÷/±=]""")
 private val CITATION_REGEX = Regex(
@@ -181,31 +187,113 @@ internal fun parseAiMarkdownBlocks(rawText: String): List<AiMarkdownBlock> {
     if (rawText.isEmpty()) return emptyList()
     val lines = rawText.replace("\r\n", "\n").split('\n')
     val blocks = mutableListOf<AiMarkdownBlock>()
-    for (line in lines) {
+    var i = 0
+    while (i < lines.size) {
+        val line = lines[i]
         if (line.isBlank()) {
             if (blocks.isNotEmpty() && blocks.last() !is AiMarkdownBlock.Blank) {
                 blocks.add(AiMarkdownBlock.Blank)
             }
+            i++
             continue
         }
+
+        // Markdown pipe table: consecutive lines containing '|' with a separator row or >= 2 pipe rows
+        if (looksLikePipeTableRow(line)) {
+            val tableLines = mutableListOf<String>()
+            var j = i
+            while (j < lines.size && (looksLikePipeTableRow(lines[j]) || TABLE_SEPARATOR_REGEX.matches(lines[j]))) {
+                tableLines.add(lines[j])
+                j++
+            }
+            val hasSeparator = tableLines.any { TABLE_SEPARATOR_REGEX.matches(it) }
+            if (hasSeparator || tableLines.size >= 2) {
+                val parsed = parseMarkdownTable(tableLines)
+                if (parsed != null) {
+                    blocks.add(parsed)
+                    i = j
+                    continue
+                }
+            }
+        }
+
+        // Horizontal divider: ---, ***, ___
+        if (DIVIDER_REGEX.matches(line)) {
+            if (blocks.lastOrNull() != AiMarkdownBlock.Divider) {
+                blocks.add(AiMarkdownBlock.Divider)
+            }
+            i++
+            continue
+        }
+
+        // Blockquote: merge consecutive '>' lines into one tinted callout block
+        val quoteMatch = BLOCKQUOTE_REGEX.matchEntire(line)
+        if (quoteMatch != null) {
+            val quoteParts = mutableListOf<String>()
+            var j = i
+            while (j < lines.size) {
+                val qm = BLOCKQUOTE_REGEX.matchEntire(lines[j]) ?: break
+                val cleaned = qm.groupValues[1]
+                    .trim()
+                    .removePrefix("<")
+                    .removeSuffix(">")
+                    .trim()
+                if (cleaned.isNotEmpty()) quoteParts.add(cleaned)
+                j++
+            }
+            if (quoteParts.isNotEmpty()) {
+                blocks.add(AiMarkdownBlock.Blockquote(quoteParts.joinToString("\n")))
+            }
+            i = j
+            continue
+        }
+
         val heading = HEADING_REGEX.matchEntire(line)
         if (heading != null) {
-            blocks.add(AiMarkdownBlock.Heading(heading.groupValues[1]))
+            blocks.add(AiMarkdownBlock.Heading(heading.groupValues[1].length, heading.groupValues[2]))
+            i++
             continue
         }
         val numbered = NUMBERED_REGEX.matchEntire(line)
         if (numbered != null) {
             blocks.add(AiMarkdownBlock.Numbered(numbered.groupValues[1], numbered.groupValues[2]))
+            i++
             continue
         }
         val bullet = BULLET_REGEX.matchEntire(line)
         if (bullet != null) {
             blocks.add(AiMarkdownBlock.Bullet(bullet.groupValues[1]))
+            i++
             continue
         }
         blocks.add(AiMarkdownBlock.Paragraph(line))
+        i++
     }
     return blocks
+}
+
+private fun looksLikePipeTableRow(line: String): Boolean {
+    val t = line.trim()
+    if (t.isEmpty() || !t.contains('|')) return false
+    // Avoid mistaking single prose lines or inline math like |x| for a table
+    val pipeCount = t.count { it == '|' }
+    return (t.startsWith('|') && pipeCount >= 2) || pipeCount >= 2
+}
+
+private fun parseMarkdownTable(tableLines: List<String>): AiMarkdownBlock.Table? {
+    val nonSep = tableLines.filterNot { TABLE_SEPARATOR_REGEX.matches(it) }
+    if (nonSep.isEmpty()) return null
+    val parsedRows = nonSep.map { raw ->
+        raw.trim()
+            .removePrefix("|")
+            .removeSuffix("|")
+            .split('|')
+            .map { it.trim() }
+    }.filter { row -> row.any { it.isNotEmpty() } }
+    if (parsedRows.isEmpty()) return null
+    val headers = parsedRows.first()
+    val dataRows = parsedRows.drop(1)
+    return AiMarkdownBlock.Table(headers = headers, rows = dataRows)
 }
 
 /**
