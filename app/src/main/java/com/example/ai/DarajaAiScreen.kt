@@ -77,6 +77,7 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -91,6 +92,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -98,6 +100,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -635,29 +638,36 @@ fun DarajaAiScreen(
 
                     Spacer(modifier = Modifier.height(6.dp))
                     quickPrompts.forEach { suggestion ->
-                        DarajaGlassCard(
-                            cornerRadius = 18.dp,
-                            contentPadding = 14.dp,
-                            borderColorOverride = palette.green.copy(alpha = 0.2f),
-                            onClick = { sendPrompt(suggestion) },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        val suggestionIsRtl = isRtlText(suggestion, prefs.language)
+                        CompositionLocalProvider(LocalLayoutDirection provides layoutDirectionFor(suggestionIsRtl)) {
+                            DarajaGlassCard(
+                                cornerRadius = 18.dp,
+                                contentPadding = 14.dp,
+                                borderColorOverride = palette.green.copy(alpha = 0.2f),
+                                onClick = { sendPrompt(suggestion) },
+                                modifier = Modifier.fillMaxWidth()
                             ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.AutoAwesome,
-                                    contentDescription = null,
-                                    tint = palette.green,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Text(
-                                    text = suggestion,
-                                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                                    color = palette.ink,
-                                    modifier = Modifier.weight(1f)
-                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.AutoAwesome,
+                                        contentDescription = null,
+                                        tint = palette.green,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Text(
+                                        text = suggestion,
+                                        style = MaterialTheme.typography.bodyMedium.copy(
+                                            fontWeight = FontWeight.Medium,
+                                            textDirection = textDirectionFor(suggestionIsRtl),
+                                            textAlign = TextAlign.Start
+                                        ),
+                                        color = palette.ink,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
                             }
                         }
                     }
@@ -673,7 +683,10 @@ fun DarajaAiScreen(
                 ) {
                     items(messages, key = { it.id }) { msg ->
                         if (msg.role == DarajaAiRole.USER) {
-                            UserMessageBubble(text = msg.content)
+                            UserMessageBubble(
+                                text = msg.content,
+                                fallbackLanguage = prefs.language
+                            )
                         } else {
                             val previousUserText = remember(messages, msg.id) {
                                 val idx = messages.indexOfFirst { it.id == msg.id }
@@ -683,6 +696,7 @@ fun DarajaAiScreen(
                             AssistantMessageBubble(
                                 message = msg,
                                 appLang = appLang,
+                                fallbackLanguage = prefs.language,
                                 onCopy = {
                                     copyToClipboard(context, msg.content, appLang)
                                 },
@@ -713,34 +727,46 @@ fun DarajaAiScreen(
                     verticalAlignment = Alignment.Bottom,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    OutlinedTextField(
-                        value = composerText,
-                        onValueChange = { composerText = it },
-                        placeholder = {
-                            Text(
-                                text = when (appLang) {
-                                    AppLanguage.ARABIC -> "اكتب سؤالك الدراسي..."
-                                    AppLanguage.FRENCH -> "Posez votre question..."
-                                    AppLanguage.ENGLISH -> "Ask your study question..."
-                                },
-                                color = palette.muted,
-                                style = MaterialTheme.typography.bodyMedium
-                            )
-                        },
-                        maxLines = 4,
-                        shape = RoundedCornerShape(20.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = palette.green,
-                            unfocusedBorderColor = palette.border,
-                            focusedContainerColor = palette.surface2,
-                            unfocusedContainerColor = palette.surface2,
-                            focusedTextColor = palette.ink,
-                            unfocusedTextColor = palette.ink
-                        ),
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("ai_composer_input")
-                    )
+                    val composerIsRtl = remember(composerText, prefs.language) {
+                        isRtlText(composerText, prefs.language)
+                    }
+                    CompositionLocalProvider(LocalLayoutDirection provides layoutDirectionFor(composerIsRtl)) {
+                        OutlinedTextField(
+                            value = composerText,
+                            onValueChange = { composerText = it },
+                            textStyle = MaterialTheme.typography.bodyMedium.copy(
+                                textDirection = textDirectionFor(composerIsRtl),
+                                textAlign = TextAlign.Start
+                            ),
+                            placeholder = {
+                                Text(
+                                    text = when (appLang) {
+                                        AppLanguage.ARABIC -> "اكتب سؤالك الدراسي..."
+                                        AppLanguage.FRENCH -> "Posez votre question..."
+                                        AppLanguage.ENGLISH -> "Ask your study question..."
+                                    },
+                                    color = palette.muted,
+                                    style = MaterialTheme.typography.bodyMedium.copy(
+                                        textDirection = textDirectionFor(composerIsRtl),
+                                        textAlign = TextAlign.Start
+                                    )
+                                )
+                            },
+                            maxLines = 4,
+                            shape = RoundedCornerShape(20.dp),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = palette.green,
+                                unfocusedBorderColor = palette.border,
+                                focusedContainerColor = palette.surface2,
+                                unfocusedContainerColor = palette.surface2,
+                                focusedTextColor = palette.ink,
+                                unfocusedTextColor = palette.ink
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("ai_composer_input")
+                        )
+                    }
 
                     if (isStreaming) {
                         Box(
@@ -828,8 +854,12 @@ fun DarajaAiScreen(
 }
 
 @Composable
-private fun UserMessageBubble(text: String) {
+private fun UserMessageBubble(
+    text: String,
+    fallbackLanguage: DarajaAiLanguage
+) {
     val palette = LocalDarajaPalette.current
+    val isRtl = remember(text, fallbackLanguage) { isRtlText(text, fallbackLanguage) }
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.End
@@ -844,12 +874,17 @@ private fun UserMessageBubble(text: String) {
             ),
             modifier = Modifier.widthIn(max = 300.dp)
         ) {
-            Text(
-                text = text,
-                style = MaterialTheme.typography.bodyMedium,
-                color = Color.White,
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
-            )
+            CompositionLocalProvider(LocalLayoutDirection provides layoutDirectionFor(isRtl)) {
+                Text(
+                    text = text,
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        textDirection = textDirectionFor(isRtl),
+                        textAlign = TextAlign.Start
+                    ),
+                    color = Color.White,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                )
+            }
         }
     }
 }
@@ -858,11 +893,26 @@ private fun UserMessageBubble(text: String) {
 private fun AssistantMessageBubble(
     message: DarajaAiMessage,
     appLang: AppLanguage,
+    fallbackLanguage: DarajaAiLanguage,
     onCopy: () -> Unit,
     onRetry: () -> Unit,
     onOpenSettings: () -> Unit
 ) {
     val palette = LocalDarajaPalette.current
+    val appLayoutDirection = LocalLayoutDirection.current
+    val codeBg = if (palette.isDark) Color(0xFF1A3A2E) else Color(0xFFE2EFE9)
+    val codeFg = if (palette.isDark) Color(0xFF6EE7B7) else Color(0xFF0A4A31)
+
+    val messageIsRtl = remember(message.content, fallbackLanguage) {
+        isRtlText(message.content, fallbackLanguage)
+    }
+    val blocks = remember(message.content) {
+        parseAiMarkdownBlocks(message.content)
+    }
+    val lastContentBlockIdx = remember(blocks) {
+        blocks.indexOfLast { it !is AiMarkdownBlock.Blank }
+    }
+
     val pulseAlpha by rememberInfiniteTransition(label = "ai_cursor").animateFloat(
         initialValue = 0.25f,
         targetValue = 1f,
@@ -886,7 +936,7 @@ private fun AssistantMessageBubble(
                 bottomEnd = 20.dp
             ),
             border = BorderStroke(1.dp, if (message.error != null) palette.danger.copy(alpha = 0.4f) else palette.border),
-            modifier = Modifier.widthIn(max = 320.dp)
+            modifier = Modifier.widthIn(max = 324.dp)
         ) {
             Column(
                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
@@ -894,11 +944,125 @@ private fun AssistantMessageBubble(
             ) {
                 when {
                     message.content.isNotEmpty() -> {
-                        Text(
-                            text = if (message.isStreaming) "${message.content} ▍" else message.content,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = palette.ink
-                        )
+                        CompositionLocalProvider(LocalLayoutDirection provides layoutDirectionFor(messageIsRtl)) {
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                blocks.forEachIndexed { idx, block ->
+                                    val cursor = if (message.isStreaming && idx == lastContentBlockIdx) " ▍" else null
+                                    when (block) {
+                                        AiMarkdownBlock.Blank -> {
+                                            Spacer(modifier = Modifier.height(4.dp))
+                                        }
+                                        is AiMarkdownBlock.Heading -> {
+                                            val blockIsRtl = isRtlText(block.rawText, fallbackLanguage)
+                                            CompositionLocalProvider(
+                                                LocalLayoutDirection provides layoutDirectionFor(blockIsRtl)
+                                            ) {
+                                                val formatted = remember(block.rawText, codeBg, codeFg, cursor) {
+                                                    formatAiInlineMarkdown(block.rawText, codeBg, codeFg, cursor)
+                                                }
+                                                Text(
+                                                    text = formatted,
+                                                    style = MaterialTheme.typography.bodyMedium.copy(
+                                                        fontWeight = FontWeight.ExtraBold,
+                                                        textDirection = textDirectionFor(blockIsRtl),
+                                                        textAlign = TextAlign.Start
+                                                    ),
+                                                    color = palette.ink,
+                                                    modifier = Modifier.fillMaxWidth()
+                                                )
+                                            }
+                                        }
+                                        is AiMarkdownBlock.Bullet -> {
+                                            val blockIsRtl = isRtlText(block.rawText, fallbackLanguage)
+                                            CompositionLocalProvider(
+                                                LocalLayoutDirection provides layoutDirectionFor(blockIsRtl)
+                                            ) {
+                                                val formatted = remember(block.rawText, codeBg, codeFg, cursor) {
+                                                    formatAiInlineMarkdown(block.rawText, codeBg, codeFg, cursor)
+                                                }
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    verticalAlignment = Alignment.Top,
+                                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                                ) {
+                                                    Text(
+                                                        text = "•",
+                                                        style = MaterialTheme.typography.bodyMedium.copy(
+                                                            fontWeight = FontWeight.Bold
+                                                        ),
+                                                        color = palette.green
+                                                    )
+                                                    Text(
+                                                        text = formatted,
+                                                        style = MaterialTheme.typography.bodyMedium.copy(
+                                                            textDirection = textDirectionFor(blockIsRtl),
+                                                            textAlign = TextAlign.Start
+                                                        ),
+                                                        color = palette.ink,
+                                                        modifier = Modifier.weight(1f)
+                                                    )
+                                                }
+                                            }
+                                        }
+                                        is AiMarkdownBlock.Numbered -> {
+                                            val blockIsRtl = isRtlText(block.rawText, fallbackLanguage)
+                                            CompositionLocalProvider(
+                                                LocalLayoutDirection provides layoutDirectionFor(blockIsRtl)
+                                            ) {
+                                                val formatted = remember(block.rawText, codeBg, codeFg, cursor) {
+                                                    formatAiInlineMarkdown(block.rawText, codeBg, codeFg, cursor)
+                                                }
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    verticalAlignment = Alignment.Top,
+                                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                                ) {
+                                                    Text(
+                                                        text = block.marker,
+                                                        style = MaterialTheme.typography.bodyMedium.copy(
+                                                            fontWeight = FontWeight.Bold,
+                                                            textDirection = TextDirection.Ltr
+                                                        ),
+                                                        color = palette.green
+                                                    )
+                                                    Text(
+                                                        text = formatted,
+                                                        style = MaterialTheme.typography.bodyMedium.copy(
+                                                            textDirection = textDirectionFor(blockIsRtl),
+                                                            textAlign = TextAlign.Start
+                                                        ),
+                                                        color = palette.ink,
+                                                        modifier = Modifier.weight(1f)
+                                                    )
+                                                }
+                                            }
+                                        }
+                                        is AiMarkdownBlock.Paragraph -> {
+                                            val blockIsRtl = isRtlText(block.rawText, fallbackLanguage)
+                                            CompositionLocalProvider(
+                                                LocalLayoutDirection provides layoutDirectionFor(blockIsRtl)
+                                            ) {
+                                                val formatted = remember(block.rawText, codeBg, codeFg, cursor) {
+                                                    formatAiInlineMarkdown(block.rawText, codeBg, codeFg, cursor)
+                                                }
+                                                Text(
+                                                    text = formatted,
+                                                    style = MaterialTheme.typography.bodyMedium.copy(
+                                                        textDirection = textDirectionFor(blockIsRtl),
+                                                        textAlign = TextAlign.Start
+                                                    ),
+                                                    color = palette.ink,
+                                                    modifier = Modifier.fillMaxWidth()
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
                     message.isStreaming -> {
                         Row(
@@ -1019,33 +1183,37 @@ private fun AssistantMessageBubble(
                     enter = fadeIn(),
                     exit = fadeOut()
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End
-                    ) {
+                    CompositionLocalProvider(LocalLayoutDirection provides appLayoutDirection) {
                         Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
                             modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable { onCopy() }
-                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                                .fillMaxWidth()
+                                .padding(top = 2.dp),
+                            horizontalArrangement = Arrangement.End
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.ContentCopy,
-                                contentDescription = null,
-                                tint = palette.muted,
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Text(
-                                text = when (appLang) {
-                                    AppLanguage.ARABIC -> "نسخ"
-                                    AppLanguage.FRENCH -> "Copier"
-                                    AppLanguage.ENGLISH -> "Copy"
-                                },
-                                style = MaterialTheme.typography.labelSmall,
-                                color = palette.muted
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable { onCopy() }
+                                    .padding(horizontal = 8.dp, vertical = 3.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.ContentCopy,
+                                    contentDescription = null,
+                                    tint = palette.muted,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Text(
+                                    text = when (appLang) {
+                                        AppLanguage.ARABIC -> "نسخ"
+                                        AppLanguage.FRENCH -> "Copier"
+                                        AppLanguage.ENGLISH -> "Copy"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = palette.muted
+                                )
+                            }
                         }
                     }
                 }
