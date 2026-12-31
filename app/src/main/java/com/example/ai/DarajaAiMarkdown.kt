@@ -2,12 +2,15 @@ package com.example.ai
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.LayoutDirection
 
 internal sealed class AiMarkdownBlock {
@@ -18,9 +21,118 @@ internal sealed class AiMarkdownBlock {
     data object Blank : AiMarkdownBlock()
 }
 
+internal const val AI_CITATION_TAG = "daraja_ai_citation"
+
 private val BULLET_REGEX = Regex("""^\s*[-*•]\s+(.*)$""")
 private val NUMBERED_REGEX = Regex("""^\s*(\d+[.)])\s+(.*)$""")
 private val HEADING_REGEX = Regex("""^\s*#{1,6}\s+(.*)$""")
+private val PURE_PRICE_REGEX = Regex("""^\s*\d{1,6}(?:[.,]\d{1,2})?\s*$""")
+private val MATH_OPERATOR_SPLIT_REGEX = Regex("""[\s+\-−×·÷/±=]""")
+private val CITATION_REGEX = Regex(
+    """\[\s*(?:p\.?|page|ص\.?|صفحة|صفحه)\s*([0-9\u0660-\u0669]{1,3})\s*]""",
+    RegexOption.IGNORE_CASE
+)
+
+internal fun normalizeCitationDigits(raw: String): String = buildString(raw.length) {
+    for (ch in raw) {
+        if (ch in '\u0660'..'\u0669') {
+            append(('0' + (ch - '\u0660')))
+        } else {
+            append(ch)
+        }
+    }
+}
+
+internal fun extractCitedPages(text: String): List<Int> {
+    if (text.isEmpty()) return emptyList()
+    return CITATION_REGEX.findAll(text)
+        .mapNotNull { normalizeCitationDigits(it.groupValues[1]).toIntOrNull() }
+        .filter { it in 1..999 }
+        .distinct()
+        .sorted()
+        .toList()
+}
+
+private val LATEX_SYMBOLS = mapOf(
+    "times" to "×",
+    "cdot" to "·",
+    "div" to "÷",
+    "pm" to "±",
+    "mp" to "∓",
+    "infty" to "∞",
+    "leq" to "≤",
+    "le" to "≤",
+    "geq" to "≥",
+    "ge" to "≥",
+    "neq" to "≠",
+    "ne" to "≠",
+    "approx" to "≈",
+    "equiv" to "≡",
+    "in" to "∈",
+    "notin" to "∉",
+    "subset" to "⊂",
+    "forall" to "∀",
+    "exists" to "∃",
+    "emptyset" to "∅",
+    "to" to "→",
+    "rightarrow" to "→",
+    "leftarrow" to "←",
+    "Rightarrow" to "⇒",
+    "Leftarrow" to "⇐",
+    "Leftrightarrow" to "⇔",
+    "iff" to "⇔",
+    "sum" to "∑",
+    "prod" to "∏",
+    "int" to "∫",
+    "partial" to "∂",
+    "nabla" to "∇",
+    "ldots" to "…",
+    "cdots" to "…",
+    "dots" to "…",
+    // Greek letters
+    "alpha" to "α",
+    "beta" to "β",
+    "gamma" to "γ",
+    "delta" to "δ",
+    "epsilon" to "ε",
+    "varepsilon" to "ε",
+    "theta" to "θ",
+    "lambda" to "λ",
+    "mu" to "μ",
+    "pi" to "π",
+    "rho" to "ρ",
+    "sigma" to "σ",
+    "phi" to "φ",
+    "varphi" to "φ",
+    "omega" to "ω",
+    "Delta" to "Δ",
+    "Omega" to "Ω",
+    "Sigma" to "Σ"
+)
+
+private val LATEX_FUNCTIONS = setOf(
+    "lim", "sin", "cos", "tan", "cot", "sec", "csc",
+    "arcsin", "arccos", "arctan", "sinh", "cosh", "tanh",
+    "ln", "log", "exp", "det", "max", "min", "sup", "inf"
+)
+
+private val LATEX_WRAPPER_COMMANDS = setOf("text", "mathrm", "textbf", "mathbf", "mathit")
+private val LATEX_IGNORED_COMMANDS = setOf("left", "right", "big", "Big", "bigg", "Bigg")
+
+private val SUPERSCRIPT_MAP = mapOf(
+    '0' to '⁰', '1' to '¹', '2' to '²', '3' to '³', '4' to '⁴',
+    '5' to '⁵', '6' to '⁶', '7' to '⁷', '8' to '⁸', '9' to '⁹',
+    '+' to '⁺', '-' to '⁻', '−' to '⁻', '=' to '⁼',
+    '(' to '⁽', ')' to '⁾', 'n' to 'ⁿ', 'i' to 'ⁱ', 'x' to 'ˣ'
+)
+
+private val SUBSCRIPT_MAP = mapOf(
+    '0' to '₀', '1' to '₁', '2' to '₂', '3' to '₃', '4' to '₄',
+    '5' to '₅', '6' to '₆', '7' to '₇', '8' to '₈', '9' to '₉',
+    '+' to '₊', '-' to '₋', '−' to '₋', '=' to '₌',
+    '(' to '₍', ')' to '₎', 'n' to 'ₙ', 'i' to 'ᵢ', 'k' to 'ₖ',
+    'x' to 'ₓ', 'a' to 'ₐ', 'e' to 'ₑ', 'o' to 'ₒ'
+)
 
 private fun Char.isArabicScript(): Boolean =
     this in '\u0600'..'\u06FF' ||
@@ -30,48 +142,29 @@ private fun Char.isArabicScript(): Boolean =
         this in '\uFE70'..'\uFEFF'
 
 private fun Char.isLatinLetter(): Boolean =
-    this in 'A'..'Z' || this in 'a'..'z' || this in '\u00C0'..'\u024F'
+    this in 'A'..'Z' ||
+        this in 'a'..'z' ||
+        this in '\u00C0'..'\u00D6' ||
+        this in '\u00D8'..'\u00F6' ||
+        this in '\u00F8'..'\u00FF'
 
 /**
- * Determines whether a message or paragraph should render RTL.
- * - Pure Latin (FR/EN) text always returns false (LTR), even inside an Arabic app locale.
- * - Pure Arabic/Darja text always returns true (RTL).
- * - Mixed Arabic + French/English scientific terms returns true when [fallbackLanguage] is AR/DZ_DARJA
- *   (or when Arabic appears first / dominates).
+ * Deterministic per-block direction detection:
+ * - Any Arabic-script character -> true (`Rtl` + `ContentOrRtl`), keeping mixed lines right-aligned.
+ * - Else any Latin letter -> false (`Ltr` + `Ltr`), preventing pure FR/EN bullets from flipping right.
+ * - Neither Arabic nor Latin (pure numbers/symbols/emojis) -> falls back to [fallbackLanguage].
  */
 internal fun isRtlText(
     text: String,
     fallbackLanguage: DarajaAiLanguage
 ): Boolean {
-    var arabicCount = 0
-    var latinCount = 0
-    var firstStrongIsArabic: Boolean? = null
-
+    var hasLatin = false
     for (ch in text) {
-        when {
-            ch.isArabicScript() -> {
-                arabicCount++
-                if (firstStrongIsArabic == null) firstStrongIsArabic = true
-            }
-            ch.isLatinLetter() -> {
-                latinCount++
-                if (firstStrongIsArabic == null) firstStrongIsArabic = false
-            }
-        }
+        if (ch.isArabicScript()) return true
+        if (ch.isLatinLetter()) hasLatin = true
     }
-
-    return when {
-        arabicCount == 0 && latinCount > 0 -> false
-        latinCount == 0 && arabicCount > 0 -> true
-        arabicCount > 0 && latinCount > 0 -> {
-            if (fallbackLanguage == DarajaAiLanguage.AR || fallbackLanguage == DarajaAiLanguage.DZ_DARJA) {
-                true
-            } else {
-                firstStrongIsArabic == true || arabicCount > latinCount
-            }
-        }
-        else -> fallbackLanguage == DarajaAiLanguage.AR || fallbackLanguage == DarajaAiLanguage.DZ_DARJA
-    }
+    if (hasLatin) return false
+    return fallbackLanguage == DarajaAiLanguage.AR || fallbackLanguage == DarajaAiLanguage.DZ_DARJA
 }
 
 internal fun layoutDirectionFor(isRtl: Boolean): LayoutDirection =
@@ -116,10 +209,11 @@ internal fun parseAiMarkdownBlocks(rawText: String): List<AiMarkdownBlock> {
 }
 
 /**
- * Crash-safe, zero-dependency inline Markdown formatter supporting:
+ * Crash-safe, zero-dependency inline Markdown & LaTeX formatter supporting:
+ * - `` `inline code` `` (monospace + subtle tinted background; skips math normalization inside)
+ * - `$$...$$`, `\[...\]`, `\(...\)`, and `$...$` (converted to clean Unicode math; ignores prices)
  * - `**bold**`
- * - `*italic*` (without breaking bold markers or math expressions like `2 * 3`)
- * - `` `inline code` `` (monospace + subtle tinted background)
+ * - `*italic*` (without breaking bold markers or intraword math like `2*3`)
  *
  * Partial/unclosed markers during live SSE streaming render safely as plain text.
  */
@@ -127,12 +221,103 @@ internal fun formatAiInlineMarkdown(
     raw: String,
     codeBg: Color,
     codeFg: Color,
-    trailingCursor: String? = null
+    trailingCursor: String? = null,
+    mathFg: Color = Color.Unspecified,
+    citationBg: Color = Color.Unspecified,
+    citationFg: Color = Color.Unspecified,
+    onCitationClick: ((Int) -> Unit)? = null
 ): AnnotatedString = buildAnnotatedString {
-    appendInlineMarkdownRange(raw, 0, raw.length, codeBg, codeFg)
+    appendInlineMarkdownRange(
+        text = raw,
+        start = 0,
+        end = raw.length,
+        codeBg = codeBg,
+        codeFg = codeFg,
+        mathFg = mathFg,
+        citationBg = citationBg,
+        citationFg = citationFg,
+        onCitationClick = onCitationClick
+    )
     if (!trailingCursor.isNullOrEmpty()) {
         append(trailingCursor)
     }
+}
+
+private data class MatchedMathSpan(
+    val contentStart: Int,
+    val contentEnd: Int,
+    val nextIndex: Int
+)
+
+private fun tryMatchMathSpan(text: String, i: Int, end: Int): MatchedMathSpan? {
+    val ch = text[i]
+    val prevIsEscaped = i > 0 && text[i - 1] == '\\'
+
+    // Display math: $$...$$
+    if (!prevIsEscaped && ch == '$' && i + 1 < end && text[i + 1] == '$') {
+        var close = i + 2
+        while (close + 1 < end) {
+            if (text[close] == '$' && text[close + 1] == '$' && text[close - 1] != '\\') {
+                if (close > i + 2) {
+                    return MatchedMathSpan(i + 2, close, close + 2)
+                }
+                return null
+            }
+            close++
+        }
+        return null
+    }
+
+    // Inline math: \[...\]
+    if (ch == '\\' && i + 1 < end && text[i + 1] == '[') {
+        var close = i + 2
+        while (close + 1 < end) {
+            if (text[close] == '\\' && text[close + 1] == ']') {
+                if (close > i + 2) {
+                    return MatchedMathSpan(i + 2, close, close + 2)
+                }
+                return null
+            }
+            close++
+        }
+        return null
+    }
+
+    // Inline math: \(...\)
+    if (ch == '\\' && i + 1 < end && text[i + 1] == '(') {
+        var close = i + 2
+        while (close + 1 < end) {
+            if (text[close] == '\\' && text[close + 1] == ')') {
+                if (close > i + 2) {
+                    return MatchedMathSpan(i + 2, close, close + 2)
+                }
+                return null
+            }
+            close++
+        }
+        return null
+    }
+
+    // Inline math: $...$ (guarded against currency like "$5", "$10", "$5 and $10", "$19.99$")
+    if (!prevIsEscaped && ch == '$' && i + 1 < end) {
+        val next = text[i + 1]
+        if (next.isWhitespace() || next == '$') return null
+        var close = i + 1
+        while (close < end) {
+            if (text[close] == '`' || text[close] == '\n') return null
+            if (text[close] == '$' && text[close - 1] != '\\') {
+                val prev = text[close - 1]
+                val nextAfterCloseIsDigit = close + 1 < end && text[close + 1].isDigit()
+                if (prev.isWhitespace() || nextAfterCloseIsDigit) return null
+                val inner = text.substring(i + 1, close)
+                if (inner.isBlank() || PURE_PRICE_REGEX.matches(inner)) return null
+                return MatchedMathSpan(i + 1, close, close + 1)
+            }
+            close++
+        }
+    }
+
+    return null
 }
 
 private fun AnnotatedString.Builder.appendInlineMarkdownRange(
@@ -140,13 +325,17 @@ private fun AnnotatedString.Builder.appendInlineMarkdownRange(
     start: Int,
     end: Int,
     codeBg: Color,
-    codeFg: Color
+    codeFg: Color,
+    mathFg: Color,
+    citationBg: Color,
+    citationFg: Color,
+    onCitationClick: ((Int) -> Unit)?
 ) {
     var i = start
     while (i < end) {
         val ch = text[i]
 
-        // 1. Inline code: `...`
+        // 1. Inline code: `...` (strictly untouched by citation, math, or markdown rules)
         if (ch == '`') {
             val closeIdx = text.indexOf('`', startIndex = i + 1)
             if (closeIdx in (i + 2) until end) {
@@ -169,12 +358,69 @@ private fun AnnotatedString.Builder.appendInlineMarkdownRange(
             continue
         }
 
-        // 2. Bold: **...**
+        // 2. Page citations: [p. X], [ص. X], [Page X], [صفحة X] (safe on unclosed '[' during streaming)
+        if (ch == '[') {
+            val match = CITATION_REGEX.matchAt(text, i)
+            if (match != null && match.range.last < end) {
+                val pageNum = normalizeCitationDigits(match.groupValues[1]).toIntOrNull()
+                if (pageNum != null && pageNum in 1..999) {
+                    val label = match.value
+                    val effectiveStyle = SpanStyle(
+                        color = if (citationFg != Color.Unspecified) citationFg else codeFg,
+                        background = if (citationBg != Color.Unspecified) citationBg else codeBg,
+                        fontWeight = FontWeight.Bold
+                    )
+                    if (onCitationClick != null) {
+                        val link = LinkAnnotation.Clickable(
+                            tag = "$AI_CITATION_TAG:$pageNum",
+                            styles = TextLinkStyles(style = effectiveStyle),
+                            linkInteractionListener = { onCitationClick(pageNum) }
+                        )
+                        withLink(link) {
+                            append(label)
+                        }
+                    } else {
+                        val spanStart = length
+                        append(label)
+                        addStyle(effectiveStyle, spanStart, length)
+                    }
+                    i = match.range.last + 1
+                    continue
+                }
+            }
+        }
+
+        // 3. LaTeX / math spans: $$...$$, \[...\], \(...\), $...$
+        if (ch == '$' || ch == '\\') {
+            val match = tryMatchMathSpan(text, i, end)
+            if (match != null) {
+                val rawMath = text.substring(match.contentStart, match.contentEnd)
+                val renderedMath = convertLatexToUnicode(rawMath).trim()
+                if (renderedMath.isNotEmpty()) {
+                    val spanStart = length
+                    append(renderedMath)
+                    addStyle(
+                        style = SpanStyle(
+                            fontFamily = FontFamily.Serif,
+                            color = mathFg
+                        ),
+                        start = spanStart,
+                        end = length
+                    )
+                }
+                i = match.nextIndex
+                continue
+            }
+        }
+
+        // 4. Bold: **...**
         if (ch == '*' && i + 1 < end && text[i + 1] == '*') {
             val closeIdx = findClosingDoubleStar(text, i + 2, end)
             if (closeIdx > i + 2) {
                 val spanStart = length
-                appendInlineMarkdownRange(text, i + 2, closeIdx, codeBg, codeFg)
+                appendInlineMarkdownRange(
+                    text, i + 2, closeIdx, codeBg, codeFg, mathFg, citationBg, citationFg, onCitationClick
+                )
                 addStyle(
                     style = SpanStyle(fontWeight = FontWeight.Bold),
                     start = spanStart,
@@ -183,19 +429,20 @@ private fun AnnotatedString.Builder.appendInlineMarkdownRange(
                 i = closeIdx + 2
                 continue
             }
-            // Unclosed/partial trailing ** during SSE streaming -> emit literally, never crash
             append("**")
             i += 2
             continue
         }
 
-        // 3. Italic: *...* (must not be adjacent to whitespace inside, part of **, or intraword math like 2*3)
+        // 5. Italic: *...* (must not be adjacent to whitespace inside, part of **, or intraword math like 2*3)
         val prevIsAlnum = i > start && text[i - 1].isLetterOrDigit()
         if (ch == '*' && !prevIsAlnum && i + 1 < end && !text[i + 1].isWhitespace() && text[i + 1] != '*') {
             val closeIdx = findClosingSingleStar(text, i + 1, end)
             if (closeIdx > i + 1) {
                 val spanStart = length
-                appendInlineMarkdownRange(text, i + 1, closeIdx, codeBg, codeFg)
+                appendInlineMarkdownRange(
+                    text, i + 1, closeIdx, codeBg, codeFg, mathFg, citationBg, citationFg, onCitationClick
+                )
                 addStyle(
                     style = SpanStyle(fontStyle = FontStyle.Italic),
                     start = spanStart,
@@ -211,6 +458,205 @@ private fun AnnotatedString.Builder.appendInlineMarkdownRange(
 
         append(ch)
         i++
+    }
+}
+
+/**
+ * Converts common inline/display LaTeX expressions into clean, readable Unicode math.
+ * Crash-safe on incomplete/malformed expressions during live SSE streaming.
+ */
+internal fun convertLatexToUnicode(input: String): String {
+    val sb = StringBuilder(input.length)
+    var i = 0
+    val n = input.length
+
+    while (i < n) {
+        val ch = input[i]
+
+        if (ch == '\\') {
+            if (i + 1 >= n) break
+            val next = input[i + 1]
+            // Escaped literal punctuation/braces
+            if (!next.isLetter()) {
+                when (next) {
+                    '{', '}', '$', '%', '&', '_' -> sb.append(next)
+                    ' ', ',', ';', ':' -> sb.append(' ')
+                    '\\' -> sb.append(' ')
+                    else -> sb.append(next)
+                }
+                i += 2
+                continue
+            }
+
+            var cmdEnd = i + 1
+            while (cmdEnd < n && input[cmdEnd].isLetter()) cmdEnd++
+            val cmd = input.substring(i + 1, cmdEnd)
+
+            when {
+                cmd in LATEX_IGNORED_COMMANDS -> {
+                    i = cmdEnd
+                    // Drop optional delimiter sizing artifacts cleanly while keeping brackets/parens
+                }
+                cmd == "frac" || cmd == "dfrac" || cmd == "tfrac" -> {
+                    val numGroup = readBraceGroup(input, skipSpaces(input, cmdEnd))
+                    val denGroup = numGroup?.let { readBraceGroup(input, skipSpaces(input, it.second)) }
+                    if (numGroup != null && denGroup != null) {
+                        val numText = convertLatexToUnicode(numGroup.first).trim()
+                        val denText = convertLatexToUnicode(denGroup.first).trim()
+                        sb.append(wrapFractionPart(numText))
+                        sb.append('/')
+                        sb.append(wrapFractionPart(denText))
+                        i = denGroup.second
+                    } else {
+                        sb.append(cmd)
+                        i = cmdEnd
+                    }
+                }
+                cmd == "sqrt" -> {
+                    var cursor = skipSpaces(input, cmdEnd)
+                    var rootIndex: String? = null
+                    if (cursor < n && input[cursor] == '[') {
+                        val closeBracket = input.indexOf(']', cursor + 1)
+                        if (closeBracket > cursor + 1) {
+                            rootIndex = convertLatexToUnicode(input.substring(cursor + 1, closeBracket)).trim()
+                            cursor = skipSpaces(input, closeBracket + 1)
+                        }
+                    }
+                    val radicandGroup = readBraceGroup(input, cursor)
+                    if (radicandGroup != null) {
+                        val inner = convertLatexToUnicode(radicandGroup.first).trim()
+                        if (rootIndex != null) {
+                            sb.append(toSuperscriptOrFallback(rootIndex, wrapFallback = false))
+                        }
+                        sb.append("√(").append(inner).append(')')
+                        i = radicandGroup.second
+                    } else {
+                        sb.append('√')
+                        i = cmdEnd
+                    }
+                }
+                cmd in LATEX_WRAPPER_COMMANDS -> {
+                    val group = readBraceGroup(input, skipSpaces(input, cmdEnd))
+                    if (group != null) {
+                        sb.append(convertLatexToUnicode(group.first))
+                        i = group.second
+                    } else {
+                        i = cmdEnd
+                    }
+                }
+                cmd in LATEX_SYMBOLS -> {
+                    sb.append(LATEX_SYMBOLS[cmd])
+                    i = cmdEnd
+                }
+                cmd in LATEX_FUNCTIONS -> {
+                    sb.append(cmd)
+                    i = cmdEnd
+                }
+                else -> {
+                    // Unknown command: strip leading backslash for cleaner readability
+                    sb.append(cmd)
+                    i = cmdEnd
+                }
+            }
+            continue
+        }
+
+        if (ch == '^' || ch == '_') {
+            val isSup = ch == '^'
+            val cursor = skipSpaces(input, i + 1)
+            val braced = readBraceGroup(input, cursor)
+            if (braced != null) {
+                val inner = convertLatexToUnicode(braced.first).trim()
+                sb.append(
+                    if (isSup) toSuperscriptOrFallback(inner, wrapFallback = true)
+                    else toSubscriptOrFallback(inner)
+                )
+                i = braced.second
+                continue
+            }
+            if (cursor < n) {
+                val single = input[cursor].toString()
+                sb.append(
+                    if (isSup) toSuperscriptOrFallback(single, wrapFallback = false)
+                    else toSubscriptOrFallback(single)
+                )
+                i = cursor + 1
+                continue
+            }
+            i++
+            continue
+        }
+
+        if (ch == '{' || ch == '}') {
+            // Strip grouping braces inside matched math spans
+            i++
+            continue
+        }
+
+        sb.append(ch)
+        i++
+    }
+
+    return sb.toString().replace(Regex(""" {2,}"""), " ")
+}
+
+private fun skipSpaces(text: String, from: Int): Int {
+    var idx = from
+    while (idx < text.length && text[idx].isWhitespace()) idx++
+    return idx
+}
+
+private fun readBraceGroup(text: String, start: Int): Pair<String, Int>? {
+    if (start >= text.length || text[start] != '{') return null
+    var depth = 0
+    var idx = start
+    while (idx < text.length) {
+        val c = text[idx]
+        if (c == '\\' && idx + 1 < text.length) {
+            idx += 2
+            continue
+        }
+        if (c == '{') depth++
+        else if (c == '}') {
+            depth--
+            if (depth == 0) {
+                return text.substring(start + 1, idx) to (idx + 1)
+            }
+        }
+        idx++
+    }
+    return null
+}
+
+private fun wrapFractionPart(part: String): String {
+    if (part.isEmpty()) return ""
+    val alreadyWrapped = part.startsWith('(') && part.endsWith(')')
+    return if (!alreadyWrapped && MATH_OPERATOR_SPLIT_REGEX.containsMatchIn(part)) {
+        "($part)"
+    } else {
+        part
+    }
+}
+
+private fun toSuperscriptOrFallback(raw: String, wrapFallback: Boolean): String {
+    if (raw.isEmpty()) return ""
+    val mapped = raw.map { SUPERSCRIPT_MAP[it] }
+    return if (mapped.all { it != null }) {
+        mapped.filterNotNull().joinToString("")
+    } else if (wrapFallback && raw.length > 1) {
+        "^($raw)"
+    } else {
+        "^$raw"
+    }
+}
+
+private fun toSubscriptOrFallback(raw: String): String {
+    if (raw.isEmpty()) return ""
+    val mapped = raw.map { SUBSCRIPT_MAP[it] }
+    return if (mapped.all { it != null }) {
+        mapped.filterNotNull().joinToString("")
+    } else {
+        "_$raw"
     }
 }
 
@@ -248,7 +694,6 @@ private fun findClosingSingleStar(text: String, from: Int, end: Int): Int {
             val prevIsStar = idx - 1 >= from && text[idx - 1] == '*'
             val nextIsAlnum = idx + 1 < end && text[idx + 1].isLetterOrDigit()
             if (nextIsStar) {
-                // Skip over nested **...** safely
                 val innerClose = findClosingDoubleStar(text, idx + 2, end)
                 if (innerClose > idx + 2) {
                     idx = innerClose + 2

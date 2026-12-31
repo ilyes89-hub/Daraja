@@ -5,16 +5,24 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
+import java.io.InputStream
 
 /**
- * Atomic local JSON persistence for Daraja AI threads & messages under `context.filesDir/daraja_ai/`.
+ * Atomic local JSON & document persistence for Daraja AI under `context.filesDir/daraja_ai/`.
+ * Study documents (PDF/TXT copies and extracted pages) live inside `filesDir/daraja_ai/docs/`.
  * Non-sensitive UI preferences (language, preserveScientificTerms, transportMode) live in `daraja_app_prefs`.
  */
 object DarajaAiStore {
     private const val DIR_NAME = "daraja_ai"
+    private const val DOCS_DIR_NAME = "docs"
     private const val THREADS_FILE = "threads.json"
+    private const val DOCS_INDEX_FILE = "docs_index.json"
     private const val MAX_THREADS = 50
     private const val MAX_MESSAGES_PER_THREAD = 200
+
+    const val MAX_SAVED_DOCS = 10
+    const val MAX_DOC_BYTES = 20L * 1024L * 1024L // 20 MB
+    const val MAX_PDF_PAGES = 80
 
     private const val PREFS_NAME = "daraja_app_prefs"
     private const val KEY_LANG = "daraja_ai_lang"
@@ -24,8 +32,23 @@ object DarajaAiStore {
     private fun storeDir(context: Context): File =
         File(context.applicationContext.filesDir, DIR_NAME)
 
+    internal fun docsDir(context: Context): File =
+        File(storeDir(context), DOCS_DIR_NAME)
+
     private fun threadsFile(context: Context): File =
         File(storeDir(context), THREADS_FILE)
+
+    private fun docsIndexFile(context: Context): File =
+        File(storeDir(context), DOCS_INDEX_FILE)
+
+    private fun docJsonFile(context: Context, docId: String): File =
+        File(docsDir(context), "$docId.json")
+
+    private fun isSafeFileName(name: String): Boolean =
+        name.isNotBlank() &&
+            !name.contains('/') &&
+            !name.contains('\\') &&
+            !name.contains("..")
 
     fun loadPreferences(context: Context): DarajaAiPreferences {
         val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -45,6 +68,26 @@ object DarajaAiStore {
             .apply()
     }
 
+    private fun writeAtomicBytes(target: File, bytes: ByteArray): Boolean {
+        val parent = target.parentFile ?: return false
+        if (!parent.exists() && !parent.mkdirs()) return false
+        val temp = File(parent, "${target.name}.tmp")
+        return runCatching {
+            FileOutputStream(temp).use { fos ->
+                fos.write(bytes)
+                fos.fd.sync()
+            }
+            if (!temp.renameTo(target)) {
+                target.writeBytes(bytes)
+                temp.delete()
+            }
+            true
+        }.getOrElse {
+            runCatching { temp.delete() }
+            false
+        }
+    }
+
     fun loadThreads(context: Context): List<DarajaAiThread> {
         val file = threadsFile(context)
         if (!file.exists()) return emptyList()
@@ -59,6 +102,7 @@ object DarajaAiStore {
                 val title = obj.optString("title").ifBlank { "محادثة جديدة" }
                 val createdAt = obj.optLong("createdAtMs", System.currentTimeMillis())
                 val updatedAt = obj.optLong("updatedAtMs", createdAt)
+                val attachedDocId = obj.optString("attachedDocId", "").takeIf { it.isNotBlank() }
                 val msgArr = obj.optJSONArray("messages") ?: JSONArray()
                 val messages = mutableListOf<DarajaAiMessage>()
                 for (j in 0 until msgArr.length()) {
@@ -104,7 +148,8 @@ object DarajaAiStore {
                         title = title,
                         createdAtMs = createdAt,
                         updatedAtMs = updatedAt,
-                        messages = messages
+                        messages = messages,
+                        attachedDocId = attachedDocId
                     )
                 )
             }
@@ -114,9 +159,6 @@ object DarajaAiStore {
 
     @Synchronized
     fun saveThreads(context: Context, threads: List<DarajaAiThread>) {
-        val dir = storeDir(context)
-        if (!dir.exists() && !dir.mkdirs()) return
-
         val bounded = threads
             .sortedByDescending { it.updatedAtMs }
             .take(MAX_THREADS)
@@ -163,26 +205,15 @@ object DarajaAiStore {
                     put("title", thread.title)
                     put("createdAtMs", thread.createdAtMs)
                     put("updatedAtMs", thread.updatedAtMs)
+                    if (!thread.attachedDocId.isNullOrBlank()) {
+                        put("attachedDocId", thread.attachedDocId)
+                    }
                     put("messages", msgArr)
                 }
             )
         }
 
-        val target = threadsFile(context)
-        val temp = File(dir, "$THREADS_FILE.tmp")
-        runCatching {
-            val bytes = arr.toString().toByteArray(Charsets.UTF_8)
-            FileOutputStream(temp).use { fos ->
-                fos.write(bytes)
-                fos.fd.sync()
-            }
-            if (!temp.renameTo(target)) {
-                target.writeBytes(bytes)
-                temp.delete()
-            }
-        }.onFailure {
-            runCatching { temp.delete() }
-        }
+        writeAtomicBytes(threadsFile(context), arr.toString().toByteArray(Charsets.UTF_8))
     }
 
     fun deleteThread(context: Context, threadId: String): List<DarajaAiThread> {
@@ -191,8 +222,190 @@ object DarajaAiStore {
         return remaining
     }
 
+    // --- Study Documents Persistence (filesDir/daraja_ai/docs/) ---
+
+    fun copyDocumentStream(
+        context: Context,
+        docId: String,
+        extension: String,
+        inputStreamProvider: () -> InputStream?,
+        maxBytes: Long = MAX_DOC_BYTES
+    ): Pair<String, Long>? {
+        if (!isSafeFileName(docId)) return null
+        val safeExt = extension.trim().lowercase().filter { it.isLetterOrDigit() }.ifBlank { "bin" }
+        val fileName = "$docId.$safeExt"
+        val dir = docsDir(context)
+        if (!dir.exists() && !dir.mkdirs()) return null
+        val target = File(dir, fileName)
+        val temp = File(dir, "$fileName.tmp")
+        return try {
+            val stream = inputStreamProvider() ?: return null
+            var total = 0L
+            stream.use { input ->
+                FileOutputStream(temp).use { fos ->
+                    val buf = ByteArray(16 * 1024)
+                    while (true) {
+                        val read = input.read(buf)
+                        if (read <= 0) break
+                        total += read
+                        if (total > maxBytes) {
+                            throw IllegalStateException("FILE_TOO_LARGE")
+                        }
+                        fos.write(buf, 0, read)
+                    }
+                    fos.fd.sync()
+                }
+            }
+            if (total <= 0L) {
+                temp.delete()
+                return null
+            }
+            if (!temp.renameTo(target)) {
+                temp.copyTo(target, overwrite = true)
+                temp.delete()
+            }
+            fileName to total
+        } catch (e: IllegalStateException) {
+            runCatching { temp.delete() }
+            if (e.message == "FILE_TOO_LARGE") throw e
+            null
+        } catch (_: Exception) {
+            runCatching { temp.delete() }
+            null
+        }
+    }
+
+    fun resolveDocumentFile(context: Context, doc: DarajaAiDocument): File? {
+        val name = doc.fileName ?: return null
+        if (!isSafeFileName(name)) return null
+        val file = File(docsDir(context), name)
+        return if (file.exists() && file.isFile) file else null
+    }
+
+    fun loadDocuments(context: Context): List<DarajaAiDocument> {
+        val index = docsIndexFile(context)
+        if (!index.exists()) return emptyList()
+        return runCatching {
+            val raw = index.readText(Charsets.UTF_8).trim()
+            if (raw.isEmpty() || !raw.startsWith("[")) return@runCatching emptyList()
+            val arr = JSONArray(raw)
+            val docs = mutableListOf<DarajaAiDocument>()
+            for (i in 0 until arr.length()) {
+                val id = arr.optString(i, "").trim()
+                if (!isSafeFileName(id)) continue
+                loadDocumentById(context, id)?.let { docs.add(it) }
+            }
+            docs.sortedByDescending { it.createdAtMs }
+        }.getOrDefault(emptyList())
+    }
+
+    fun loadDocumentById(context: Context, docId: String): DarajaAiDocument? {
+        if (!isSafeFileName(docId)) return null
+        val file = docJsonFile(context, docId)
+        if (!file.exists()) return null
+        return runCatching {
+            val obj = JSONObject(file.readText(Charsets.UTF_8))
+            val id = obj.optString("id", "").takeIf { isSafeFileName(it) } ?: return@runCatching null
+            val pagesArr = obj.optJSONArray("pages") ?: JSONArray()
+            val pages = mutableListOf<DarajaAiDocPage>()
+            for (i in 0 until pagesArr.length()) {
+                val pObj = pagesArr.optJSONObject(i) ?: continue
+                val num = pObj.optInt("pageNumber", i + 1).coerceAtLeast(1)
+                val text = pObj.optString("text", "")
+                pages.add(DarajaAiDocPage(pageNumber = num, text = text))
+            }
+            DarajaAiDocument(
+                id = id,
+                title = obj.optString("title", "Document").ifBlank { "Document" },
+                type = DarajaAiDocType.fromCode(obj.optString("type", "")),
+                pageCount = obj.optInt("pageCount", pages.size.coerceAtLeast(1)).coerceAtLeast(1),
+                fileName = obj.optString("fileName", "").takeIf { isSafeFileName(it) },
+                fileSizeBytes = obj.optLong("fileSizeBytes", 0L).coerceAtLeast(0L),
+                isScannedOrUnreadable = obj.optBoolean("isScannedOrUnreadable", false),
+                isPageCountTruncated = obj.optBoolean("isPageCountTruncated", false),
+                createdAtMs = obj.optLong("createdAtMs", System.currentTimeMillis()),
+                pages = pages
+            )
+        }.getOrNull()
+    }
+
+    @Synchronized
+    fun saveDocument(context: Context, doc: DarajaAiDocument): Boolean {
+        if (!isSafeFileName(doc.id)) return false
+        val pagesArr = JSONArray()
+        for (p in doc.pages) {
+            pagesArr.put(
+                JSONObject().apply {
+                    put("pageNumber", p.pageNumber)
+                    put("text", p.text)
+                }
+            )
+        }
+        val obj = JSONObject().apply {
+            put("id", doc.id)
+            put("title", doc.title)
+            put("type", doc.type.code)
+            put("pageCount", doc.pageCount)
+            if (doc.fileName != null) put("fileName", doc.fileName)
+            put("fileSizeBytes", doc.fileSizeBytes)
+            put("isScannedOrUnreadable", doc.isScannedOrUnreadable)
+            put("isPageCountTruncated", doc.isPageCountTruncated)
+            put("createdAtMs", doc.createdAtMs)
+            put("pages", pagesArr)
+        }
+        if (!writeAtomicBytes(docJsonFile(context, doc.id), obj.toString().toByteArray(Charsets.UTF_8))) {
+            return false
+        }
+
+        val ids = loadDocIndexIds(context).toMutableList()
+        ids.remove(doc.id)
+        ids.add(0, doc.id)
+        saveDocIndexIds(context, ids.take(MAX_SAVED_DOCS))
+        return true
+    }
+
+    @Synchronized
+    fun deleteDocument(context: Context, docId: String): List<DarajaAiDocument> {
+        if (isSafeFileName(docId)) {
+            val existing = loadDocumentById(context, docId)
+            existing?.fileName?.takeIf { isSafeFileName(it) }?.let { rawName ->
+                runCatching { File(docsDir(context), rawName).delete() }
+            }
+            runCatching { docJsonFile(context, docId).delete() }
+            val updatedIds = loadDocIndexIds(context).filterNot { it == docId }
+            saveDocIndexIds(context, updatedIds)
+        }
+        return loadDocuments(context)
+    }
+
+    fun deleteRawDocFile(context: Context, fileName: String?) {
+        if (fileName == null || !isSafeFileName(fileName)) return
+        runCatching { File(docsDir(context), fileName).delete() }
+    }
+
+    private fun loadDocIndexIds(context: Context): List<String> {
+        val index = docsIndexFile(context)
+        if (!index.exists()) return emptyList()
+        return runCatching {
+            val arr = JSONArray(index.readText(Charsets.UTF_8))
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val id = arr.optString(i, "").trim()
+                    if (isSafeFileName(id)) add(id)
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    private fun saveDocIndexIds(context: Context, ids: List<String>) {
+        val arr = JSONArray()
+        ids.forEach { arr.put(it) }
+        writeAtomicBytes(docsIndexFile(context), arr.toString().toByteArray(Charsets.UTF_8))
+    }
+
     /**
-     * Clears all persisted Daraja AI conversations and the anonymous quota deviceId on logout.
+     * Clears all persisted Daraja AI conversations, saved study docs (PDF/TXT copies & extracted pages),
+     * and the anonymous quota deviceId on logout.
      * Note: optional encrypted BYOK key in EncryptedAcademicCache is cleared automatically by
      * `EncryptedAcademicCache.wipeAllSessionAndAcademicData()`.
      */

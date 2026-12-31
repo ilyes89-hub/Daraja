@@ -5,6 +5,8 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -48,19 +50,23 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AttachFile
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Key
+import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -143,9 +149,17 @@ fun DarajaAiScreen(
     var activeStreamJob by remember { mutableStateOf<Job?>(null) }
     var showHistoryDialog by remember { mutableStateOf(false) }
     var showSettingsDialog by remember { mutableStateOf(false) }
+    var savedDocs by remember { mutableStateOf(DarajaAiStore.loadDocuments(context)) }
+    var isImportingDoc by remember { mutableStateOf(false) }
+    var showDocsDialog by remember { mutableStateOf(false) }
+    var showPasteTextDialog by remember { mutableStateOf(false) }
+    var previewTarget by remember { mutableStateOf<Pair<DarajaAiDocument, Int>?>(null) }
 
     val listState = rememberLazyListState()
     val activeThread = threads.firstOrNull { it.id == activeThreadId } ?: threads.firstOrNull()
+    val activeDoc = remember(savedDocs, activeThread?.attachedDocId) {
+        activeThread?.attachedDocId?.let { id -> savedDocs.firstOrNull { it.id == id } }
+    }
     val messages = activeThread?.messages.orEmpty()
     val isStreaming = activeStreamJob?.isActive == true || messages.any { it.isStreaming }
 
@@ -170,6 +184,80 @@ fun DarajaAiScreen(
     fun updatePrefs(next: DarajaAiPreferences) {
         prefs = next
         DarajaAiStore.savePreferences(context, next)
+    }
+
+    fun attachDocToActiveThread(docId: String?) {
+        val targetId = activeThreadId
+        val updated = threads.map { t ->
+            if (t.id == targetId) t.copy(attachedDocId = docId, updatedAtMs = System.currentTimeMillis())
+            else t
+        }
+        persistThreads(updated)
+    }
+
+    fun handleImportResult(result: DocumentImportResult) {
+        when (result) {
+            is DocumentImportResult.Success -> {
+                savedDocs = DarajaAiStore.loadDocuments(context)
+                attachDocToActiveThread(result.document.id)
+                showDocsDialog = false
+                showPasteTextDialog = false
+                val msg = if (result.document.isScannedOrUnreadable) {
+                    when (appLang) {
+                        AppLanguage.ARABIC -> "تم حفظ الملف، لكنه يبدو ممسوحاً ضوئياً (صور فقط)."
+                        AppLanguage.FRENCH -> "Fichier ajouté, mais il semble scanné (images uniquement)."
+                        AppLanguage.ENGLISH -> "File saved, but it appears scanned/image-only."
+                    }
+                } else {
+                    when (appLang) {
+                        AppLanguage.ARABIC -> "تم إرفاق «${result.document.title}» (${result.document.pageCount} ص)"
+                        AppLanguage.FRENCH -> "« ${result.document.title} » joint (${result.document.pageCount} p.)"
+                        AppLanguage.ENGLISH -> "Attached \"${result.document.title}\" (${result.document.pageCount} p.)"
+                    }
+                }
+                Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+            }
+            is DocumentImportResult.Error -> {
+                Toast.makeText(context, result.error.localizedMessage(appLang), Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    val openDocLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri == null || isImportingDoc) return@rememberLauncherForActivityResult
+        isImportingDoc = true
+        scope.launch {
+            try {
+                val res = DarajaAiDocumentProcessor.importFromUri(
+                    context = context,
+                    uri = uri,
+                    existingCount = savedDocs.size
+                )
+                handleImportResult(res)
+            } finally {
+                isImportingDoc = false
+            }
+        }
+    }
+
+    fun openCitationPage(pageNum: Int, preferredSourceName: String?) {
+        val targetDoc = when {
+            activeDoc != null && (preferredSourceName.isNullOrBlank() || activeDoc.title == preferredSourceName) -> activeDoc
+            !preferredSourceName.isNullOrBlank() -> savedDocs.firstOrNull { it.title == preferredSourceName } ?: activeDoc
+            else -> activeDoc ?: savedDocs.firstOrNull()
+        }
+        if (targetDoc != null) {
+            previewTarget = targetDoc to pageNum.coerceIn(1, targetDoc.pageCount.coerceAtLeast(1))
+        } else {
+            val msg = when (appLang) {
+                AppLanguage.ARABIC -> "المستند المرجعي غير موجود حالياً."
+                AppLanguage.FRENCH -> "Le document source n'est plus disponible."
+                AppLanguage.ENGLISH -> "Source document is no longer available."
+            }
+            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+        }
     }
 
     fun stopStreaming() {
@@ -208,6 +296,21 @@ fun DarajaAiScreen(
             if (activeThreadId == threadId) {
                 activeThreadId = remaining.first().id
             }
+        }
+    }
+
+    fun deleteDocument(doc: DarajaAiDocument) {
+        savedDocs = DarajaAiStore.deleteDocument(context, doc.id)
+        if (previewTarget?.first?.id == doc.id) {
+            previewTarget = null
+        }
+        val affected = threads.any { it.attachedDocId == doc.id }
+        if (affected) {
+            persistThreads(
+                threads.map { t ->
+                    if (t.attachedDocId == doc.id) t.copy(attachedDocId = null) else t
+                }
+            )
         }
     }
 
@@ -265,6 +368,25 @@ fun DarajaAiScreen(
         }
         persistThreads(initialUpdated)
 
+        val attachedDocSnapshot = currentThread.attachedDocId?.let { id ->
+            savedDocs.firstOrNull { it.id == id }
+        }
+        val groundedContext = if (attachedDocSnapshot != null && !attachedDocSnapshot.isScannedOrUnreadable) {
+            val relevantChunks = DarajaAiRag.retrieveRelevantChunks(attachedDocSnapshot, cleanPrompt)
+            if (relevantChunks.isNotEmpty()) {
+                val docBlock = DarajaAiRag.buildGroundedDocumentBlock(
+                    doc = attachedDocSnapshot,
+                    chunks = relevantChunks,
+                    language = prefs.language
+                )
+                if (academicContext.isNotBlank()) "$docBlock\n\n---\n\n$academicContext" else docBlock
+            } else {
+                academicContext
+            }
+        } else {
+            academicContext
+        }
+
         val byokKey = if (prefs.transportMode == DarajaAiTransportMode.BYOK) {
             encryptedCache.getAiByokApiKey()
         } else null
@@ -277,7 +399,7 @@ fun DarajaAiScreen(
                 DarajaAiTransport.streamChat(
                     context = context,
                     messages = historyForRequest,
-                    academicContext = academicContext,
+                    academicContext = groundedContext,
                     preferences = prefs,
                     byokApiKey = byokKey
                 ).collect { event ->
@@ -304,6 +426,13 @@ fun DarajaAiScreen(
                 }
             } finally {
                 val finalContent = buffer.toString()
+                val extractedCitations = if (attachedDocSnapshot != null && !attachedDocSnapshot.isScannedOrUnreadable) {
+                    extractCitedPages(finalContent)
+                        .filter { it in 1..attachedDocSnapshot.pageCount.coerceAtLeast(1) }
+                        .map { page -> DarajaAiCitation(sourceName = attachedDocSnapshot.title, pageNumber = page) }
+                } else {
+                    emptyList()
+                }
                 val finalized = threads.map { t ->
                     if (t.id != targetThreadId) t
                     else t.copy(
@@ -312,6 +441,7 @@ fun DarajaAiScreen(
                             if (m.id == assistantId) {
                                 m.copy(
                                     content = finalContent,
+                                    citations = extractedCitations,
                                     isStreaming = false,
                                     error = finishedWithError
                                 )
@@ -341,6 +471,9 @@ fun DarajaAiScreen(
 
     BackHandler {
         when {
+            previewTarget != null -> previewTarget = null
+            showPasteTextDialog -> showPasteTextDialog = false
+            showDocsDialog -> showDocsDialog = false
             showHistoryDialog -> showHistoryDialog = false
             showSettingsDialog -> showSettingsDialog = false
             else -> {
@@ -705,7 +838,10 @@ fun DarajaAiScreen(
                                         sendPrompt(previousUserText, retryReplaceAssistantId = msg.id)
                                     }
                                 },
-                                onOpenSettings = { showSettingsDialog = true }
+                                onOpenSettings = { showSettingsDialog = true },
+                                onCitationClick = { pageNum, srcName ->
+                                    openCitationPage(pageNum, srcName)
+                                }
                             )
                         }
                     }
@@ -720,93 +856,387 @@ fun DarajaAiScreen(
                 shadowElevation = 6.dp,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.Bottom,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    val composerIsRtl = remember(composerText, prefs.language) {
-                        isRtlText(composerText, prefs.language)
-                    }
-                    CompositionLocalProvider(LocalLayoutDirection provides layoutDirectionFor(composerIsRtl)) {
-                        OutlinedTextField(
-                            value = composerText,
-                            onValueChange = { composerText = it },
-                            textStyle = MaterialTheme.typography.bodyMedium.copy(
-                                textDirection = textDirectionFor(composerIsRtl),
-                                textAlign = TextAlign.Start
-                            ),
-                            placeholder = {
-                                Text(
-                                    text = when (appLang) {
-                                        AppLanguage.ARABIC -> "اكتب سؤالك الدراسي..."
-                                        AppLanguage.FRENCH -> "Posez votre question..."
-                                        AppLanguage.ENGLISH -> "Ask your study question..."
-                                    },
-                                    color = palette.muted,
-                                    style = MaterialTheme.typography.bodyMedium.copy(
-                                        textDirection = textDirectionFor(composerIsRtl),
-                                        textAlign = TextAlign.Start
-                                    )
-                                )
-                            },
-                            maxLines = 4,
-                            shape = RoundedCornerShape(20.dp),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = palette.green,
-                                unfocusedBorderColor = palette.border,
-                                focusedContainerColor = palette.surface2,
-                                unfocusedContainerColor = palette.surface2,
-                                focusedTextColor = palette.ink,
-                                unfocusedTextColor = palette.ink
-                            ),
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("ai_composer_input")
-                        )
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    // Active Document Pill / Scanned PDF Notice
+                    if (activeDoc != null) {
+                        if (activeDoc.isScannedOrUnreadable) {
+                            Surface(
+                                color = palette.dangerSoft,
+                                shape = RoundedCornerShape(14.dp),
+                                border = BorderStroke(1.dp, palette.danger.copy(alpha = 0.35f)),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = 12.dp, end = 12.dp, top = 10.dp)
+                                    .testTag("ai_scanned_doc_banner")
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.WarningAmber,
+                                            contentDescription = null,
+                                            tint = palette.danger,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = activeDoc.title,
+                                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                                color = palette.ink,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Text(
+                                                text = when (appLang) {
+                                                    AppLanguage.ARABIC -> "هذا الملف يبدو ممسوحاً ضوئياً (صور فقط). الصق نص الدرس أو استخدم PDF نصياً."
+                                                    AppLanguage.FRENCH -> "Ce PDF semble scanné (images uniquement). Collez le texte ou utilisez un PDF textuel."
+                                                    AppLanguage.ENGLISH -> "This PDF appears scanned/image-only. Paste the lecture text or use a text-based PDF."
+                                                },
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = palette.danger
+                                            )
+                                        }
+                                        IconButton(
+                                            onClick = { attachDocToActiveThread(null) },
+                                            modifier = Modifier.size(28.dp)
+                                        ) {
+                                            Icon(
+                                                Icons.Rounded.Close,
+                                                contentDescription = null,
+                                                tint = palette.muted,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
+                                    }
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        TextButton(
+                                            onClick = { previewTarget = activeDoc to 1 },
+                                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                            modifier = Modifier.height(30.dp)
+                                        ) {
+                                            Text(
+                                                text = when (appLang) {
+                                                    AppLanguage.ARABIC -> "معاينة"
+                                                    AppLanguage.FRENCH -> "Aperçu"
+                                                    AppLanguage.ENGLISH -> "Preview"
+                                                },
+                                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                                color = palette.ink
+                                            )
+                                        }
+                                        TextButton(
+                                            onClick = { showPasteTextDialog = true },
+                                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                            modifier = Modifier.height(30.dp)
+                                        ) {
+                                            Text(
+                                                text = when (appLang) {
+                                                    AppLanguage.ARABIC -> "لصق نص الدرس"
+                                                    AppLanguage.FRENCH -> "Coller le texte"
+                                                    AppLanguage.ENGLISH -> "Paste text"
+                                                },
+                                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                                color = palette.green
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        } else {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = 12.dp, end = 12.dp, top = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Surface(
+                                    color = palette.greenSoft,
+                                    shape = RoundedCornerShape(99.dp),
+                                    border = BorderStroke(1.dp, palette.green.copy(alpha = 0.35f)),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(99.dp))
+                                        .clickable { previewTarget = activeDoc to 1 }
+                                        .testTag("ai_active_doc_pill")
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = if (activeDoc.type == DarajaAiDocType.PDF) {
+                                                Icons.Rounded.PictureAsPdf
+                                            } else {
+                                                Icons.Rounded.Description
+                                            },
+                                            contentDescription = null,
+                                            tint = palette.green,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Text(
+                                            text = activeDoc.title,
+                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                            color = palette.ink,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f, fill = false)
+                                        )
+                                        Text(
+                                            text = "${activeDoc.pageCount}p",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = palette.green
+                                        )
+                                        Icon(
+                                            imageVector = Icons.Rounded.Close,
+                                            contentDescription = null,
+                                            tint = palette.muted,
+                                            modifier = Modifier
+                                                .size(16.dp)
+                                                .clip(CircleShape)
+                                                .clickable { attachDocToActiveThread(null) }
+                                        )
+                                    }
+                                }
+
+                                Surface(
+                                    color = palette.green,
+                                    shape = RoundedCornerShape(99.dp),
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(99.dp))
+                                        .darajaTactile(
+                                            enabled = !isStreaming,
+                                            onClick = {
+                                                sendPrompt(DarajaAiRag.buildSmartSummaryPrompt(activeDoc, prefs.language))
+                                            }
+                                        )
+                                        .testTag("ai_smart_summary_chip")
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.AutoAwesome,
+                                            contentDescription = null,
+                                            tint = Color.White,
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                        Text(
+                                            text = when (appLang) {
+                                                AppLanguage.ARABIC -> "ملخص ذكي"
+                                                AppLanguage.FRENCH -> "Résumé"
+                                                AppLanguage.ENGLISH -> "Summary"
+                                            },
+                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                            color = Color.White,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
 
-                    if (isStreaming) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.Bottom,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        // Compact Study Docs / Attach PDF Button
                         Box(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier
                                 .size(48.dp)
                                 .clip(RoundedCornerShape(16.dp))
-                                .background(palette.danger)
-                                .darajaTactile(onClick = { stopStreaming() })
-                                .testTag("ai_stop_button")
+                                .background(if (activeDoc != null) palette.greenSoft else palette.surface2)
+                                .border(
+                                    1.dp,
+                                    if (activeDoc != null) palette.green.copy(alpha = 0.5f) else palette.border,
+                                    RoundedCornerShape(16.dp)
+                                )
+                                .darajaTactile(
+                                    enabled = !isImportingDoc,
+                                    onClick = { showDocsDialog = true }
+                                )
+                                .testTag("ai_attach_doc_button")
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Stop,
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(22.dp)
+                            if (isImportingDoc) {
+                                CircularProgressIndicator(
+                                    color = palette.green,
+                                    strokeWidth = 2.dp,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Rounded.AttachFile,
+                                    contentDescription = null,
+                                    tint = if (activeDoc != null) palette.green else palette.ink,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+
+                        val composerIsRtl = remember(composerText, prefs.language) {
+                            isRtlText(composerText, prefs.language)
+                        }
+                        CompositionLocalProvider(LocalLayoutDirection provides layoutDirectionFor(composerIsRtl)) {
+                            OutlinedTextField(
+                                value = composerText,
+                                onValueChange = { composerText = it },
+                                textStyle = MaterialTheme.typography.bodyMedium.copy(
+                                    textDirection = textDirectionFor(composerIsRtl),
+                                    textAlign = TextAlign.Start
+                                ),
+                                placeholder = {
+                                    Text(
+                                        text = when (appLang) {
+                                            AppLanguage.ARABIC -> if (activeDoc != null && !activeDoc.isScannedOrUnreadable) {
+                                                "اسأل عن هذا المستند..."
+                                            } else {
+                                                "اكتب سؤالك الدراسي..."
+                                            }
+                                            AppLanguage.FRENCH -> if (activeDoc != null && !activeDoc.isScannedOrUnreadable) {
+                                                "Question sur ce document..."
+                                            } else {
+                                                "Posez votre question..."
+                                            }
+                                            AppLanguage.ENGLISH -> if (activeDoc != null && !activeDoc.isScannedOrUnreadable) {
+                                                "Ask about this document..."
+                                            } else {
+                                                "Ask your study question..."
+                                            }
+                                        },
+                                        color = palette.muted,
+                                        style = MaterialTheme.typography.bodyMedium.copy(
+                                            textDirection = textDirectionFor(composerIsRtl),
+                                            textAlign = TextAlign.Start
+                                        )
+                                    )
+                                },
+                                maxLines = 4,
+                                shape = RoundedCornerShape(20.dp),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = palette.green,
+                                    unfocusedBorderColor = palette.border,
+                                    focusedContainerColor = palette.surface2,
+                                    unfocusedContainerColor = palette.surface2,
+                                    focusedTextColor = palette.ink,
+                                    unfocusedTextColor = palette.ink
+                                ),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("ai_composer_input")
                             )
                         }
-                    } else {
-                        val canSend = composerText.isNotBlank()
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier
-                                .size(48.dp)
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(if (canSend) palette.green else palette.greenSoft)
-                                .darajaTactile(enabled = canSend, onClick = { sendPrompt(composerText) })
-                                .testTag("ai_send_button")
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.Send,
-                                contentDescription = null,
-                                tint = if (canSend) Color.White else palette.muted,
-                                modifier = Modifier.size(20.dp)
-                            )
+
+                        if (isStreaming) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(palette.danger)
+                                    .darajaTactile(onClick = { stopStreaming() })
+                                    .testTag("ai_stop_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Stop,
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
+                        } else {
+                            val canSend = composerText.isNotBlank()
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(if (canSend) palette.green else palette.greenSoft)
+                                    .darajaTactile(enabled = canSend, onClick = { sendPrompt(composerText) })
+                                    .testTag("ai_send_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.Send,
+                                    contentDescription = null,
+                                    tint = if (canSend) Color.White else palette.muted,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
                         }
                     }
                 }
             }
         }
+    }
+
+    if (showDocsDialog) {
+        DarajaAiDocsManagerDialog(
+            documents = savedDocs,
+            activeDocId = activeDoc?.id,
+            appLang = appLang,
+            isImporting = isImportingDoc,
+            onDismiss = { showDocsDialog = false },
+            onPickFile = {
+                openDocLauncher.launch(arrayOf("application/pdf", "text/plain"))
+            },
+            onOpenPasteText = {
+                showDocsDialog = false
+                showPasteTextDialog = true
+            },
+            onSelectDoc = { doc ->
+                attachDocToActiveThread(doc.id)
+                showDocsDialog = false
+            },
+            onPreviewDoc = { doc, page ->
+                previewTarget = doc to page
+            },
+            onDeleteDoc = { doc -> deleteDocument(doc) }
+        )
+    }
+
+    if (showPasteTextDialog) {
+        DarajaAiPasteTextDialog(
+            appLang = appLang,
+            onDismiss = { showPasteTextDialog = false },
+            onSave = { title, rawText ->
+                isImportingDoc = true
+                scope.launch {
+                    try {
+                        val res = DarajaAiDocumentProcessor.importFromPastedText(
+                            context = context,
+                            title = title,
+                            rawText = rawText,
+                            existingCount = savedDocs.size
+                        )
+                        handleImportResult(res)
+                    } finally {
+                        isImportingDoc = false
+                    }
+                }
+            }
+        )
+    }
+
+    previewTarget?.let { (doc, initialPage) ->
+        DarajaAiPagePreviewDialog(
+            doc = doc,
+            initialPage = initialPage,
+            appLang = appLang,
+            fallbackLanguage = prefs.language,
+            onDismiss = { previewTarget = null }
+        )
     }
 
     if (showHistoryDialog) {
@@ -896,12 +1326,17 @@ private fun AssistantMessageBubble(
     fallbackLanguage: DarajaAiLanguage,
     onCopy: () -> Unit,
     onRetry: () -> Unit,
-    onOpenSettings: () -> Unit
+    onOpenSettings: () -> Unit,
+    onCitationClick: (pageNumber: Int, sourceName: String?) -> Unit
 ) {
     val palette = LocalDarajaPalette.current
     val appLayoutDirection = LocalLayoutDirection.current
     val codeBg = if (palette.isDark) Color(0xFF1A3A2E) else Color(0xFFE2EFE9)
     val codeFg = if (palette.isDark) Color(0xFF6EE7B7) else Color(0xFF0A4A31)
+    val mathFg = if (palette.isDark) Color(0xFF99F6E4) else Color(0xFF0B5D41)
+    val citationBg = if (palette.isDark) Color(0xFF0D4633) else Color(0xFFD5F3E6)
+    val citationFg = if (palette.isDark) Color(0xFF6EE7B7) else Color(0xFF065F46)
+    val defaultSourceName = message.citations.firstOrNull()?.sourceName
 
     val messageIsRtl = remember(message.content, fallbackLanguage) {
         isRtlText(message.content, fallbackLanguage)
@@ -960,8 +1395,19 @@ private fun AssistantMessageBubble(
                                             CompositionLocalProvider(
                                                 LocalLayoutDirection provides layoutDirectionFor(blockIsRtl)
                                             ) {
-                                                val formatted = remember(block.rawText, codeBg, codeFg, cursor) {
-                                                    formatAiInlineMarkdown(block.rawText, codeBg, codeFg, cursor)
+                                                val formatted = remember(
+                                                    block.rawText, codeBg, codeFg, mathFg, citationBg, citationFg, cursor, defaultSourceName
+                                                ) {
+                                                    formatAiInlineMarkdown(
+                                                        raw = block.rawText,
+                                                        codeBg = codeBg,
+                                                        codeFg = codeFg,
+                                                        trailingCursor = cursor,
+                                                        mathFg = mathFg,
+                                                        citationBg = citationBg,
+                                                        citationFg = citationFg,
+                                                        onCitationClick = { page -> onCitationClick(page, defaultSourceName) }
+                                                    )
                                                 }
                                                 Text(
                                                     text = formatted,
@@ -980,8 +1426,19 @@ private fun AssistantMessageBubble(
                                             CompositionLocalProvider(
                                                 LocalLayoutDirection provides layoutDirectionFor(blockIsRtl)
                                             ) {
-                                                val formatted = remember(block.rawText, codeBg, codeFg, cursor) {
-                                                    formatAiInlineMarkdown(block.rawText, codeBg, codeFg, cursor)
+                                                val formatted = remember(
+                                                    block.rawText, codeBg, codeFg, mathFg, citationBg, citationFg, cursor, defaultSourceName
+                                                ) {
+                                                    formatAiInlineMarkdown(
+                                                        raw = block.rawText,
+                                                        codeBg = codeBg,
+                                                        codeFg = codeFg,
+                                                        trailingCursor = cursor,
+                                                        mathFg = mathFg,
+                                                        citationBg = citationBg,
+                                                        citationFg = citationFg,
+                                                        onCitationClick = { page -> onCitationClick(page, defaultSourceName) }
+                                                    )
                                                 }
                                                 Row(
                                                     modifier = Modifier.fillMaxWidth(),
@@ -1012,8 +1469,19 @@ private fun AssistantMessageBubble(
                                             CompositionLocalProvider(
                                                 LocalLayoutDirection provides layoutDirectionFor(blockIsRtl)
                                             ) {
-                                                val formatted = remember(block.rawText, codeBg, codeFg, cursor) {
-                                                    formatAiInlineMarkdown(block.rawText, codeBg, codeFg, cursor)
+                                                val formatted = remember(
+                                                    block.rawText, codeBg, codeFg, mathFg, citationBg, citationFg, cursor, defaultSourceName
+                                                ) {
+                                                    formatAiInlineMarkdown(
+                                                        raw = block.rawText,
+                                                        codeBg = codeBg,
+                                                        codeFg = codeFg,
+                                                        trailingCursor = cursor,
+                                                        mathFg = mathFg,
+                                                        citationBg = citationBg,
+                                                        citationFg = citationFg,
+                                                        onCitationClick = { page -> onCitationClick(page, defaultSourceName) }
+                                                    )
                                                 }
                                                 Row(
                                                     modifier = Modifier.fillMaxWidth(),
@@ -1045,8 +1513,19 @@ private fun AssistantMessageBubble(
                                             CompositionLocalProvider(
                                                 LocalLayoutDirection provides layoutDirectionFor(blockIsRtl)
                                             ) {
-                                                val formatted = remember(block.rawText, codeBg, codeFg, cursor) {
-                                                    formatAiInlineMarkdown(block.rawText, codeBg, codeFg, cursor)
+                                                val formatted = remember(
+                                                    block.rawText, codeBg, codeFg, mathFg, citationBg, citationFg, cursor, defaultSourceName
+                                                ) {
+                                                    formatAiInlineMarkdown(
+                                                        raw = block.rawText,
+                                                        codeBg = codeBg,
+                                                        codeFg = codeFg,
+                                                        trailingCursor = cursor,
+                                                        mathFg = mathFg,
+                                                        citationBg = citationBg,
+                                                        citationFg = citationFg,
+                                                        onCitationClick = { page -> onCitationClick(page, defaultSourceName) }
+                                                    )
                                                 }
                                                 Text(
                                                     text = formatted,
@@ -1095,20 +1574,31 @@ private fun AssistantMessageBubble(
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         message.citations.forEach { citation ->
+                            val pageNum = citation.pageNumber
                             val label = listOfNotNull(
                                 citation.sourceName,
-                                citation.pageNumber?.let { "p.$it" }
+                                pageNum?.let {
+                                    if (appLang == AppLanguage.ARABIC) "ص. $it" else "p. $it"
+                                }
                             ).joinToString(" • ")
                             if (label.isNotBlank()) {
                                 Surface(
-                                    color = palette.greenSoft,
-                                    shape = RoundedCornerShape(99.dp)
+                                    color = citationBg,
+                                    shape = RoundedCornerShape(99.dp),
+                                    border = BorderStroke(1.dp, palette.green.copy(alpha = 0.28f)),
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(99.dp))
+                                        .clickable(enabled = pageNum != null) {
+                                            if (pageNum != null) {
+                                                onCitationClick(pageNum, citation.sourceName)
+                                            }
+                                        }
                                 ) {
                                     Text(
                                         text = label,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = palette.green,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = citationFg,
+                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
                                     )
                                 }
                             }

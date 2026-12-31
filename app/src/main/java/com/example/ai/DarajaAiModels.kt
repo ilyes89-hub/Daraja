@@ -97,12 +97,49 @@ data class DarajaAiMessage(
     val error: DarajaAiError? = null
 )
 
+enum class DarajaAiDocType(val code: String) {
+    PDF("pdf"),
+    TXT("txt"),
+    PASTED("pasted");
+
+    companion object {
+        fun fromCode(code: String?): DarajaAiDocType =
+            entries.firstOrNull { it.code.equals(code, ignoreCase = true) } ?: PDF
+    }
+}
+
+data class DarajaAiDocPage(
+    val pageNumber: Int, // 1-indexed
+    val text: String
+)
+
+data class DarajaAiDocument(
+    val id: String = UUID.randomUUID().toString(),
+    val title: String,
+    val type: DarajaAiDocType,
+    val pageCount: Int,
+    val fileName: String? = null, // Relative filename under filesDir/daraja_ai/docs/
+    val fileSizeBytes: Long = 0L,
+    val isScannedOrUnreadable: Boolean = false,
+    val isPageCountTruncated: Boolean = false,
+    val createdAtMs: Long = System.currentTimeMillis(),
+    val pages: List<DarajaAiDocPage> = emptyList()
+)
+
+data class DarajaAiDocChunk(
+    val docId: String,
+    val docTitle: String,
+    val pageNumber: Int,
+    val text: String
+)
+
 data class DarajaAiThread(
     val id: String = UUID.randomUUID().toString(),
     val title: String,
     val createdAtMs: Long = System.currentTimeMillis(),
     val updatedAtMs: Long = System.currentTimeMillis(),
-    val messages: List<DarajaAiMessage> = emptyList()
+    val messages: List<DarajaAiMessage> = emptyList(),
+    val attachedDocId: String? = null
 )
 
 data class DarajaAiPreferences(
