@@ -586,24 +586,10 @@ private fun DarajaAiEntryCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .size(54.dp)
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(
-                        Brush.linearGradient(
-                            listOf(palette.greenLight, palette.greenDark)
-                        )
-                    )
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.AutoAwesome,
-                    contentDescription = null,
-                    tint = Color.White,
-                    modifier = Modifier.size(26.dp)
-                )
-            }
+            com.example.ai.DarajaAiLogo(
+                size = 54.dp,
+                animate = true
+            )
 
             Column(
                 modifier = Modifier.weight(1f),

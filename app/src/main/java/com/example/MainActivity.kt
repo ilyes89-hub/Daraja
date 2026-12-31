@@ -337,12 +337,22 @@ fun DarajaRootApp(
     var hasAcceptedPrivacyOnboarding by remember {
         mutableStateOf(com.example.ui.screens.DarajaPrivacyPreferences.isAccepted(context))
     }
+    var hasSeenAiSpotlight by remember {
+        mutableStateOf(com.example.ai.DarajaAiSpotlightPreferences.hasSeenSpotlight(context))
+    }
     var onboardingReadyToShow by rememberSaveable { mutableStateOf(false) }
     var pendingDeepLinkTimetable by remember {
         mutableStateOf<List<com.example.timetable.CustomTimetableEntry>?>(null)
     }
     var notifGranted by remember {
         mutableStateOf(DarajaPermissionHelper.isNotificationGranted(context))
+    }
+
+    LaunchedEffect(uiState.activeSubScreen) {
+        if (uiState.activeSubScreen == DarajaSubScreen.AI_ASSISTANT && !hasSeenAiSpotlight) {
+            com.example.ai.DarajaAiSpotlightPreferences.markSpotlightSeen(context)
+            hasSeenAiSpotlight = true
+        }
     }
 
     // Detect upgrade on first launch after updating (never fires on fresh first-ever install)
@@ -1393,6 +1403,35 @@ fun DarajaRootApp(
                 initialUpdateState = silentUpdateResult,
                 autoCheckOnOpen = silentUpdateResult is UpdateCheckResult.Idle,
                 onDismiss = { showTopLevelUpdatesSheet = false }
+            )
+        }
+
+        // One-time Daraja AI feature spotlight popup (never interrupts login, onboarding, permissions, or updates)
+        if (!hasSeenAiSpotlight &&
+            uiState.isLoggedIn &&
+            !showSplash &&
+            !uiState.isAppLocked &&
+            hasAcceptedPrivacyOnboarding &&
+            !showEminhaPortal &&
+            !showPermissionOnboarding &&
+            permissionWizardFinished &&
+            !uiState.showBiometricOptInDialog &&
+            !showUpdateCelebrationDialog &&
+            !showTopLevelUpdatesSheet &&
+            uiState.activeSubScreen == DarajaSubScreen.NONE &&
+            selectedTab == DarajaTab.HOME
+        ) {
+            com.example.ai.DarajaAiSpotlightDialog(
+                appLang = uiState.language,
+                onTryNow = {
+                    com.example.ai.DarajaAiSpotlightPreferences.markSpotlightSeen(context)
+                    hasSeenAiSpotlight = true
+                    viewModel.openSubScreen(DarajaSubScreen.AI_ASSISTANT)
+                },
+                onLater = {
+                    com.example.ai.DarajaAiSpotlightPreferences.markSpotlightSeen(context)
+                    hasSeenAiSpotlight = true
+                }
             )
         }
 

@@ -183,11 +183,17 @@ object DarajaAiTransport {
             return@callbackFlow
         }
 
+        val proxyContext = buildString {
+            append(DarajaAiAppKnowledge.buildCompactIdentityContext(preferences))
+            if (academicContext.isNotBlank()) {
+                append("\n\n---\n\n")
+                append(academicContext)
+            }
+        }
+
         val payload = JSONObject().apply {
             put("messages", buildWireMessages(messages))
-            if (academicContext.isNotBlank()) {
-                put("context", academicContext)
-            }
+            put("context", proxyContext)
             put("lang", preferences.language.code)
             put("preserveScientificTerms", preferences.preserveScientificTerms)
             put("deviceId", deviceId)
@@ -506,23 +512,8 @@ object DarajaAiTransport {
     private fun buildByokSystemInstruction(
         preferences: DarajaAiPreferences,
         academicContext: String
-    ): String = buildString {
-        append("You are Daraja AI, a knowledgeable personal study tutor for Algerian university students. ")
-        when (preferences.language) {
-            DarajaAiLanguage.AR -> append("Reply clearly in Modern Standard Arabic. ")
-            DarajaAiLanguage.DZ_DARJA -> append("Reply naturally and clearly in Algerian Darija (using Arabic script) while remaining academic and respectful. ")
-            DarajaAiLanguage.FR -> append("Reply clearly in French. ")
-            DarajaAiLanguage.EN -> append("Reply clearly in English. ")
-        }
-        if (preferences.preserveScientificTerms) {
-            append("Keep technical and scientific terms exact in their original language (French or English) when clearer. ")
-        }
-        append("Never stall or refuse short prompts like \"اشرح لي\" / \"explique\" / \"explain\" — immediately give a clear, complete, thorough, well-structured explanation using all provided context. ")
-        append("Avoid Markdown pipe tables (| col | col |); prefer crisp headings and concise bullet lists for comfortable mobile reading. ")
-        append("Never invent missing official university information or fabricate formulas/citations.")
-        if (academicContext.isNotBlank()) {
-            append("\n\nStudy context:\n")
-            append(academicContext)
-        }
-    }
+    ): String = DarajaAiAppKnowledge.buildSystemInstruction(
+        preferences = preferences,
+        extraContext = academicContext
+    )
 }

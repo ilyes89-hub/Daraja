@@ -9,11 +9,15 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -54,7 +58,6 @@ import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AttachFile
 import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
@@ -103,6 +106,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -123,10 +127,12 @@ import com.example.i18n.AppLanguage
 import com.example.security.EncryptedAcademicCache
 import com.example.ui.components.DarajaGlassCard
 import com.example.ui.components.darajaTactile
+import com.example.ui.components.rememberReducedMotion
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.LocalDarajaPalette
 import com.example.viewmodel.DarajaUiState
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.UUID
 
@@ -559,6 +565,31 @@ fun DarajaAiScreen(
         }
     }
 
+    val reducedMotion = rememberReducedMotion()
+    val entranceEase = remember { CubicBezierEasing(0.22f, 1f, 0.36f, 1f) }
+    val headerProgress = remember { Animatable(if (reducedMotion) 1f else 0f) }
+    val logoPop = remember { Animatable(if (reducedMotion) 1f else 0.78f) }
+    val bodyProgress = remember { Animatable(if (reducedMotion) 1f else 0f) }
+
+    LaunchedEffect(reducedMotion) {
+        if (reducedMotion) {
+            headerProgress.snapTo(1f)
+            logoPop.snapTo(1f)
+            bodyProgress.snapTo(1f)
+            return@LaunchedEffect
+        }
+        launch {
+            headerProgress.animateTo(1f, tween(420, easing = entranceEase))
+        }
+        launch {
+            logoPop.animateTo(1f, spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium))
+        }
+        launch {
+            delay(70L)
+            bodyProgress.animateTo(1f, tween(460, easing = entranceEase))
+        }
+    }
+
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -577,10 +608,15 @@ fun DarajaAiScreen(
                 .widthIn(max = 640.dp)
                 .align(Alignment.TopCenter)
         ) {
-            // Top Bar
+            // Minimal, airy Top Bar: Back + animated DarajaAiLogo + Wordmark + single unified Controls button
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .graphicsLayer {
+                        val v = headerProgress.value
+                        alpha = v
+                        translationY = (1f - v) * (-12.dp.toPx())
+                    }
                     .padding(horizontal = 14.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -588,10 +624,10 @@ fun DarajaAiScreen(
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .size(42.dp)
-                        .clip(RoundedCornerShape(14.dp))
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(13.dp))
                         .background(palette.surface)
-                        .border(1.dp, palette.border, RoundedCornerShape(14.dp))
+                        .border(1.dp, palette.border, RoundedCornerShape(13.dp))
                         .darajaTactile(onClick = {
                             stopStreaming()
                             onBack()
@@ -607,82 +643,68 @@ fun DarajaAiScreen(
                 }
 
                 Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(RoundedCornerShape(13.dp))
-                        .background(
-                            Brush.linearGradient(
-                                listOf(palette.greenLight, palette.greenDark)
-                            )
-                        )
+                    modifier = Modifier.graphicsLayer {
+                        scaleX = logoPop.value
+                        scaleY = logoPop.value
+                    }
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.AutoAwesome,
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(20.dp)
-                    )
+                    DarajaAiLogo(size = 38.dp, animate = true)
                 }
 
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = when (appLang) {
-                            AppLanguage.ARABIC -> "مساعد درجة الذكي"
-                            AppLanguage.FRENCH -> "Daraja AI"
-                            AppLanguage.ENGLISH -> "Daraja AI"
-                        },
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
-                        color = palette.ink,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                    DarajaAiWordmark(
+                        textColor = palette.ink,
+                        isDark = palette.isDark,
+                        fontSize = 16.sp
                     )
-                    Text(
-                        text = if (prefs.transportMode == DarajaAiTransportMode.BYOK) {
-                            when (appLang) {
-                                AppLanguage.ARABIC -> "مفتاح Gemini الخاص"
-                                AppLanguage.FRENCH -> "Clé Gemini (BYOK)"
-                                AppLanguage.ENGLISH -> "Gemini BYOK"
-                            }
-                        } else {
-                            when (appLang) {
-                                AppLanguage.ARABIC -> "متصل عبر خادم درجة"
-                                AppLanguage.FRENCH -> "Proxy Daraja"
-                                AppLanguage.ENGLISH -> "Daraja Proxy"
-                            }
-                        },
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                        color = palette.green,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(6.dp)
+                                .clip(CircleShape)
+                                .background(palette.green)
+                        )
+                        Text(
+                            text = buildString {
+                                append(prefs.language.pillLabel)
+                                append(" • ")
+                                append(
+                                    if (prefs.transportMode == DarajaAiTransportMode.BYOK) {
+                                        when (appLang) {
+                                            AppLanguage.ARABIC -> "مفتاح خاص"
+                                            AppLanguage.FRENCH -> "Clé perso"
+                                            AppLanguage.ENGLISH -> "Personal key"
+                                        }
+                                    } else {
+                                        when (appLang) {
+                                            AppLanguage.ARABIC -> "جاهز"
+                                            AppLanguage.FRENCH -> "Prêt"
+                                            AppLanguage.ENGLISH -> "Ready"
+                                        }
+                                    }
+                                )
+                            },
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontWeight = FontWeight.Medium,
+                                fontSize = 11.sp
+                            ),
+                            color = palette.muted,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
 
+                // Single Unified Controls Button (Language, Study Tools, Conversations, Connection & Privacy)
                 Box(
-                    contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .size(40.dp)
-                        .clip(RoundedCornerShape(13.dp))
+                        .size(42.dp)
+                        .clip(RoundedCornerShape(14.dp))
                         .background(palette.surface)
-                        .border(1.dp, palette.border, RoundedCornerShape(13.dp))
-                        .darajaTactile(onClick = { showHistoryDialog = true })
-                        .testTag("ai_history_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.History,
-                        contentDescription = null,
-                        tint = palette.ink,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(RoundedCornerShape(13.dp))
-                        .background(palette.surface)
-                        .border(1.dp, palette.border, RoundedCornerShape(13.dp))
+                        .border(1.dp, palette.border, RoundedCornerShape(14.dp))
                         .darajaTactile(onClick = { showSettingsDialog = true })
                         .testTag("ai_settings_button")
                 ) {
@@ -690,227 +712,120 @@ fun DarajaAiScreen(
                         imageVector = Icons.Rounded.Tune,
                         contentDescription = null,
                         tint = palette.ink,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-            }
-
-            // Language & Scientific Terms Pill Row
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 14.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                DarajaAiLanguage.entries.forEach { langOption ->
-                    val selected = prefs.language == langOption
-                    Surface(
-                        color = if (selected) palette.green else palette.surface,
-                        shape = RoundedCornerShape(99.dp),
-                        border = BorderStroke(
-                            1.dp,
-                            if (selected) palette.green else palette.border
-                        ),
                         modifier = Modifier
-                            .clip(RoundedCornerShape(99.dp))
-                            .clickable { updatePrefs(prefs.copy(language = langOption)) }
-                            .testTag("ai_lang_${langOption.code}")
-                    ) {
-                        Text(
-                            text = langOption.pillLabel,
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                            color = if (selected) Color.White else palette.ink,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                            maxLines = 1
-                        )
-                    }
-                }
-
-                val keepActive = prefs.preserveScientificTerms
-                Surface(
-                    color = if (keepActive) palette.greenSoft else palette.surface,
-                    shape = RoundedCornerShape(99.dp),
-                    border = BorderStroke(
-                        1.dp,
-                        if (keepActive) palette.green.copy(alpha = 0.5f) else palette.border
-                    ),
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(99.dp))
-                        .clickable { updatePrefs(prefs.copy(preserveScientificTerms = !keepActive)) }
-                        .testTag("ai_preserve_terms_chip")
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp)
-                    ) {
-                        if (keepActive) {
-                            Icon(
-                                imageVector = Icons.Rounded.Check,
-                                contentDescription = null,
-                                tint = palette.green,
-                                modifier = Modifier.size(14.dp)
-                            )
-                        }
-                        Text(
-                            text = when (appLang) {
-                                AppLanguage.ARABIC -> "المصطلحات الأصلية"
-                                AppLanguage.FRENCH -> "Termes scientif."
-                                AppLanguage.ENGLISH -> "Keep sci. terms"
-                            },
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                            color = if (keepActive) palette.green else palette.muted,
-                            maxLines = 1
-                        )
-                    }
-                }
-
-                // Phase 3: Quiz chip
-                Surface(
-                    color = palette.surface,
-                    shape = RoundedCornerShape(99.dp),
-                    border = BorderStroke(1.dp, palette.green.copy(alpha = 0.35f)),
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(99.dp))
-                        .darajaTactile(onClick = { showQuizDialog = true })
-                        .testTag("ai_quiz_chip")
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp),
-                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Quiz,
-                            contentDescription = null,
-                            tint = palette.green,
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Text(
-                            text = when (appLang) {
-                                AppLanguage.ARABIC -> "كويز"
-                                AppLanguage.FRENCH -> "Quiz"
-                                AppLanguage.ENGLISH -> "Quiz"
-                            },
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                            color = palette.ink,
-                            maxLines = 1
-                        )
-                    }
-                }
-
-                // Phase 3: SM-2 Flashcards chip (shows due count when > 0)
-                Surface(
-                    color = if (totalDueCards > 0) palette.greenSoft else palette.surface,
-                    shape = RoundedCornerShape(99.dp),
-                    border = BorderStroke(1.dp, palette.green.copy(alpha = if (totalDueCards > 0) 0.55f else 0.35f)),
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(99.dp))
-                        .darajaTactile(onClick = { showFlashcardsDialog = true })
-                        .testTag("ai_flashcards_chip")
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp),
-                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Style,
-                            contentDescription = null,
-                            tint = palette.green,
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Text(
-                            text = buildString {
-                                append(
-                                    when (appLang) {
-                                        AppLanguage.ARABIC -> "بطاقات"
-                                        AppLanguage.FRENCH -> "Cartes"
-                                        AppLanguage.ENGLISH -> "Flashcards"
-                                    }
-                                )
-                                if (totalDueCards > 0) append(" ($totalDueCards)")
-                            },
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                            color = if (totalDueCards > 0) palette.green else palette.ink,
-                            maxLines = 1
+                            .size(20.dp)
+                            .align(Alignment.Center)
+                    )
+                    if (totalDueCards > 0) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(7.dp)
+                                .size(8.dp)
+                                .clip(CircleShape)
+                                .background(palette.green)
                         )
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(6.dp))
-
-            // Chat Message List / Empty State
+            // Chat Message List / Empty State (maximum vertical breathing room!)
             if (messages.isEmpty()) {
                 Column(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()
                         .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 16.dp, vertical = 20.dp),
+                        .padding(horizontal = 18.dp, vertical = 18.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Spacer(modifier = Modifier.height(12.dp))
+                    Spacer(modifier = Modifier.height(10.dp))
+
                     Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .size(64.dp)
-                            .clip(RoundedCornerShape(22.dp))
-                            .background(
-                                Brush.linearGradient(listOf(palette.greenLight, palette.greenDark))
-                            )
+                        modifier = Modifier.graphicsLayer {
+                            val v = bodyProgress.value
+                            alpha = v
+                            val sc = 0.84f + 0.16f * v
+                            scaleX = sc
+                            scaleY = sc
+                        }
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.AutoAwesome,
-                            contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier.size(32.dp)
-                        )
+                        DarajaAiLogo(size = 78.dp, animate = true)
                     }
+
+                    DarajaAiWordmark(
+                        textColor = palette.ink,
+                        isDark = palette.isDark,
+                        fontSize = 21.sp,
+                        modifier = Modifier.graphicsLayer {
+                            val v = bodyProgress.value
+                            alpha = v
+                            translationY = (1f - v) * 10.dp.toPx()
+                        }
+                    )
+
                     Text(
                         text = when (appLang) {
                             AppLanguage.ARABIC -> "كيف أساعدك في دراستك اليوم؟"
                             AppLanguage.FRENCH -> "Comment puis-je vous aider aujourd'hui ?"
                             AppLanguage.ENGLISH -> "How can I help you study today?"
                         },
-                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
+                        style = MaterialTheme.typography.titleLarge.copy(
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 19.sp
+                        ),
                         color = palette.ink,
-                        textAlign = TextAlign.Center
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.graphicsLayer {
+                            val v = bodyProgress.value
+                            alpha = v
+                            translationY = (1f - v) * 12.dp.toPx()
+                        }
                     )
                     Text(
                         text = when (appLang) {
-                            AppLanguage.ARABIC -> "اسأل عن دروسك، اشرح المفاهيم الصعبة، أو نظّم مراجعتك لجدولك وامتحاناتك."
-                            AppLanguage.FRENCH -> "Posez vos questions de cours, clarifiez des notions ou préparez vos examens."
-                            AppLanguage.ENGLISH -> "Ask about your courses, clarify tricky concepts, or prepare for upcoming exams."
+                            AppLanguage.ARABIC -> "اسأل عن دروسك أو ملفات PDF أو الصور، أو جرّب الكويز والبطاقات من زر الإعدادات."
+                            AppLanguage.FRENCH -> "Posez vos questions de cours, importez un PDF ou une image, ou lancez un Quiz depuis les réglages."
+                            AppLanguage.ENGLISH -> "Ask about your courses, attach PDFs or images, or open Quiz & Flashcards from controls."
                         },
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontSize = 14.sp,
+                            lineHeight = 21.sp
+                        ),
                         color = palette.muted,
                         textAlign = TextAlign.Center,
-                        modifier = Modifier.padding(horizontal = 12.dp)
+                        modifier = Modifier
+                            .padding(horizontal = 10.dp)
+                            .graphicsLayer {
+                                val v = bodyProgress.value
+                                alpha = v
+                                translationY = (1f - v) * 12.dp.toPx()
+                            }
                     )
 
                     val quickPrompts = remember(prefs.language, appLang) {
                         when (prefs.language) {
                             DarajaAiLanguage.AR -> listOf(
+                                "تعرّف على تطبيق درجة ✨",
                                 "اقترح لي خطة مراجعة سريعة لامتحاناتي القادمة",
                                 "اشرح لي الفرق بين المفاهيم الأساسية في تخصصي",
                                 "أعطني نصائح فعّالة للحفظ والفهم قبل الامتحان"
                             )
                             DarajaAiLanguage.DZ_DARJA -> listOf(
+                                "تعرّف على تطبيق درجة ✨",
                                 "عاونّي ننظم المراجعة تاعي للامتحانات الجاية",
                                 "فهمني بطريقة ساهلة كيفاش نحضّر لموديل صعيب",
                                 "عطيني نصائح باش نركز مليح كي نقرا"
                             )
                             DarajaAiLanguage.FR -> listOf(
+                                "Découvrir Daraja ✨",
                                 "Propose un plan de révision pour mes prochains examens",
                                 "Explique-moi comment réviser efficacement cette semaine",
                                 "Quelles méthodes actives pour mieux mémoriser un cours ?"
                             )
                             DarajaAiLanguage.EN -> listOf(
+                                "Explore Daraja App ✨",
                                 "Build a quick study plan for my upcoming exams",
                                 "How can I revise effectively using my weekly timetable?",
                                 "Explain active recall and spaced repetition simply"
@@ -919,15 +834,32 @@ fun DarajaAiScreen(
                     }
 
                     Spacer(modifier = Modifier.height(6.dp))
-                    quickPrompts.forEach { suggestion ->
+                    quickPrompts.forEachIndexed { idx, suggestion ->
+                        val cardAnim = remember(idx, reducedMotion) {
+                            Animatable(if (reducedMotion) 1f else 0f)
+                        }
+                        LaunchedEffect(idx, reducedMotion) {
+                            if (reducedMotion) return@LaunchedEffect
+                            delay(120L + idx * 55L)
+                            cardAnim.animateTo(1f, tween(380, easing = entranceEase))
+                        }
                         val suggestionIsRtl = isRtlText(suggestion, prefs.language)
                         CompositionLocalProvider(LocalLayoutDirection provides layoutDirectionFor(suggestionIsRtl)) {
                             DarajaGlassCard(
                                 cornerRadius = 18.dp,
                                 contentPadding = 14.dp,
-                                borderColorOverride = palette.green.copy(alpha = 0.2f),
+                                borderColorOverride = palette.green.copy(alpha = if (idx == 0) 0.42f else 0.2f),
                                 onClick = { sendPrompt(suggestion) },
-                                modifier = Modifier.fillMaxWidth()
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .graphicsLayer {
+                                        val v = cardAnim.value
+                                        alpha = v
+                                        translationY = (1f - v) * 14.dp.toPx()
+                                        val sc = 0.96f + 0.04f * v
+                                        scaleX = sc
+                                        scaleY = sc
+                                    }
                             ) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
@@ -942,7 +874,8 @@ fun DarajaAiScreen(
                                     Text(
                                         text = suggestion,
                                         style = MaterialTheme.typography.bodyMedium.copy(
-                                            fontWeight = FontWeight.Medium,
+                                            fontSize = 14.5.sp,
+                                            fontWeight = if (idx == 0) FontWeight.Bold else FontWeight.Medium,
                                             textDirection = textDirectionFor(suggestionIsRtl),
                                             textAlign = TextAlign.Start
                                         ),
@@ -961,6 +894,11 @@ fun DarajaAiScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier
                         .weight(1f)
+                        .graphicsLayer {
+                            val v = bodyProgress.value
+                            alpha = v
+                            translationY = (1f - v) * 14.dp.toPx()
+                        }
                         .fillMaxWidth()
                 ) {
                     items(messages, key = { it.id }) { msg ->
@@ -1572,9 +1510,31 @@ fun DarajaAiScreen(
         DarajaAiSettingsDialog(
             preferences = prefs,
             hasSavedByokKey = hasByokKey,
+            dueCardsCount = totalDueCards,
+            savedDocsCount = savedDocs.size,
             appLang = appLang,
             onDismiss = { showSettingsDialog = false },
             onUpdatePreferences = { updatePrefs(it) },
+            onOpenQuiz = {
+                showSettingsDialog = false
+                showQuizDialog = true
+            },
+            onOpenFlashcards = {
+                showSettingsDialog = false
+                showFlashcardsDialog = true
+            },
+            onOpenDocs = {
+                showSettingsDialog = false
+                showDocsDialog = true
+            },
+            onNewThread = {
+                showSettingsDialog = false
+                startNewThread()
+            },
+            onOpenHistory = {
+                showSettingsDialog = false
+                showHistoryDialog = true
+            },
             onSaveByokKey = { key ->
                 encryptedCache.saveAiByokApiKey(key)
                 hasByokKey = !encryptedCache.getAiByokApiKey().isNullOrBlank()
@@ -2346,9 +2306,16 @@ private fun DarajaAiHistoryDialog(
 private fun DarajaAiSettingsDialog(
     preferences: DarajaAiPreferences,
     hasSavedByokKey: Boolean,
+    dueCardsCount: Int,
+    savedDocsCount: Int,
     appLang: AppLanguage,
     onDismiss: () -> Unit,
     onUpdatePreferences: (DarajaAiPreferences) -> Unit,
+    onOpenQuiz: () -> Unit,
+    onOpenFlashcards: () -> Unit,
+    onOpenDocs: () -> Unit,
+    onNewThread: () -> Unit,
+    onOpenHistory: () -> Unit,
     onSaveByokKey: (String) -> Unit,
     onClearByokKey: () -> Unit
 ) {
@@ -2374,6 +2341,7 @@ private fun DarajaAiSettingsDialog(
                 .fillMaxWidth()
                 .padding(horizontal = 20.dp)
                 .widthIn(max = 460.dp)
+                .testTag("ai_unified_controls_dialog")
         ) {
             Column(
                 modifier = Modifier
@@ -2386,21 +2354,242 @@ private fun DarajaAiSettingsDialog(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = when (appLang) {
-                            AppLanguage.ARABIC -> "إعدادات مساعد درجة"
-                            AppLanguage.FRENCH -> "Paramètres Daraja AI"
-                            AppLanguage.ENGLISH -> "Daraja AI Settings"
-                        },
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
-                        color = palette.ink
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        DarajaAiLogo(size = 32.dp, animate = false)
+                        Text(
+                            text = when (appLang) {
+                                AppLanguage.ARABIC -> "التحكم والأدوات"
+                                AppLanguage.FRENCH -> "Contrôles Daraja AI"
+                                AppLanguage.ENGLISH -> "Daraja AI Controls"
+                            },
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
+                            color = palette.ink
+                        )
+                    }
                     IconButton(onClick = onDismiss) {
                         Icon(Icons.Rounded.Close, contentDescription = null, tint = palette.muted)
                     }
                 }
 
-                // Transport Mode Selector
+                // 1. Response Language Selector
+                Text(
+                    text = when (appLang) {
+                        AppLanguage.ARABIC -> "لغة الرد"
+                        AppLanguage.FRENCH -> "Langue des réponses"
+                        AppLanguage.ENGLISH -> "Reply Language"
+                    },
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                    color = palette.ink
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    DarajaAiLanguage.entries.forEach { langOption ->
+                        val selected = preferences.language == langOption
+                        Surface(
+                            color = if (selected) palette.green else palette.surface2.copy(alpha = 1f),
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, if (selected) palette.green else palette.border),
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable { onUpdatePreferences(preferences.copy(language = langOption)) }
+                                .testTag("ai_lang_${langOption.code}")
+                        ) {
+                            Text(
+                                text = langOption.pillLabel,
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = if (selected) Color.White else palette.ink,
+                                textAlign = TextAlign.Center,
+                                maxLines = 1,
+                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 10.dp)
+                            )
+                        }
+                    }
+                }
+
+                HorizontalDivider(color = palette.border)
+
+                // 2. Study Tools Shortcuts
+                Text(
+                    text = when (appLang) {
+                        AppLanguage.ARABIC -> "أدوات الدراسة"
+                        AppLanguage.FRENCH -> "Outils d'étude"
+                        AppLanguage.ENGLISH -> "Study Tools"
+                    },
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                    color = palette.ink
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Surface(
+                        color = palette.surface2.copy(alpha = 1f),
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(1.dp, palette.green.copy(alpha = 0.30f)),
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(14.dp))
+                            .darajaTactile(onClick = onOpenQuiz)
+                            .testTag("ai_quiz_chip")
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(vertical = 10.dp, horizontal = 6.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(Icons.Rounded.Quiz, contentDescription = null, tint = palette.green, modifier = Modifier.size(20.dp))
+                            Text(
+                                text = when (appLang) {
+                                    AppLanguage.ARABIC -> "كويز"
+                                    AppLanguage.FRENCH -> "Quiz"
+                                    AppLanguage.ENGLISH -> "Quiz"
+                                },
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = palette.ink,
+                                maxLines = 1
+                            )
+                        }
+                    }
+
+                    Surface(
+                        color = if (dueCardsCount > 0) palette.greenSoft else palette.surface2.copy(alpha = 1f),
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(1.dp, palette.green.copy(alpha = if (dueCardsCount > 0) 0.55f else 0.30f)),
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(14.dp))
+                            .darajaTactile(onClick = onOpenFlashcards)
+                            .testTag("ai_flashcards_chip")
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(vertical = 10.dp, horizontal = 6.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(Icons.Rounded.Style, contentDescription = null, tint = palette.green, modifier = Modifier.size(20.dp))
+                            Text(
+                                text = buildString {
+                                    append(
+                                        when (appLang) {
+                                            AppLanguage.ARABIC -> "بطاقات"
+                                            AppLanguage.FRENCH -> "Cartes"
+                                            AppLanguage.ENGLISH -> "Cards"
+                                        }
+                                    )
+                                    if (dueCardsCount > 0) append(" ($dueCardsCount)")
+                                },
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = if (dueCardsCount > 0) palette.green else palette.ink,
+                                maxLines = 1
+                            )
+                        }
+                    }
+
+                    Surface(
+                        color = palette.surface2.copy(alpha = 1f),
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(1.dp, palette.green.copy(alpha = 0.30f)),
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(14.dp))
+                            .darajaTactile(onClick = onOpenDocs)
+                            .testTag("ai_controls_docs_chip")
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(vertical = 10.dp, horizontal = 6.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(Icons.Rounded.Description, contentDescription = null, tint = palette.green, modifier = Modifier.size(20.dp))
+                            Text(
+                                text = buildString {
+                                    append(
+                                        when (appLang) {
+                                            AppLanguage.ARABIC -> "المستندات"
+                                            AppLanguage.FRENCH -> "Docs"
+                                            AppLanguage.ENGLISH -> "Docs"
+                                        }
+                                    )
+                                    if (savedDocsCount > 0) append(" ($savedDocsCount)")
+                                },
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = palette.ink,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+
+                // 3. Conversations (New Chat & History)
+                Text(
+                    text = when (appLang) {
+                        AppLanguage.ARABIC -> "المحادثات"
+                        AppLanguage.FRENCH -> "Discussions"
+                        AppLanguage.ENGLISH -> "Conversations"
+                    },
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                    color = palette.ink
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = onNewThread,
+                        shape = RoundedCornerShape(13.dp),
+                        border = BorderStroke(1.dp, palette.green.copy(alpha = 0.45f)),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 9.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("ai_controls_new_chat")
+                    ) {
+                        Icon(Icons.Rounded.Add, contentDescription = null, tint = palette.green, modifier = Modifier.size(17.dp))
+                        Spacer(modifier = Modifier.width(5.dp))
+                        Text(
+                            text = when (appLang) {
+                                AppLanguage.ARABIC -> "محادثة جديدة"
+                                AppLanguage.FRENCH -> "Nouvelle"
+                                AppLanguage.ENGLISH -> "New Chat"
+                            },
+                            color = palette.green,
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            maxLines = 1
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = onOpenHistory,
+                        shape = RoundedCornerShape(13.dp),
+                        border = BorderStroke(1.dp, palette.border),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 9.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("ai_history_button")
+                    ) {
+                        Icon(Icons.Rounded.History, contentDescription = null, tint = palette.ink, modifier = Modifier.size(17.dp))
+                        Spacer(modifier = Modifier.width(5.dp))
+                        Text(
+                            text = when (appLang) {
+                                AppLanguage.ARABIC -> "السجل"
+                                AppLanguage.FRENCH -> "Historique"
+                                AppLanguage.ENGLISH -> "History"
+                            },
+                            color = palette.ink,
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            maxLines = 1
+                        )
+                    }
+                }
+
+                HorizontalDivider(color = palette.border)
+
+                // 4. Connection Mode Selector
                 Text(
                     text = when (appLang) {
                         AppLanguage.ARABIC -> "مصدر الاتصال"
