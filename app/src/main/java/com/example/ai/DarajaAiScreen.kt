@@ -441,21 +441,16 @@ fun DarajaAiScreen(
         val attachedDocSnapshot = currentThread.attachedDocId?.let { id ->
             savedDocs.firstOrNull { it.id == id }
         }
-        val groundedContext = if (attachedDocSnapshot != null && !attachedDocSnapshot.isScannedOrUnreadable) {
+        val documentContext = if (attachedDocSnapshot != null && !attachedDocSnapshot.isScannedOrUnreadable) {
             val relevantChunks = DarajaAiRag.retrieveRelevantChunks(attachedDocSnapshot, cleanPrompt)
             if (relevantChunks.isNotEmpty()) {
-                val docBlock = DarajaAiRag.buildGroundedDocumentBlock(
+                DarajaAiRag.buildGroundedDocumentBlock(
                     doc = attachedDocSnapshot,
                     chunks = relevantChunks,
                     language = prefs.language
                 )
-                if (academicContext.isNotBlank()) "$docBlock\n\n---\n\n$academicContext" else docBlock
-            } else {
-                academicContext
-            }
-        } else {
-            academicContext
-        }
+            } else ""
+        } else ""
 
         val imageSnapshot = attachedImage
         if (retryReplaceAssistantId == null && imageSnapshot != null) {
@@ -477,11 +472,12 @@ fun DarajaAiScreen(
                 DarajaAiTransport.streamChat(
                     context = context,
                     messages = historyForRequest,
-                    academicContext = groundedContext,
+                    academicContext = academicContext,
                     preferences = prefs,
                     byokApiKey = byokKey,
                     maxTokens = DarajaAiTransport.DEFAULT_MAX_TOKENS,
-                    image = imagePayload
+                    image = imagePayload,
+                    documentContext = documentContext
                 ).collect { event ->
                     when (event) {
                         is DarajaAiStreamEvent.Delta -> {

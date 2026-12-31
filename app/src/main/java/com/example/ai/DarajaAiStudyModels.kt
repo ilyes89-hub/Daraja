@@ -217,8 +217,10 @@ internal fun buildFlashcardsGenerationPrompt(
 
 // --- Defensive JSON Parsers (strips markdown fences & stray prose safely) ---
 
+private val THINK_BLOCK_REGEX = Regex("""<think>[\s\S]*?</think>""", RegexOption.IGNORE_CASE)
+
 private fun extractJsonArraySubstring(raw: String): String? {
-    var cleaned = raw.trim()
+    var cleaned = THINK_BLOCK_REGEX.replace(raw, "").trim()
     // Strip ```json ... ``` or ``` ... ``` fences if present
     val fenceRegex = Regex("""```(?:json)?\s*([\s\S]*?)```""", RegexOption.IGNORE_CASE)
     val fenceMatch = fenceRegex.find(cleaned)

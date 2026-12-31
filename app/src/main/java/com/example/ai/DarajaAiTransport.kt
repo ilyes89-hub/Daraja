@@ -103,7 +103,8 @@ object DarajaAiTransport {
         academicContext: String,
         preferences: DarajaAiPreferences,
         byokApiKey: String? = null,
-        maxTokens: Int = DEFAULT_MAX_TOKENS
+        maxTokens: Int = DEFAULT_MAX_TOKENS,
+        documentContext: String = ""
     ): Result<String> {
         val buffer = StringBuilder()
         var streamError: DarajaAiError? = null
@@ -113,7 +114,8 @@ object DarajaAiTransport {
             academicContext = academicContext,
             preferences = preferences,
             byokApiKey = byokApiKey,
-            maxTokens = maxTokens
+            maxTokens = maxTokens,
+            documentContext = documentContext
         ).collect { event ->
             when (event) {
                 is DarajaAiStreamEvent.Delta -> buffer.append(event.text)
@@ -125,11 +127,15 @@ object DarajaAiTransport {
         if (err != null) {
             return Result.failure(DarajaAiTransportException(err))
         }
-        val text = buffer.toString().trim()
-        return if (text.isEmpty()) {
-            Result.failure(DarajaAiTransportException(DarajaAiError.ServerError(detail = "Empty response")))
+        val cleaned = THINK_TAG_REGEX.replace(buffer.toString(), "").trim()
+        return if (cleaned.isEmpty()) {
+            Result.failure(
+                DarajaAiTransportException(
+                    DarajaAiError.ServerError(detail = "Empty response (no text deltas after reasoning strip)")
+                )
+            )
         } else {
-            Result.success(text)
+            Result.success(cleaned)
         }
     }
 
@@ -141,7 +147,8 @@ object DarajaAiTransport {
         byokApiKey: String? = null,
         proxyBaseUrl: String = DEFAULT_PROXY_BASE_URL,
         maxTokens: Int = DEFAULT_MAX_TOKENS,
-        image: DarajaAiImagePayload? = null
+        image: DarajaAiImagePayload? = null,
+        documentContext: String = ""
     ): Flow<DarajaAiStreamEvent> {
         val effectiveMode = if (preferences.transportMode == DarajaAiTransportMode.BYOK) {
             DarajaAiTransportMode.BYOK
@@ -157,12 +164,12 @@ object DarajaAiTransport {
                         close()
                     }
                 } else {
-                    streamByokGemini(messages, academicContext, preferences, trimmedKey, maxTokens, image)
+                    streamByokGemini(messages, academicContext, documentContext, preferences, trimmedKey, maxTokens, image)
                 }
             }
             DarajaAiTransportMode.PROXY -> {
                 val anonDeviceId = getOrCreateDeviceId(context)
-                streamProxy(messages, academicContext, preferences, anonDeviceId, proxyBaseUrl, maxTokens, image)
+                streamProxy(messages, academicContext, documentContext, preferences, anonDeviceId, proxyBaseUrl, maxTokens, image)
             }
         }
     }
@@ -170,6 +177,7 @@ object DarajaAiTransport {
     private fun streamProxy(
         messages: List<DarajaAiMessage>,
         academicContext: String,
+        documentContext: String,
         preferences: DarajaAiPreferences,
         deviceId: String,
         proxyBaseUrl: String,
@@ -183,13 +191,11 @@ object DarajaAiTransport {
             return@callbackFlow
         }
 
-        val proxyContext = buildString {
-            append(DarajaAiAppKnowledge.buildCompactIdentityContext(preferences))
-            if (academicContext.isNotBlank()) {
-                append("\n\n---\n\n")
-                append(academicContext)
-            }
-        }
+        val proxyContext = DarajaAiAppKnowledge.buildSectionedContext(
+            preferences = preferences,
+            academicContext = academicContext,
+            documentContext = documentContext
+        )
 
         val payload = JSONObject().apply {
             put("messages", buildWireMessages(messages))
@@ -213,7 +219,7 @@ object DarajaAiTransport {
             .url("$cleanBase$PROXY_CHAT_PATH")
             .post(payload.toRequestBody(JSON_MEDIA_TYPE))
             .header("Content-Type", "application/json")
-            .header("Accept", "text/event-stream")
+            .header("Accept", "text/event-stream, application/json")
             .build()
 
         val call = aiHttpClient.newCall(request)
@@ -241,12 +247,13 @@ object DarajaAiTransport {
     private fun streamByokGemini(
         messages: List<DarajaAiMessage>,
         academicContext: String,
+        documentContext: String,
         preferences: DarajaAiPreferences,
         apiKey: String,
         maxTokens: Int,
         image: DarajaAiImagePayload?
     ): Flow<DarajaAiStreamEvent> = callbackFlow {
-        val systemPrompt = buildByokSystemInstruction(preferences, academicContext)
+        val systemPrompt = buildByokSystemInstruction(preferences, academicContext, documentContext)
         val validMessages = messages.filter { it.content.isNotBlank() && it.error == null }
         val lastUserIdx = validMessages.indexOfLast { it.role == DarajaAiRole.USER }
 
@@ -290,7 +297,7 @@ object DarajaAiTransport {
             .url(GEMINI_STREAM_URL)
             .post(payload.toRequestBody(JSON_MEDIA_TYPE))
             .header("Content-Type", "application/json")
-            .header("Accept", "text/event-stream")
+            .header("Accept", "text/event-stream, application/json")
             .header("x-goog-api-key", apiKey)
             .build()
 
@@ -330,40 +337,133 @@ object DarajaAiTransport {
                     onEvent(DarajaAiStreamEvent.Error(mapHttpError(resp.code, bodyStr, isByokGemini, hasImage)))
                     return
                 }
-                val stream = resp.body?.byteStream() ?: run {
-                    onEvent(DarajaAiStreamEvent.Error(DarajaAiError.ServerError(resp.code, "Empty stream")))
+                val contentTypeRaw = resp.header("Content-Type").orEmpty()
+                val contentTypeShort = contentTypeRaw.substringBefore(';').trim().ifBlank { "unknown" }
+                val isEventStream = contentTypeRaw.contains("text/event-stream", ignoreCase = true)
+
+                val body = resp.body ?: run {
+                    onEvent(
+                        DarajaAiStreamEvent.Error(
+                            DarajaAiError.ServerError(resp.code, "Empty body ($contentTypeShort)")
+                        )
+                    )
                     return
                 }
-                var emittedAny = false
+
+                // Non-SSE fallback (e.g., application/json or plain text response)
+                if (!isEventStream) {
+                    val rawBody = runCatching { body.string() }.getOrDefault("")
+                    if (cancelled.get()) return
+                    val parsed = parseCompleteBodyFallback(rawBody, isByokGemini)
+                    when (parsed) {
+                        is FallbackBodyResult.Text -> {
+                            onEvent(DarajaAiStreamEvent.Delta(parsed.value))
+                            onEvent(DarajaAiStreamEvent.Done)
+                        }
+                        is FallbackBodyResult.Error -> {
+                            onEvent(DarajaAiStreamEvent.Error(parsed.error))
+                        }
+                        FallbackBodyResult.Empty -> {
+                            onEvent(
+                                DarajaAiStreamEvent.Error(
+                                    DarajaAiError.ServerError(
+                                        statusCode = resp.code,
+                                        detail = "Empty response (HTTP ${resp.code}, $contentTypeShort)"
+                                    )
+                                )
+                            )
+                        }
+                    }
+                    return
+                }
+
+                // Standard SSE stream (with non-SSE JSON buffer fallback in case Content-Type was mislabeled)
+                val stream = body.byteStream()
+                var emittedDeltas = 0
                 var sawDone = false
+                var sawDataPrefix = false
+                val nonSseBuffer = StringBuilder()
+                val multiLineData = StringBuilder()
+
+                fun flushMultiLineData(): Boolean {
+                    if (multiLineData.isEmpty()) return false
+                    val payload = multiLineData.toString().trim()
+                    multiLineData.setLength(0)
+                    if (payload.isEmpty()) return false
+                    if (payload == "[DONE]") {
+                        sawDone = true
+                        return false
+                    }
+                    val delta = extractDeltaFromSseData(payload)
+                    if (!delta.isNullOrEmpty()) {
+                        emittedDeltas++
+                        onEvent(DarajaAiStreamEvent.Delta(delta))
+                        return false
+                    }
+                    val inlineError = extractErrorFromSseData(payload, isByokGemini)
+                    if (inlineError != null) {
+                        onEvent(DarajaAiStreamEvent.Error(inlineError))
+                        return true
+                    }
+                    return false
+                }
+
                 BufferedReader(InputStreamReader(stream, StandardCharsets.UTF_8)).use { reader ->
                     while (!cancelled.get()) {
                         val line = reader.readLine() ?: break
                         val trimmed = line.trim()
-                        if (trimmed.isEmpty() || trimmed.startsWith(":")) continue
-                        if (!trimmed.startsWith("data:")) continue
-                        val dataPayload = trimmed.removePrefix("data:").trim()
-                        if (dataPayload.isEmpty()) continue
-                        if (dataPayload == "[DONE]") {
-                            sawDone = true
-                            break
+                        if (trimmed.isEmpty()) {
+                            if (flushMultiLineData()) return
+                            continue
                         }
-                        val delta = extractDeltaFromSseData(dataPayload)
-                        if (!delta.isNullOrEmpty()) {
-                            emittedAny = true
-                            onEvent(DarajaAiStreamEvent.Delta(delta))
-                        } else {
-                            val inlineError = extractErrorFromSseData(dataPayload, isByokGemini)
-                            if (inlineError != null) {
-                                onEvent(DarajaAiStreamEvent.Error(inlineError))
-                                return
+                        if (trimmed.startsWith(":")) continue
+                        if (trimmed.startsWith("event:")) continue
+                        if (trimmed.startsWith("data:")) {
+                            sawDataPrefix = true
+                            val dataPayload = trimmed.removePrefix("data:").trim()
+                            if (dataPayload == "[DONE]") {
+                                if (flushMultiLineData()) return
+                                sawDone = true
+                                break
                             }
+                            if (dataPayload.startsWith("{") && multiLineData.isNotEmpty()) {
+                                if (flushMultiLineData()) return
+                            }
+                            if (multiLineData.isNotEmpty()) multiLineData.append('\n')
+                            multiLineData.append(dataPayload)
+                            // Fast-path single-line JSON SSE events immediately for silky streaming
+                            if (dataPayload.startsWith("{") && dataPayload.endsWith("}")) {
+                                if (flushMultiLineData()) return
+                            }
+                        } else if (!sawDataPrefix && nonSseBuffer.length < 256_000) {
+                            nonSseBuffer.append(line).append('\n')
                         }
                     }
+                    if (!cancelled.get() && flushMultiLineData()) return
                 }
+
                 if (cancelled.get()) return
-                if (!emittedAny && !sawDone) {
-                    onEvent(DarajaAiStreamEvent.Error(DarajaAiError.ServerError(detail = "Empty response")))
+
+                // If proxy returned plain JSON despite text/event-stream Content-Type
+                if (emittedDeltas == 0 && !sawDataPrefix && nonSseBuffer.isNotEmpty()) {
+                    val parsed = parseCompleteBodyFallback(nonSseBuffer.toString(), isByokGemini)
+                    when (parsed) {
+                        is FallbackBodyResult.Text -> {
+                            onEvent(DarajaAiStreamEvent.Delta(parsed.value))
+                            onEvent(DarajaAiStreamEvent.Done)
+                            return
+                        }
+                        is FallbackBodyResult.Error -> {
+                            onEvent(DarajaAiStreamEvent.Error(parsed.error))
+                            return
+                        }
+                        FallbackBodyResult.Empty -> Unit
+                    }
+                }
+
+                if (emittedDeltas == 0) {
+                    val detail = "Empty response (HTTP ${resp.code}, $contentTypeShort, deltas: 0)"
+                    onEvent(DarajaAiStreamEvent.Error(DarajaAiError.ServerError(resp.code, detail)))
                 } else {
                     onEvent(DarajaAiStreamEvent.Done)
                 }
@@ -431,11 +531,63 @@ object DarajaAiTransport {
         }
     }
 
+    private val THINK_TAG_REGEX = Regex("""<think>[\s\S]*?</think>""", RegexOption.IGNORE_CASE)
+
+    private sealed class FallbackBodyResult {
+        data class Text(val value: String) : FallbackBodyResult()
+        data class Error(val error: DarajaAiError) : FallbackBodyResult()
+        data object Empty : FallbackBodyResult()
+    }
+
+    private fun parseCompleteBodyFallback(rawBody: String, isByokGemini: Boolean): FallbackBodyResult {
+        val trimmed = rawBody.trim()
+        if (trimmed.isEmpty()) return FallbackBodyResult.Empty
+
+        // If the body unexpectedly contains SSE `data:` lines despite a non-SSE Content-Type
+        if (trimmed.contains("data:")) {
+            val sb = StringBuilder()
+            var inlineErr: DarajaAiError? = null
+            trimmed.lines().forEach { line ->
+                val t = line.trim()
+                if (!t.startsWith("data:")) return@forEach
+                val payload = t.removePrefix("data:").trim()
+                if (payload.isEmpty() || payload == "[DONE]") return@forEach
+                val delta = extractDeltaFromSseData(payload)
+                if (!delta.isNullOrEmpty()) {
+                    sb.append(delta)
+                } else if (inlineErr == null) {
+                    inlineErr = extractErrorFromSseData(payload, isByokGemini)
+                }
+            }
+            if (sb.isNotEmpty()) return FallbackBodyResult.Text(sb.toString())
+            if (inlineErr != null) return FallbackBodyResult.Error(inlineErr!!)
+        }
+
+        // Standard JSON completion body
+        if (trimmed.startsWith("{")) {
+            val extracted = extractDeltaFromSseData(trimmed)
+            if (!extracted.isNullOrEmpty()) return FallbackBodyResult.Text(extracted)
+            val inlineErr = extractErrorFromSseData(trimmed, isByokGemini)
+            if (inlineErr != null) return FallbackBodyResult.Error(inlineErr)
+            return FallbackBodyResult.Empty
+        }
+
+        // Plain JSON array (some strict-JSON endpoints return raw arrays directly)
+        if (trimmed.startsWith("[") && trimmed.endsWith("]")) {
+            return FallbackBodyResult.Text(trimmed)
+        }
+
+        return FallbackBodyResult.Empty
+    }
+
     /**
-     * Extracts text delta from:
-     * - Cloudflare Workers AI SSE: `{"response": "..."}`
-     * - OpenAI / Groq SSE: `{"choices":[{"delta":{"content":"..."}}]}` (or `choices[0].text`)
-     * - Gemini SSE (BYOK): `{"candidates":[{"content":{"parts":[{"text":"..."}]}}]}`
+     * Extracts text content/delta from:
+     * - Cloudflare Workers AI SSE & REST: `{"response": "..."}` or `{"result":{"response":"..."}}`
+     * - OpenAI / Groq SSE & REST: `{"choices":[{"delta":{"content":"..."}}]}`,
+     *   `{"choices":[{"message":{"content":"..."}}]}`, or `choices[0].text`
+     * - Gemini SSE & REST (BYOK): `{"candidates":[{"content":{"parts":[{"text":"..."}]}}]}`
+     *   (skipping parts with `"thought": true`)
+     * - Generic `output_text`, `delta.text`, or `content` string fallbacks
      */
     internal fun extractDeltaFromSseData(dataPayload: String): String? {
         val trimmed = dataPayload.trim()
@@ -443,23 +595,31 @@ object DarajaAiTransport {
         return runCatching {
             val obj = JSONObject(trimmed)
 
-            // 1. Cloudflare Workers AI format
+            // 1. Cloudflare Workers AI format (direct or nested under result)
             if (obj.has("response") && !obj.isNull("response")) {
                 val r = obj.optString("response", "")
                 if (r.isNotEmpty()) return@runCatching r
             }
+            obj.optJSONObject("result")?.let { resultObj ->
+                if (resultObj.has("response") && !resultObj.isNull("response")) {
+                    val r = resultObj.optString("response", "")
+                    if (r.isNotEmpty()) return@runCatching r
+                }
+            }
 
-            // 2. OpenAI / Groq SSE format
+            // 2. OpenAI / Groq SSE & non-streaming format (skipping reasoning / reasoning_content)
             val choices = obj.optJSONArray("choices")
             if (choices != null && choices.length() > 0) {
                 val first = choices.optJSONObject(0)
                 val deltaContent = first?.optJSONObject("delta")?.optString("content", "").orEmpty()
                 if (deltaContent.isNotEmpty()) return@runCatching deltaContent
+                val messageContent = first?.optJSONObject("message")?.optString("content", "").orEmpty()
+                if (messageContent.isNotEmpty()) return@runCatching messageContent
                 val textFallback = first?.optString("text", "").orEmpty()
                 if (textFallback.isNotEmpty()) return@runCatching textFallback
             }
 
-            // 3. Gemini SSE format (BYOK)
+            // 3. Gemini SSE & REST format (BYOK) — skip internal thought parts
             val candidates = obj.optJSONArray("candidates")
             if (candidates != null && candidates.length() > 0) {
                 val parts = candidates.optJSONObject(0)
@@ -468,11 +628,35 @@ object DarajaAiTransport {
                 if (parts != null && parts.length() > 0) {
                     val sb = StringBuilder()
                     for (i in 0 until parts.length()) {
-                        val t = parts.optJSONObject(i)?.optString("text", "").orEmpty()
+                        val partObj = parts.optJSONObject(i) ?: continue
+                        if (partObj.optBoolean("thought", false)) continue
+                        val t = partObj.optString("text", "")
                         if (t.isNotEmpty()) sb.append(t)
                     }
                     if (sb.isNotEmpty()) return@runCatching sb.toString()
                 }
+            }
+
+            // 4. Generic single-chunk fallbacks
+            if (obj.has("output_text") && !obj.isNull("output_text")) {
+                val ot = obj.optString("output_text", "")
+                if (ot.isNotEmpty()) return@runCatching ot
+            }
+            val topDeltaText = obj.optJSONObject("delta")?.optString("text", "").orEmpty()
+            if (topDeltaText.isNotEmpty()) return@runCatching topDeltaText
+            if (obj.has("content") && !obj.isNull("content") && obj.optJSONArray("content") == null) {
+                val c = obj.optString("content", "")
+                if (c.isNotEmpty()) return@runCatching c
+            }
+            obj.optJSONArray("content")?.let { cArr ->
+                val sb = StringBuilder()
+                for (i in 0 until cArr.length()) {
+                    val partObj = cArr.optJSONObject(i) ?: continue
+                    if (partObj.optBoolean("thought", false)) continue
+                    val t = partObj.optString("text", "")
+                    if (t.isNotEmpty()) sb.append(t)
+                }
+                if (sb.isNotEmpty()) return@runCatching sb.toString()
             }
             null
         }.getOrNull()
@@ -511,9 +695,11 @@ object DarajaAiTransport {
 
     private fun buildByokSystemInstruction(
         preferences: DarajaAiPreferences,
-        academicContext: String
+        academicContext: String,
+        documentContext: String = ""
     ): String = DarajaAiAppKnowledge.buildSystemInstruction(
         preferences = preferences,
-        extraContext = academicContext
+        academicContext = academicContext,
+        documentContext = documentContext
     )
 }

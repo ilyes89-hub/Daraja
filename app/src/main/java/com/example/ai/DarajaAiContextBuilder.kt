@@ -22,7 +22,7 @@ object DarajaAiContextBuilder {
 
     fun buildAnonymizedContext(
         state: DarajaUiState,
-        maxChars: Int = 2600
+        maxChars: Int = 4000
     ): String {
         val sections = mutableListOf<String>()
 

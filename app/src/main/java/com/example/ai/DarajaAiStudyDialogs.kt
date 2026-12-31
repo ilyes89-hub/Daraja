@@ -139,20 +139,21 @@ internal fun DarajaAiQuizDialog(
                     doc = activeDoc,
                     language = preferences.language
                 )
-                val groundedContext = if (activeDoc != null && !activeDoc.isScannedOrUnreadable) {
+                val docBlock = if (activeDoc != null && !activeDoc.isScannedOrUnreadable) {
                     val chunks = DarajaAiRag.retrieveRelevantChunks(activeDoc, "quiz summary overview $cleanTopic")
                     if (chunks.isNotEmpty()) {
                         DarajaAiRag.buildGroundedDocumentBlock(activeDoc, chunks, preferences.language)
-                    } else academicContext
-                } else academicContext
+                    } else ""
+                } else ""
 
                 val result = DarajaAiTransport.collectCompletion(
                     context = context,
                     messages = listOf(DarajaAiMessage(role = DarajaAiRole.USER, content = prompt)),
-                    academicContext = groundedContext,
+                    academicContext = academicContext,
                     preferences = preferences,
                     byokApiKey = byokApiKey,
-                    maxTokens = DarajaAiTransport.DEFAULT_MAX_TOKENS
+                    maxTokens = DarajaAiTransport.DEFAULT_MAX_TOKENS,
+                    documentContext = docBlock
                 )
                 result.fold(
                     onSuccess = { raw ->
@@ -799,20 +800,21 @@ internal fun DarajaAiFlashcardsDialog(
                     doc = activeDoc,
                     language = preferences.language
                 )
-                val groundedContext = if (activeDoc != null && !activeDoc.isScannedOrUnreadable) {
+                val docBlock = if (activeDoc != null && !activeDoc.isScannedOrUnreadable) {
                     val chunks = DarajaAiRag.retrieveRelevantChunks(activeDoc, "flashcards summary definitions formulas $cleanTopic")
                     if (chunks.isNotEmpty()) {
                         DarajaAiRag.buildGroundedDocumentBlock(activeDoc, chunks, preferences.language)
-                    } else academicContext
-                } else academicContext
+                    } else ""
+                } else ""
 
                 val result = DarajaAiTransport.collectCompletion(
                     context = context,
                     messages = listOf(DarajaAiMessage(role = DarajaAiRole.USER, content = prompt)),
-                    academicContext = groundedContext,
+                    academicContext = academicContext,
                     preferences = preferences,
                     byokApiKey = byokApiKey,
-                    maxTokens = DarajaAiTransport.DEFAULT_MAX_TOKENS
+                    maxTokens = DarajaAiTransport.DEFAULT_MAX_TOKENS,
+                    documentContext = docBlock
                 )
                 result.fold(
                     onSuccess = { raw ->
