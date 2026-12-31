@@ -838,7 +838,8 @@ object ProgresSchemaValidator {
             val rawId = flexibleString(obj, "id", "idDepot", "depot_id", "code") ?: continue
             val idInt = rawId.toIntOrNull()
                 ?: flexibleInt(obj, "id", "idDepot", "depot_id")
-                ?: (i + 1)
+                ?: continue
+            if (idInt <= 0) continue
             val nameAr = flexibleString(obj, "nameAR", "nameAr", "nomAr", "depot_ar", "libelleAr", "designationAr")
             val nameFr = flexibleString(obj, "nameFR", "nameFr", "nomFr", "depot_fr", "nom", "libelle", "designation", "name")
             val display = nameFr ?: nameAr ?: "Restaurant #$rawId"

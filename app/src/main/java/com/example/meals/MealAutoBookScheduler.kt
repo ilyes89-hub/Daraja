@@ -437,13 +437,8 @@ class MealAutoBookReceiver : BroadcastReceiver() {
                             isError = true
                         )
                     }
-                    outcome is MealAutoBookOutcome.Booked ||
-                        outcome is MealAutoBookOutcome.NothingToBook ||
-                        outcome is MealAutoBookOutcome.SkippedAlreadyRanToday -> {
-                        MealAutoBookDiagnostics.clearOfflineRetry(appContext)
-                        MealAutoBookScheduler.cancelRetry(appContext)
-                    }
-                    outcome is MealAutoBookOutcome.Failed && outcome.shouldRetry -> {
+                    (outcome is MealAutoBookOutcome.Booked && outcome.shouldRetry) ||
+                        (outcome is MealAutoBookOutcome.Failed && outcome.shouldRetry) -> {
                         val prevAttempts = MealAutoBookDiagnostics.getOfflineRetryAttempts(appContext)
                         val nextAttempt = prevAttempts + 1
                         if (nextAttempt <= MealAutoBookScheduler.MAX_OFFLINE_RETRY_ATTEMPTS) {
@@ -453,6 +448,12 @@ class MealAutoBookReceiver : BroadcastReceiver() {
                             MealAutoBookDiagnostics.clearOfflineRetry(appContext)
                             MealAutoBookScheduler.cancelRetry(appContext)
                         }
+                    }
+                    outcome is MealAutoBookOutcome.Booked ||
+                        outcome is MealAutoBookOutcome.NothingToBook ||
+                        outcome is MealAutoBookOutcome.SkippedAlreadyRanToday -> {
+                        MealAutoBookDiagnostics.clearOfflineRetry(appContext)
+                        MealAutoBookScheduler.cancelRetry(appContext)
                     }
                     outcome is MealAutoBookOutcome.Failed -> {
                         MealAutoBookDiagnostics.clearOfflineRetry(appContext)

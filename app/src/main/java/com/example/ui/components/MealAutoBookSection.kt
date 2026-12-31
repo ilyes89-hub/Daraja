@@ -120,6 +120,8 @@ fun MealAutoBookSection(
     onUpdateConfig: (MealAutoBookConfig) -> Unit,
     onRunNow: () -> Unit,
     onApplyDays: (MealAutoBookConfig) -> Unit = onUpdateConfig,
+    onDisplayedDepotChanged: (Int?) -> Unit = {},
+    onUserSelectedDepot: (Int) -> Unit = {},
     alwaysExpanded: Boolean = false,
     modifier: Modifier = Modifier
 ) {
@@ -218,6 +220,9 @@ fun MealAutoBookSection(
     val currentPlan = config.planForDay(editingDay)
     val selectedDepotId = currentPlan.depotId ?: config.defaultDepotId ?: depots.firstOrNull()?.idDepot
     val selectedDepot = depots.firstOrNull { it.idDepot == selectedDepotId }
+    LaunchedEffect(selectedDepotId) {
+        onDisplayedDepotChanged(selectedDepotId)
+    }
     val timeLabel = String.format(Locale.US, "%02d:%02d", config.hour, config.minute)
     val nextRunFormatted = remember(config.enabled, config.hour, config.minute) {
         val nextMs = MealAutoBookPlanner.nextTriggerTimeMillis(config.hour, config.minute)
@@ -630,6 +635,7 @@ fun MealAutoBookSection(
                                                         dayPlans = config.dayPlans + (editingDay to updatedPlan)
                                                     )
                                                 )
+                                                onUserSelectedDepot(depot.idDepot)
                                                 depotMenuExpanded = false
                                             }
                                         )

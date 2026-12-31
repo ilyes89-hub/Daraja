@@ -22,7 +22,8 @@ sealed class MealAutoBookOutcome {
         val skippedExisting: Int,
         val skippedLeadTime: Int,
         val partialErrors: List<String>,
-        val summaryText: String
+        val summaryText: String,
+        val shouldRetry: Boolean = false
     ) : MealAutoBookOutcome()
 
     data class NothingToBook(val summaryText: String) : MealAutoBookOutcome()
@@ -397,8 +398,10 @@ object MealAutoBookExecutor {
         var activeToken = encryptedCache.getOnouToken()?.takeIf { it.isNotBlank() } ?: onouToken
         var bookedCount = 0
         val bookedDates = linkedSetOf<String>()
+        val failedDates = linkedSetOf<String>()
         val batchErrors = mutableListOf<String>()
         var anyRetryableBatchError = false
+        var sessionExpiredInBatch = false
 
         for (batch in plan.batches) {
             var result = apiClient.reserveMeals(
@@ -425,8 +428,11 @@ object MealAutoBookExecutor {
                         )
                     }
                     is ProgresResult.Failure -> {
-                        tokenStatus = "refresh_failed: ${refreshed.technicalDetails.diagnosticSummary}"
-                        if (isRetryableFailure(refreshed)) anyRetryableBatchError = true
+                        val authErr = isAuthError(refreshed)
+                        if (authErr) sessionExpiredInBatch = true
+                        tokenStatus = if (authErr) "session_expired" else "refresh_failed: ${refreshed.technicalDetails.diagnosticSummary}"
+                        if (!authErr && isRetryableFailure(refreshed)) anyRetryableBatchError = true
+                        failedDates.addAll(batch.dates)
                         batchErrors.add(formatFailure("ONOU login", refreshed, null))
                         continue
                     }
@@ -438,13 +444,17 @@ object MealAutoBookExecutor {
                     bookedDates.addAll(batch.dates)
                 }
                 is ProgresResult.Failure -> {
-                    if (isRetryableFailure(result)) anyRetryableBatchError = true
+                    val authErr = isAuthError(result)
+                    if (authErr) sessionExpiredInBatch = true
+                    if (!authErr && isRetryableFailure(result)) anyRetryableBatchError = true
+                    failedDates.addAll(batch.dates)
                     batchErrors.add(formatFailure("Reserve (${batch.dates.joinToString(",")})", result, null))
                 }
             }
         }
 
         val sortedDates = bookedDates.toList().sorted()
+        val remainingCount = failedDates.size
         return@withContext if (bookedCount > 0) {
             val datesStr = sortedDates.joinToString(", ")
             val summary = formatBookedSummary(
@@ -453,7 +463,52 @@ object MealAutoBookExecutor {
                 datesStr = datesStr,
                 errorCount = batchErrors.size
             )
-            MealAutoBookScheduler.cancelRetry(context)
+            val usedRetries = config.retriesUsedForDate(todayIso)
+            val shouldKeepRetry = !forceManual &&
+                !sessionExpiredInBatch &&
+                batchErrors.isNotEmpty() &&
+                anyRetryableBatchError &&
+                usedRetries < MealAutoBookConfig.MAX_RETRIES_PER_DAY
+            val nextRetryCount = if (shouldKeepRetry) usedRetries + 1 else usedRetries
+            val displaySummary = when {
+                shouldKeepRetry -> localizedText(
+                    lang,
+                    "تم حجز $bookedCount بنجاح وتبقى $remainingCount — ستُعاد المحاولة خلال 5 دقائق",
+                    "$bookedCount réservé(s), $remainingCount restant(s) — nouvelle tentative dans 5 min",
+                    "Booked $bookedCount, $remainingCount remaining — retrying in 5 min"
+                )
+                sessionExpiredInBatch -> localizedText(
+                    lang,
+                    "تم حجز $bookedCount بنجاح وتبقى $remainingCount — انتهت صلاحية الجلسة، افتح درجة للتفعيل",
+                    "$bookedCount réservé(s), $remainingCount restant(s) — session expirée, ouvrez Daraja",
+                    "Booked $bookedCount, $remainingCount remaining — session expired, open Daraja"
+                )
+                batchErrors.isNotEmpty() -> localizedText(
+                    lang,
+                    "تم حجز $bookedCount بنجاح وتبقى $remainingCount بسبب خطأ",
+                    "$bookedCount réservé(s), $remainingCount en échec",
+                    "Booked $bookedCount, $remainingCount failed"
+                )
+                else -> summary
+            }
+            val finalStatus = when {
+                shouldKeepRetry -> STATUS_RETRY
+                sessionExpiredInBatch -> STATUS_SESSION_EXPIRED
+                else -> STATUS_BOOKED
+            }
+            val markDayComplete = batchErrors.isEmpty() || (!shouldKeepRetry && !sessionExpiredInBatch)
+            val isPartialError = batchErrors.isNotEmpty()
+
+            if (shouldKeepRetry) {
+                MealAutoBookDiagnostics.markOfflineRetryPending(
+                    context = context,
+                    attempts = nextRetryCount,
+                    notified = true
+                )
+            } else {
+                MealAutoBookDiagnostics.clearOfflineRetry(context)
+                MealAutoBookScheduler.cancelRetry(context)
+            }
             MealAutoBookDiagnostics.saveRun(
                 context = context,
                 fireTimeMs = nowMillis,
@@ -461,29 +516,32 @@ object MealAutoBookExecutor {
                 tokenStatus = tokenStatus,
                 checkedDates = plan.checkedDates,
                 bookedDates = sortedDates,
-                resultText = if (batchErrors.isEmpty()) summary else "$summary | ${batchErrors.joinToString("; ")}",
-                isError = false
+                resultText = if (batchErrors.isEmpty()) displaySummary else "$displaySummary | ${batchErrors.joinToString("; ")}",
+                isError = isPartialError
             )
             saveRunResult(
                 context = context,
                 cache = encryptedCache,
                 current = config,
-                newLastDate = todayIso,
-                summary = summary,
+                newLastDate = if (markDayComplete) todayIso else null,
+                summary = displaySummary,
                 nowMillis = nowMillis,
                 trigger = trigger,
-                status = STATUS_BOOKED,
-                resetRetry = true,
+                status = finalStatus,
+                resetRetry = !shouldKeepRetry,
+                retryDateIso = if (shouldKeepRetry) todayIso else config.retryDateIso,
+                retryCountToday = if (shouldKeepRetry) nextRetryCount else usedRetries,
                 newBookedDates = sortedDates
             )
-            showNotification(context, lang, summary, isError = false)
+            showNotification(context, lang, displaySummary, isError = isPartialError)
             MealAutoBookOutcome.Booked(
                 bookedCount = bookedCount,
                 bookedDates = sortedDates,
                 skippedExisting = plan.skippedExistingCount,
                 skippedLeadTime = plan.skippedLeadTimeCount,
                 partialErrors = batchErrors,
-                summaryText = summary
+                summaryText = displaySummary,
+                shouldRetry = shouldKeepRetry
             )
         } else {
             val errSummary = batchErrors.distinct().joinToString(" | ").ifBlank { "Auto-booking failed" }

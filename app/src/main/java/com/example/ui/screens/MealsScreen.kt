@@ -160,14 +160,31 @@ fun MealsScreen(
     var selectedDates by remember { mutableStateOf(setOf(availableDates.first().iso)) }
     var selectedMealTypes by remember { mutableStateOf(setOf(2)) } // Lunch default
     var selectedDepotId by rememberSaveable { mutableStateOf<Int?>(null) }
+    var autoBookDisplayedDepotId by remember { mutableStateOf<Int?>(null) }
     var depotMenuExpanded by remember { mutableStateOf(false) }
 
     var ticketReservation by remember { mutableStateOf<MealReservation?>(null) }
     var pendingCancelReservation by remember { mutableStateOf<MealReservation?>(null) }
 
-    val selectedDepot = remember(uiState.onouDepots, selectedDepotId) {
-        uiState.onouDepots.firstOrNull { it.idDepot == selectedDepotId }
+    val selectedDepot = remember(uiState.onouDepots, selectedDepotId, uiState.mealAutoBookConfig.defaultDepotId) {
+        val preferredId = selectedDepotId ?: uiState.mealAutoBookConfig.defaultDepotId
+        uiState.onouDepots.firstOrNull { it.idDepot == preferredId }
             ?: uiState.onouDepots.firstOrNull()
+    }
+
+    val summaryDepot = remember(
+        activeSection,
+        uiState.onouDepots,
+        selectedDepot,
+        autoBookDisplayedDepotId,
+        uiState.mealAutoBookConfig.defaultDepotId
+    ) {
+        if (activeSection == 1) {
+            val autoId = autoBookDisplayedDepotId ?: uiState.mealAutoBookConfig.defaultDepotId
+            uiState.onouDepots.firstOrNull { it.idDepot == autoId } ?: selectedDepot
+        } else {
+            selectedDepot
+        }
     }
 
     val upcomingCount = remember(uiState.mealReservations, availableDates) {
@@ -189,6 +206,15 @@ fun MealsScreen(
     }
 
     val selectedDepotName = selectedDepot?.let {
+        if (isArabic) it.nameAr ?: it.nameFr ?: it.name
+        else it.nameFr ?: it.nameAr ?: it.name
+    } ?: when (lang) {
+        AppLanguage.ARABIC -> "اختر مطعماً"
+        AppLanguage.FRENCH -> "Choisir"
+        AppLanguage.ENGLISH -> "Select"
+    }
+
+    val summaryDepotName = summaryDepot?.let {
         if (isArabic) it.nameAr ?: it.nameFr ?: it.name
         else it.nameFr ?: it.nameAr ?: it.name
     } ?: when (lang) {
@@ -303,7 +329,7 @@ fun MealsScreen(
                         AppLanguage.FRENCH -> "Resto"
                         AppLanguage.ENGLISH -> "Depot"
                     },
-                    value = BidiText.auto(selectedDepotName),
+                    value = BidiText.auto(summaryDepotName),
                     modifier = Modifier.weight(1.35f)
                 )
 
@@ -486,7 +512,11 @@ fun MealsScreen(
                         text = if (uiState.mealAutoBookConfig.enabled) {
                             if (isArabic) "مفعّل • ${uiState.mealAutoBookConfig.enabledDaysOfWeek.size} أيام" else "Active • ${uiState.mealAutoBookConfig.enabledDaysOfWeek.size}d"
                         } else {
-                            if (isArabic) "جدولة أسبوعية تلقائية" else "Weekly schedule"
+                            when (lang) {
+                                AppLanguage.ARABIC -> "جدولة أسبوعية تلقائية"
+                                AppLanguage.FRENCH -> "Planning hebdo"
+                                AppLanguage.ENGLISH -> "Weekly schedule"
+                            }
                         },
                         style = MaterialTheme.typography.labelSmall,
                         color = if (uiState.mealAutoBookConfig.enabled) palette.validatedFg else palette.muted,
@@ -507,6 +537,8 @@ fun MealsScreen(
                 feedbackIsError = uiState.autoBookFeedbackIsError,
                 onUpdateConfig = onUpdateAutoBookConfig,
                 onApplyDays = onApplyAutoBookDays,
+                onDisplayedDepotChanged = { autoBookDisplayedDepotId = it },
+                onUserSelectedDepot = { selectedDepotId = it },
                 onRunNow = onRunAutoBookNow,
                 alwaysExpanded = true
             )

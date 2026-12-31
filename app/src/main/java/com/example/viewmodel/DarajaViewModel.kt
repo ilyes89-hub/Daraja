@@ -1513,7 +1513,7 @@ class DarajaViewModel(application: Application) : AndroidViewModel(application) 
                             isAutoBookRunning = false,
                             mealAutoBookConfig = refreshedCfg,
                             autoBookFeedbackMessage = outcome.summaryText,
-                            autoBookFeedbackIsError = false
+                            autoBookFeedbackIsError = outcome.partialErrors.isNotEmpty()
                         )
                     }
                     loadMealsData()
@@ -1578,7 +1578,7 @@ class DarajaViewModel(application: Application) : AndroidViewModel(application) 
                             isAutoBookRunning = false,
                             mealAutoBookConfig = refreshedCfg,
                             autoBookFeedbackMessage = outcome.summaryText,
-                            autoBookFeedbackIsError = false
+                            autoBookFeedbackIsError = outcome.partialErrors.isNotEmpty()
                         )
                     }
                     loadMealsData()

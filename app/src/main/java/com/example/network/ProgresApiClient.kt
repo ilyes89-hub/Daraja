@@ -1616,6 +1616,8 @@ class ProgresApiClient(
                 val code = resp.code
                 val statusText = resolveHttpStatusText(code, resp.message)
                 if (!resp.isSuccessful) {
+                    val bodyStr = resp.body?.string().orEmpty()
+                    val snippet = redactAndTruncateBodySnippet(bodyStr, maxLen = 120)
                     val failure = ProgresResult.Failure.HttpStatusError(
                         statusCode = code,
                         statusText = statusText,
@@ -1627,7 +1629,7 @@ class ProgresApiClient(
                             httpStatusCode = code,
                             httpStatusText = statusText,
                             attemptCount = attempts,
-                            diagnosticSummary = "HTTP $code $statusText"
+                            diagnosticSummary = "HTTP $code $statusText — $snippet"
                         )
                     )
                     return@withContext if (code == 401 || code == 403) failure
@@ -1844,6 +1846,7 @@ class ProgresApiClient(
                 val statusText = resolveHttpStatusText(code, resp.message)
                 val bodyStr = resp.body?.string().orEmpty()
                 if (!resp.isSuccessful) {
+                    val snippet = redactAndTruncateBodySnippet(bodyStr, maxLen = 120)
                     return@withContext ProgresResult.Failure.HttpStatusError(
                         statusCode = code,
                         statusText = statusText,
@@ -1855,9 +1858,22 @@ class ProgresApiClient(
                             httpStatusCode = code,
                             httpStatusText = statusText,
                             attemptCount = attempts,
-                            diagnosticSummary = "HTTP $code $statusText"
+                            diagnosticSummary = "HTTP $code $statusText — $snippet"
                         )
                     )
+                }
+                val bodyFailure = validateOnouMutationResponse(
+                    bodyStr = bodyStr,
+                    schemaName = "OnouReserveMeal",
+                    host = host,
+                    safePath = safePath,
+                    httpMethod = "POST",
+                    statusCode = code,
+                    statusText = statusText,
+                    attempts = attempts
+                )
+                if (bodyFailure != null) {
+                    return@withContext bodyFailure
                 }
                 ProgresResult.Success(bodyStr, currentIsoTimestamp(), false)
             }
@@ -1912,6 +1928,7 @@ class ProgresApiClient(
                 val statusText = resolveHttpStatusText(code, resp.message)
                 val bodyStr = resp.body?.string().orEmpty()
                 if (!resp.isSuccessful) {
+                    val snippet = redactAndTruncateBodySnippet(bodyStr, maxLen = 120)
                     return@withContext ProgresResult.Failure.HttpStatusError(
                         statusCode = code,
                         statusText = statusText,
@@ -1923,9 +1940,22 @@ class ProgresApiClient(
                             httpStatusCode = code,
                             httpStatusText = statusText,
                             attemptCount = attempts,
-                            diagnosticSummary = "HTTP $code $statusText"
+                            diagnosticSummary = "HTTP $code $statusText — $snippet"
                         )
                     )
+                }
+                val bodyFailure = validateOnouMutationResponse(
+                    bodyStr = bodyStr,
+                    schemaName = "OnouCancelMeal",
+                    host = host,
+                    safePath = safePath,
+                    httpMethod = "DELETE",
+                    statusCode = code,
+                    statusText = statusText,
+                    attempts = attempts
+                )
+                if (bodyFailure != null) {
+                    return@withContext bodyFailure
                 }
                 ProgresResult.Success(bodyStr, currentIsoTimestamp(), false)
             }
@@ -1934,6 +1964,176 @@ class ProgresApiClient(
         } catch (e: Exception) {
             classifyExceptionFailure(e, host, safePath, "DELETE", 1)
         }
+    }
+
+    /**
+     * Validates HTTP 2xx responses from ONOU mutation endpoints (reserve / cancel) so
+     * empty bodies, HTML/non-JSON payloads, or JSON error objects never report false success.
+     */
+    internal fun validateOnouMutationResponse(
+        bodyStr: String,
+        schemaName: String,
+        host: String,
+        safePath: String,
+        httpMethod: String,
+        statusCode: Int,
+        statusText: String,
+        attempts: Int
+    ): ProgresResult.Failure.InvalidOrUnreadableResponse? {
+        fun reject(reason: String): ProgresResult.Failure.InvalidOrUnreadableResponse {
+            val snippet = redactAndTruncateBodySnippet(bodyStr, maxLen = 120)
+            return ProgresResult.Failure.InvalidOrUnreadableResponse(
+                schemaName = schemaName,
+                reason = reason,
+                technicalDetails = NetworkTechnicalDetails(
+                    category = NetworkFailureCategory.INVALID_UNREADABLE_RESPONSE,
+                    host = host,
+                    endpointPath = safePath,
+                    httpMethod = httpMethod,
+                    httpStatusCode = statusCode,
+                    httpStatusText = statusText,
+                    attemptCount = attempts,
+                    diagnosticSummary = "HTTP $statusCode $statusText ($reason) — $snippet"
+                )
+            )
+        }
+
+        val trimmed = bodyStr.trim()
+        if (trimmed.isEmpty()) {
+            return reject("Empty response body")
+        }
+        if (!trimmed.startsWith("{") && !trimmed.startsWith("[")) {
+            return reject("Non-JSON response body")
+        }
+
+        return try {
+            if (trimmed.startsWith("[")) {
+                val arr = JSONArray(trimmed)
+                if (arr.length() == 0) {
+                    return reject("Empty result array")
+                }
+                for (i in 0 until arr.length()) {
+                    val item = arr.optJSONObject(i) ?: continue
+                    val itemRejection = inspectOnouJsonObjectForError(item)
+                    if (itemRejection != null) {
+                        return reject(itemRejection)
+                    }
+                }
+                null
+            } else {
+                val obj = JSONObject(trimmed)
+                val rejection = inspectOnouJsonObjectForError(obj)
+                if (rejection != null) reject(rejection) else null
+            }
+        } catch (_: JSONException) {
+            reject("Malformed JSON response")
+        }
+    }
+
+    private fun inspectOnouJsonObjectForError(obj: JSONObject): String? {
+        if (obj.length() == 0) {
+            return "Empty JSON object"
+        }
+
+        var hasPositiveFlag = false
+        for (flagKey in listOf("success", "ok", "status", "statut", "etat")) {
+            if (!obj.has(flagKey) || obj.isNull(flagKey)) continue
+            when (val value = obj.opt(flagKey)) {
+                is Boolean -> {
+                    if (!value) return "$flagKey=false"
+                    hasPositiveFlag = true
+                }
+                is Number -> {
+                    val asInt = value.toInt()
+                    if (asInt == 0 || asInt >= 400) return "$flagKey=$asInt"
+                    if (asInt == 1 || asInt in 200..299) hasPositiveFlag = true
+                }
+                is String -> {
+                    val lower = value.trim().lowercase(Locale.ROOT)
+                    if (lower in ONOU_ERROR_STATUS_VALUES) return "$flagKey=$lower"
+                    if (lower in ONOU_OK_STATUS_VALUES) hasPositiveFlag = true
+                }
+            }
+        }
+
+        for (codeKey in listOf("code", "statusCode", "status_code")) {
+            if (!obj.has(codeKey) || obj.isNull(codeKey)) continue
+            val codeVal = when (val raw = obj.opt(codeKey)) {
+                is Number -> raw.toInt()
+                is String -> raw.trim().toIntOrNull()
+                else -> null
+            }
+            if (codeVal != null && codeVal >= 400) {
+                return "$codeKey=$codeVal"
+            }
+            if (codeVal != null && codeVal in 200..299) {
+                hasPositiveFlag = true
+            }
+        }
+
+        for (errKey in listOf("error", "errors", "err")) {
+            if (!obj.has(errKey) || obj.isNull(errKey)) continue
+            val hasErr = when (val value = obj.opt(errKey)) {
+                is Boolean -> value
+                is String -> {
+                    val lower = value.trim().lowercase(Locale.ROOT)
+                    lower.isNotEmpty() && lower != "false" && lower != "null" && lower != "none"
+                }
+                is JSONArray -> value.length() > 0
+                is JSONObject -> value.length() > 0
+                else -> true
+            }
+            if (hasErr) {
+                return "Server returned $errKey"
+            }
+        }
+
+        var hasPositiveData = false
+        for (dataKey in listOf("data", "reservation", "reservations", "result", "results")) {
+            if (!obj.has(dataKey) || obj.isNull(dataKey)) continue
+            when (val value = obj.opt(dataKey)) {
+                is JSONArray -> if (value.length() > 0) hasPositiveData = true
+                is JSONObject -> if (value.length() > 0) hasPositiveData = true
+                is String -> if (value.isNotBlank()) hasPositiveData = true
+                is Number -> hasPositiveData = true
+                is Boolean -> if (value) hasPositiveData = true
+            }
+        }
+        for (idKey in listOf("id", "idReservation", "reservationId", "id_reservation")) {
+            if (!obj.has(idKey) || obj.isNull(idKey)) continue
+            val idStr = obj.opt(idKey)?.toString()?.trim().orEmpty()
+            if (idStr.isNotEmpty() && idStr != "0" && !idStr.equals("null", ignoreCase = true)) {
+                hasPositiveData = true
+            }
+        }
+
+        val messageText = listOf("message", "msg", "detail", "details")
+            .firstNotNullOfOrNull { key ->
+                if (obj.has(key) && !obj.isNull(key)) {
+                    (obj.opt(key) as? String)?.trim()?.takeIf { it.isNotEmpty() }
+                } else null
+            }
+
+        if (!hasPositiveFlag && !hasPositiveData) {
+            if (messageText == null) {
+                return "Unconfirmed reservation response"
+            }
+            val lowerMsg = messageText.lowercase(Locale.ROOT)
+            val looksError = ONOU_ERROR_MESSAGE_KEYWORDS.any { lowerMsg.contains(it) }
+            val looksSuccess = ONOU_SUCCESS_MESSAGE_KEYWORDS.any { lowerMsg.contains(it) }
+            if (looksError || !looksSuccess) {
+                return "Unconfirmed message: ${messageText.take(60)}"
+            }
+        } else if (!hasPositiveFlag && hasPositiveData && messageText != null) {
+            val lowerMsg = messageText.lowercase(Locale.ROOT)
+            if (ONOU_ERROR_MESSAGE_KEYWORDS.any { lowerMsg.contains(it) } &&
+                ONOU_SUCCESS_MESSAGE_KEYWORDS.none { lowerMsg.contains(it) }
+            ) {
+                return "Server message indicates error"
+            }
+        }
+
+        return null
     }
 
     // --- MyBus University Transport (strictly UNSIGNED) ---
@@ -2145,6 +2345,27 @@ class ProgresApiClient(
         private val BEARER_TOKEN_PATTERN = Regex("(?i)Bearer\\s+[A-Za-z0-9._~+/=-]+")
         private val JSON_SECRET_FIELD_PATTERN = Regex("(?i)\"(access_?token|onou_?token|token|jwt|authorization|password|secret)\"\\s*:\\s*\"[^\"]*\"")
         private val WHITESPACE_PATTERN = Regex("\\s+")
+
+        private val ONOU_ERROR_STATUS_VALUES = setOf(
+            "false", "0", "error", "err", "fail", "failed", "failure", "ko", "nok",
+            "denied", "forbidden", "unauthorized", "rejected", "invalid", "echec", "échec"
+        )
+        private val ONOU_OK_STATUS_VALUES = setOf(
+            "true", "1", "ok", "success", "succeeded", "confirmed", "booked",
+            "created", "deleted", "cancelled", "canceled", "reserved"
+        )
+        private val ONOU_ERROR_MESSAGE_KEYWORDS = listOf(
+            "error", "erreur", "fail", "échec", "echec", "invalid", "invalide",
+            "unauthorized", "forbidden", "interdit", "refus", "rejected", "denied",
+            "expired", "expir", "impossible", "cannot", "can't", "not allowed",
+            "already", "déjà", "deja", "missing", "required", "quota", "closed",
+            "fermé", "ferme", "خطأ", "فشل", "رفض", "غير", "ممنوع", "لا يمكن", "منته", "انته", "مغلق", "مسبق"
+        )
+        private val ONOU_SUCCESS_MESSAGE_KEYWORDS = listOf(
+            "success", "succès", "succes", "réservé", "reserve", "booked", "created",
+            "deleted", "supprim", "cancelled", "canceled", "annul", "confirmed", "confirmé",
+            "بنجاح", "تم"
+        )
 
         /**
          * Builds the exact JSON body required by `POST {onouBase}/loginpwebetu`,
