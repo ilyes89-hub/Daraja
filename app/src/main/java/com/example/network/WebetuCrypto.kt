@@ -57,12 +57,19 @@ object WebetuCrypto {
     }
 
     /**
+     * Attached to signed OkHttp requests so the network interceptor can regenerate a fresh
+     * X-Nonce, X-Timestamp, and X-Signature on every wire attempt, retry, or redirect.
+     */
+    data class SignedBodyTag(val bodyJson: String)
+
+    /**
      * Attaches the full required WebEtu/ONOU header set:
      * User-Agent, Content-Type, Accept, X-Timestamp, X-Nonce, X-Signature.
      */
     fun applyTo(builder: Request.Builder, bodyJson: String = ""): Request.Builder {
         val headers = generateHeaders(bodyJson)
         return builder
+            .tag(SignedBodyTag::class.java, SignedBodyTag(bodyJson))
             .header("User-Agent", headers.userAgent)
             .header("Content-Type", headers.contentType)
             .header("Accept", headers.accept)

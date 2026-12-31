@@ -233,7 +233,15 @@ class ProgresApiClient(
         if (!url.isHttps || !ProgresEndpoints.isAllowedHost(url.host)) {
             throw SecurityException("Blocked request to untrusted host: ${url.host}")
         }
-        chain.proceed(request)
+        val signedTag = request.tag(WebetuCrypto.SignedBodyTag::class.java)
+        val outgoing = if (signedTag != null) {
+            // Guarantee a brand-new unique X-Nonce, X-Timestamp, and X-Signature on every wire
+            // attempt, including OkHttp internal retries and HTTP redirects.
+            WebetuCrypto.applyTo(request.newBuilder(), signedTag.bodyJson).build()
+        } else {
+            request
+        }
+        chain.proceed(outgoing)
     }
 
     private val okHttpClient: OkHttpClient = OkHttpClient.Builder()
@@ -340,12 +348,16 @@ class ProgresApiClient(
      * cooldown recorded when HTTP 429/502/503/504 is returned.
      */
     private suspend fun executeWithRetry(request: Request): Pair<Response, Int> =
+        executeWithRetry { request }
+
+    private suspend fun executeWithRetry(requestFactory: () -> Request): Pair<Response, Int> =
         requestSemaphore.withPermit {
             var attempt = 1
             var lastException: Exception? = null
-            val host = request.url.host
 
             while (attempt <= MAX_ATTEMPTS) {
+                val request = requestFactory()
+                val host = request.url.host
                 try {
                     awaitRequestSpacing()
                     val response = okHttpClient.newCall(request).execute()
@@ -401,11 +413,11 @@ class ProgresApiClient(
         buildRequest: (String) -> Request
     ): Triple<Response, Int, String> {
         return try {
-            val (resp, attempts) = executeWithRetry(buildRequest(primaryUrl))
+            val (resp, attempts) = executeWithRetry { buildRequest(primaryUrl) }
             Triple(resp, attempts, primaryUrl)
         } catch (e: Exception) {
             if (!fallbackUrl.isNullOrBlank() && fallbackUrl != primaryUrl && isNetworkIoFailure(e)) {
-                val (resp, attempts) = executeWithRetry(buildRequest(fallbackUrl))
+                val (resp, attempts) = executeWithRetry { buildRequest(fallbackUrl) }
                 Triple(resp, attempts, fallbackUrl)
             } else {
                 throw e
@@ -1148,15 +1160,16 @@ class ProgresApiClient(
                 )
             }
             try {
-                val builder = Request.Builder()
-                    .url(fullUrl)
-                    .get()
                 val token = encryptedCache.getToken()
-                if (!token.isNullOrBlank()) {
-                    builder.header("authorization", token)
+                val (response, _) = executeWithRetry {
+                    val builder = Request.Builder()
+                        .url(fullUrl)
+                        .get()
+                    if (!token.isNullOrBlank()) {
+                        builder.header("authorization", token)
+                    }
+                    WebetuCrypto.applyTo(builder, "").build()
                 }
-                WebetuCrypto.applyTo(builder, "")
-                val (response, _) = executeWithRetry(builder.build())
                 response.use { resp ->
                     if (!resp.isSuccessful) {
                         return@withContext ProgresResult.Success(
@@ -1516,11 +1529,12 @@ class ProgresApiClient(
         }
         val payload = buildOnouLoginPayload(uuid, wilaya, residence, progresToken)
         try {
-            val builder = Request.Builder()
-                .url(fullUrl)
-                .post(payload.toRequestBody("application/json".toMediaType()))
-            WebetuCrypto.applyTo(builder, payload)
-            val (response, attempts) = executeWithRetry(builder.build())
+            val (response, attempts) = executeWithRetry {
+                val builder = Request.Builder()
+                    .url(fullUrl)
+                    .post(payload.toRequestBody("application/json".toMediaType()))
+                WebetuCrypto.applyTo(builder, payload).build()
+            }
             response.use { resp ->
                 val code = resp.code
                 val statusText = resolveHttpStatusText(code, resp.message)
@@ -1604,43 +1618,64 @@ class ProgresApiClient(
             return@withContext readFromCacheOrFail(cacheKey, host, safePath, parser, fallback)
         }
         try {
-            val builder = Request.Builder()
-                .url(fullUrl)
-                .get()
-                .header("Accept", "application/json")
-                .header("Content-Type", "application/json")
-                .header("authorization", "Bearer $bearerToken")
-            WebetuCrypto.applyTo(builder, "")
-            val (response, attempts) = executeWithRetry(builder.build())
-            response.use { resp ->
-                val code = resp.code
-                val statusText = resolveHttpStatusText(code, resp.message)
-                if (!resp.isSuccessful) {
-                    val bodyStr = resp.body?.string().orEmpty()
-                    val snippet = redactAndTruncateBodySnippet(bodyStr, maxLen = 120)
-                    val failure = ProgresResult.Failure.HttpStatusError(
-                        statusCode = code,
-                        statusText = statusText,
-                        technicalDetails = NetworkTechnicalDetails(
-                            category = NetworkFailureCategory.HTTP_STATUS_CODE,
-                            host = host,
-                            endpointPath = safePath,
-                            httpMethod = "GET",
-                            httpStatusCode = code,
-                            httpStatusText = statusText,
-                            attemptCount = attempts,
-                            diagnosticSummary = "HTTP $code $statusText — $snippet"
-                        )
-                    )
-                    return@withContext if (code == 401 || code == 403) failure
-                    else readFromCacheOrFail(cacheKey, host, safePath, parser, failure)
-                }
-                val rawBody = resp.body?.string().orEmpty()
-                val parsed = parser(rawBody)
-                val synced = currentIsoTimestamp()
-                encryptedCache.putCachedResponse(cacheKey, rawBody, synced)
-                ProgresResult.Success(parsed, synced, false)
+            fun buildSignedGetRequest(): Request {
+                val builder = Request.Builder()
+                    .url(fullUrl)
+                    .get()
+                    .header("Accept", "application/json")
+                    .header("Content-Type", "application/json")
+                    .header("authorization", "Bearer $bearerToken")
+                return WebetuCrypto.applyTo(builder, "").build()
             }
+            var (response, attempts) = executeWithRetry { buildSignedGetRequest() }
+            var replayRetried = false
+            var finalResult: ProgresResult<T>? = null
+            while (finalResult == null) {
+                var retryForReplay = false
+                val outcome: ProgresResult<T>? = response.use { resp ->
+                    val code = resp.code
+                    val statusText = resolveHttpStatusText(code, resp.message)
+                    if (!resp.isSuccessful) {
+                        val bodyStr = resp.body?.string().orEmpty()
+                        if (code == 403 && !replayRetried && bodyStr.contains("replay detected", ignoreCase = true)) {
+                            replayRetried = true
+                            retryForReplay = true
+                            return@use null
+                        }
+                        val snippet = redactAndTruncateBodySnippet(bodyStr, maxLen = 120)
+                        val failure = ProgresResult.Failure.HttpStatusError(
+                            statusCode = code,
+                            statusText = statusText,
+                            technicalDetails = NetworkTechnicalDetails(
+                                category = NetworkFailureCategory.HTTP_STATUS_CODE,
+                                host = host,
+                                endpointPath = safePath,
+                                httpMethod = "GET",
+                                httpStatusCode = code,
+                                httpStatusText = statusText,
+                                attemptCount = attempts,
+                                diagnosticSummary = "HTTP $code $statusText — $snippet"
+                            )
+                        )
+                        return@use if (code == 401 || code == 403) failure
+                        else readFromCacheOrFail(cacheKey, host, safePath, parser, failure)
+                    }
+                    val rawBody = resp.body?.string().orEmpty()
+                    val parsed = parser(rawBody)
+                    val synced = currentIsoTimestamp()
+                    encryptedCache.putCachedResponse(cacheKey, rawBody, synced)
+                    ProgresResult.Success(parsed, synced, false)
+                }
+                if (retryForReplay) {
+                    delay(250L)
+                    val retried = executeWithRetry { buildSignedGetRequest() }
+                    response = retried.first
+                    attempts += retried.second
+                } else {
+                    finalResult = outcome
+                }
+            }
+            finalResult
         } catch (e: RetryExhaustedException) {
             val f = classifyExceptionFailure(e.cause, host, safePath, "GET", e.attemptsMade)
             readFromCacheOrFail(cacheKey, host, safePath, parser, f)
@@ -1833,14 +1868,15 @@ class ProgresApiClient(
             put("details", detailsArray)
         }.toString()
         try {
-            val builder = Request.Builder()
-                .url(fullUrl)
-                .post(payload.toRequestBody("application/json".toMediaType()))
-                .header("Content-Type", "application/json")
-                .header("Accept", "application/json")
-                .header("authorization", "Bearer $onouToken")
-            WebetuCrypto.applyTo(builder, payload)
-            val (response, attempts) = executeWithRetry(builder.build())
+            val (response, attempts) = executeWithRetry {
+                val builder = Request.Builder()
+                    .url(fullUrl)
+                    .post(payload.toRequestBody("application/json".toMediaType()))
+                    .header("Content-Type", "application/json")
+                    .header("Accept", "application/json")
+                    .header("authorization", "Bearer $onouToken")
+                WebetuCrypto.applyTo(builder, payload).build()
+            }
             response.use { resp ->
                 val code = resp.code
                 val statusText = resolveHttpStatusText(code, resp.message)
@@ -1915,14 +1951,15 @@ class ProgresApiClient(
             put("token", progresToken)
         }.toString()
         try {
-            val builder = Request.Builder()
-                .url(fullUrl)
-                .delete(payload.toRequestBody("application/json".toMediaType()))
-                .header("Content-Type", "application/json")
-                .header("Accept", "application/json")
-                .header("authorization", "Bearer $onouToken")
-            WebetuCrypto.applyTo(builder, payload)
-            val (response, attempts) = executeWithRetry(builder.build())
+            val (response, attempts) = executeWithRetry {
+                val builder = Request.Builder()
+                    .url(fullUrl)
+                    .delete(payload.toRequestBody("application/json".toMediaType()))
+                    .header("Content-Type", "application/json")
+                    .header("Accept", "application/json")
+                    .header("authorization", "Bearer $onouToken")
+                WebetuCrypto.applyTo(builder, payload).build()
+            }
             response.use { resp ->
                 val code = resp.code
                 val statusText = resolveHttpStatusText(code, resp.message)
@@ -2364,7 +2401,8 @@ class ProgresApiClient(
         private val ONOU_SUCCESS_MESSAGE_KEYWORDS = listOf(
             "success", "succès", "succes", "réservé", "reserve", "booked", "created",
             "deleted", "supprim", "cancelled", "canceled", "annul", "confirmed", "confirmé",
-            "بنجاح", "تم"
+            "effectu", "enregistr", "ajouté", "ajoute", "validé", "saved", "done",
+            "réussi", "reussi", "بنجاح", "تمت", "تم"
         )
 
         /**
