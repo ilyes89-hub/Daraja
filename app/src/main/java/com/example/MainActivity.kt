@@ -733,6 +733,8 @@ fun DarajaRootApp(
                 AppLockOverlayScreen(
                     isBiometricEnabled = uiState.isBiometricLockEnabled,
                     isPinConfigured = uiState.isPinConfigured,
+                    pinFailedAttempts = uiState.pinFailedAttempts,
+                    pinLockoutUntilMs = uiState.pinLockoutUntilMs,
                     onBiometricSuccess = viewModel::unlockWithBiometricSuccess,
                     onAwaitingSystemBiometric = viewModel::setAwaitingSystemBiometric,
                     onUnlockWithPin = viewModel::unlockWithPin,

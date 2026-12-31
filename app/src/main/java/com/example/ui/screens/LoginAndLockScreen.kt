@@ -37,6 +37,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -54,12 +55,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.i18n.AppLanguage
 import com.example.security.BiometricLockHelper
+import com.example.security.EncryptedAcademicCache
 import com.example.ui.components.DarajaLogoMark
 import com.example.ui.components.DarajaWordmark
 import com.example.ui.components.GlassCard
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.LocalDarajaPalette
 import com.example.ui.theme.LocalDarajaStrings
+import kotlinx.coroutines.delay
 
 /**
  * Full-screen matte-glass App Lock Screen featuring the درجة logo,
@@ -70,6 +73,8 @@ import com.example.ui.theme.LocalDarajaStrings
 fun AppLockOverlayScreen(
     isBiometricEnabled: Boolean,
     isPinConfigured: Boolean,
+    pinFailedAttempts: Int = 0,
+    pinLockoutUntilMs: Long = 0L,
     onBiometricSuccess: () -> Unit,
     onAwaitingSystemBiometric: (Boolean) -> Unit,
     onUnlockWithPin: (String) -> Boolean,
@@ -85,6 +90,19 @@ fun AppLockOverlayScreen(
     var pinInput by remember { mutableStateOf("") }
     var pinError by remember { mutableStateOf(false) }
     var biometricError by remember { mutableStateOf<String?>(null) }
+    var remainingLockoutSeconds by remember(pinLockoutUntilMs) {
+        val remMs = (pinLockoutUntilMs - System.currentTimeMillis()).coerceAtLeast(0L)
+        mutableIntStateOf(((remMs + 999L) / 1000L).toInt())
+    }
+    LaunchedEffect(pinLockoutUntilMs) {
+        while (pinLockoutUntilMs > System.currentTimeMillis()) {
+            val remMs = (pinLockoutUntilMs - System.currentTimeMillis()).coerceAtLeast(0L)
+            remainingLockoutSeconds = ((remMs + 999L) / 1000L).toInt()
+            delay(500L)
+        }
+        remainingLockoutSeconds = 0
+    }
+    val isPinLockedOut = remainingLockoutSeconds > 0
 
     val promptTitle = when (lang) {
         AppLanguage.ARABIC -> "فتح تطبيق درجة"
@@ -242,18 +260,19 @@ fun AppLockOverlayScreen(
                     OutlinedTextField(
                         value = pinInput,
                         onValueChange = {
-                            if (it.length <= 4 && it.all { ch -> ch.isDigit() }) {
+                            if (!isPinLockedOut && it.length <= 4 && it.all { ch -> ch.isDigit() }) {
                                 pinInput = it
                                 pinError = false
                             }
                         },
+                        enabled = !isPinLockedOut,
                         label = { Text(strings.pinDigitsLabel) },
                         visualTransformation = PasswordVisualTransformation(),
                         keyboardOptions = KeyboardOptions(
                             keyboardType = KeyboardType.NumberPassword,
                             imeAction = ImeAction.Done
                         ),
-                        isError = pinError,
+                        isError = pinError || isPinLockedOut,
                         singleLine = true,
                         shape = RoundedCornerShape(16.dp),
                         colors = OutlinedTextFieldDefaults.colors(
@@ -267,13 +286,42 @@ fun AppLockOverlayScreen(
                             .testTag("unlock_pin_input")
                     )
 
+                    if (isPinLockedOut) {
+                        val lockoutMsg = when (lang) {
+                            AppLanguage.ARABIC -> "محاولات كثيرة خاطئة — حاول بعد ${remainingLockoutSeconds} ث"
+                            AppLanguage.FRENCH -> "Trop de tentatives — réessayez dans ${remainingLockoutSeconds} s"
+                            AppLanguage.ENGLISH -> "Too many wrong attempts — try again in ${remainingLockoutSeconds}s"
+                        }
+                        Text(
+                            text = lockoutMsg,
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = palette.roseFg,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.testTag("pin_lockout_message")
+                        )
+                    } else if (pinError) {
+                        val remaining = (EncryptedAcademicCache.PIN_LOCKOUT_THRESHOLD - pinFailedAttempts).coerceAtLeast(0)
+                        val wrongMsg = when (lang) {
+                            AppLanguage.ARABIC -> "رمز PIN غير صحيح (${remaining} محاولات متبقية)"
+                            AppLanguage.FRENCH -> "Code PIN incorrect ($remaining essais restants)"
+                            AppLanguage.ENGLISH -> "Incorrect PIN ($remaining attempts remaining)"
+                        }
+                        Text(
+                            text = wrongMsg,
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = palette.roseFg,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+
                     Button(
                         onClick = {
-                            if (!onUnlockWithPin(pinInput)) {
+                            if (!isPinLockedOut && !onUnlockWithPin(pinInput)) {
                                 pinError = true
                                 pinInput = ""
                             }
                         },
+                        enabled = !isPinLockedOut,
                         shape = RoundedCornerShape(16.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = palette.green,

@@ -7,6 +7,7 @@ import android.net.Uri
 import android.os.Build
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONArray
@@ -166,8 +167,29 @@ object GitHubUpdateChecker {
         "https://api.github.com/repos/ilyes89-hub/Daraja/releases/latest"
     const val RELEASES_PAGE_URL =
         "https://github.com/ilyes89-hub/Daraja/releases"
+    const val ALLOWED_RELEASE_APK_PREFIX =
+        "https://github.com/ilyes89-hub/Daraja/releases/download/"
+    private const val ALLOWED_HTML_URL_PREFIX =
+        "https://github.com/ilyes89-hub/Daraja/"
     private const val ACCEPT_HEADER = "application/vnd.github+json"
     private const val USER_AGENT_HEADER = "Daraja-Android-App"
+
+    /**
+     * Strictly accepts only HTTPS APK download URLs hosted directly under
+     * `https://github.com/ilyes89-hub/Daraja/releases/download/`.
+     */
+    fun isTrustedApkDownloadUrl(rawUrl: String): Boolean {
+        val trimmed = rawUrl.trim()
+        if (!trimmed.startsWith(ALLOWED_RELEASE_APK_PREFIX)) return false
+        if (trimmed.contains('\\') || trimmed.contains("..") || trimmed.any { it.isWhitespace() }) return false
+        val parsed = trimmed.toHttpUrlOrNull() ?: return false
+        return parsed.isHttps &&
+            parsed.host.equals("github.com", ignoreCase = true) &&
+            parsed.username.isEmpty() &&
+            parsed.password.isEmpty() &&
+            parsed.encodedPath.startsWith("/ilyes89-hub/Daraja/releases/download/") &&
+            parsed.encodedPath.lowercase(Locale.ROOT).endsWith(".apk")
+    }
 
     private val client: OkHttpClient by lazy {
         OkHttpClient.Builder()
@@ -335,7 +357,7 @@ object GitHubUpdateChecker {
         val publishedAt = obj.optString("published_at", "").trim().takeIf { it.isNotEmpty() }
         val htmlUrl = obj.optString("html_url", "")
             .trim()
-            .takeIf { it.startsWith("https://") }
+            .takeIf { it.startsWith(ALLOWED_HTML_URL_PREFIX) }
             ?: RELEASES_PAGE_URL
 
         var apkUrl: String? = null
@@ -347,7 +369,7 @@ object GitHubUpdateChecker {
                 val asset = assets.optJSONObject(i) ?: continue
                 val name = asset.optString("name", "").trim()
                 val dlUrl = asset.optString("browser_download_url", "").trim()
-                if (name.lowercase(Locale.ROOT).endsWith(".apk") && dlUrl.startsWith("https://")) {
+                if (name.lowercase(Locale.ROOT).endsWith(".apk") && isTrustedApkDownloadUrl(dlUrl)) {
                     apkUrl = dlUrl
                     apkName = name
                     val size = asset.optLong("size", -1L)

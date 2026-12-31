@@ -1626,17 +1626,28 @@ private fun GitHubUpdateStatusCard(
                 val active = downloadState as? ApkDownloadState.Downloading ?: return@LaunchedEffect
                 while (true) {
                     delay(350L)
-                    val next = DarajaApkDownloader.queryState(context, active.downloadId, rel.cleanVersion)
+                    val next = DarajaApkDownloader.queryState(
+                        context = context,
+                        downloadId = active.downloadId,
+                        remoteVersion = rel.cleanVersion,
+                        expectedSizeBytes = rel.apkSizeBytes
+                    )
                     downloadState = next
                     if (next is ApkDownloadState.Completed) {
                         if (autoOpenedInstallerForId != next.downloadId) {
                             autoOpenedInstallerForId = next.downloadId
-                            DarajaApkDownloader.launchApkInstaller(
+                            val launched = DarajaApkDownloader.launchApkInstaller(
                                 context = context,
                                 downloadId = next.downloadId,
                                 fileName = next.fileName,
-                                fallbackReleaseUrl = rel.htmlUrl
+                                fallbackReleaseUrl = rel.htmlUrl,
+                                expectedSizeBytes = rel.apkSizeBytes
                             )
+                            if (!launched && DarajaPermissionHelper.canRequestPackageInstalls(context)) {
+                                downloadState = ApkDownloadState.Failed(
+                                    "تعذر التحقق من سلامة ملف التحديث أو توقيعه. يرجى إعادة التحميل."
+                                )
+                            }
                         }
                         break
                     }
@@ -1774,12 +1785,18 @@ private fun GitHubUpdateStatusCard(
                                     if (!DarajaPermissionHelper.canRequestPackageInstalls(context)) {
                                         showInstallPermissionDialog = true
                                     } else {
-                                        DarajaApkDownloader.launchApkInstaller(
+                                        val launched = DarajaApkDownloader.launchApkInstaller(
                                             context = context,
                                             downloadId = dl.downloadId,
                                             fileName = dl.fileName,
-                                            fallbackReleaseUrl = rel.htmlUrl
+                                            fallbackReleaseUrl = rel.htmlUrl,
+                                            expectedSizeBytes = rel.apkSizeBytes
                                         )
+                                        if (!launched) {
+                                            downloadState = ApkDownloadState.Failed(
+                                                "تعذر التحقق من سلامة ملف التحديث أو توقيعه. يرجى إعادة التحميل."
+                                            )
+                                        }
                                     }
                                 },
                                 modifier = Modifier
@@ -1817,7 +1834,8 @@ private fun GitHubUpdateStatusCard(
                                         val enqueuedId = DarajaApkDownloader.enqueueDownload(
                                             context = context,
                                             apkUrl = rel.apkDownloadUrl!!,
-                                            remoteVersion = rel.cleanVersion
+                                            remoteVersion = rel.cleanVersion,
+                                            expectedSizeBytes = rel.apkSizeBytes
                                         )
                                         downloadState = if (enqueuedId != null) {
                                             ApkDownloadState.Downloading(enqueuedId, 0, 0L, rel.apkSizeBytes ?: -1L)
@@ -1864,7 +1882,8 @@ private fun GitHubUpdateStatusCard(
                                         val enqueuedId = DarajaApkDownloader.enqueueDownload(
                                             context = context,
                                             apkUrl = rel.apkDownloadUrl!!,
-                                            remoteVersion = rel.cleanVersion
+                                            remoteVersion = rel.cleanVersion,
+                                            expectedSizeBytes = rel.apkSizeBytes
                                         )
                                         if (enqueuedId != null) {
                                             downloadState = ApkDownloadState.Downloading(

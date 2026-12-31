@@ -9,6 +9,7 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.media.AudioAttributes
 import android.net.ConnectivityManager
@@ -29,6 +30,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 import java.io.File
+import java.io.FileOutputStream
+import java.security.MessageDigest
 
 /**
  * SharedPreferences store for update checks, notification deduplication,
@@ -40,6 +43,7 @@ object AppUpdatePreferences {
     private const val KEY_LAST_CHECK_MS = "last_update_check_ms"
     private const val KEY_LAST_DOWNLOAD_ID = "last_apk_download_id"
     private const val KEY_LAST_DOWNLOAD_VERSION = "last_apk_download_version"
+    private const val KEY_LAST_DOWNLOAD_EXPECTED_SIZE = "last_apk_download_expected_size"
     private const val KEY_LAST_SEEN_VERSION_CODE = "last_seen_version_code"
     private const val KEY_LAST_SEEN_VERSION_NAME = "last_seen_version_name"
     private const val KEY_RELEASE_NOTES_PREFIX = "release_notes_cache_"
@@ -67,10 +71,16 @@ object AppUpdatePreferences {
             .apply()
     }
 
-    fun saveActiveDownload(context: Context, downloadId: Long, version: String) {
+    fun saveActiveDownload(
+        context: Context,
+        downloadId: Long,
+        version: String,
+        expectedSizeBytes: Long? = null
+    ) {
         prefs(context).edit()
             .putLong(KEY_LAST_DOWNLOAD_ID, downloadId)
             .putString(KEY_LAST_DOWNLOAD_VERSION, SemanticVersion.stripPrefix(version))
+            .putLong(KEY_LAST_DOWNLOAD_EXPECTED_SIZE, expectedSizeBytes?.takeIf { it > 0L } ?: -1L)
             .apply()
     }
 
@@ -79,6 +89,9 @@ object AppUpdatePreferences {
 
     fun getActiveDownloadVersion(context: Context): String? =
         prefs(context).getString(KEY_LAST_DOWNLOAD_VERSION, null)
+
+    fun getActiveDownloadExpectedSize(context: Context): Long =
+        prefs(context).getLong(KEY_LAST_DOWNLOAD_EXPECTED_SIZE, -1L)
 
     fun getLastSeenVersionCode(context: Context): Long =
         prefs(context).getLong(KEY_LAST_SEEN_VERSION_CODE, -1L)
@@ -462,32 +475,149 @@ object DarajaApkDownloader {
         return null
     }
 
-    fun hasValidDownloadedFile(context: Context, downloadId: Long, versionTag: String): Boolean {
+    private fun sha256Hex(bytes: ByteArray): String =
+        MessageDigest.getInstance("SHA-256")
+            .digest(bytes)
+            .joinToString("") { "%02x".format(it) }
+
+    @Suppress("DEPRECATION")
+    private fun extractSigningCertDigests(pkgInfo: PackageInfo): Set<String> {
+        val rawSigs = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val info = pkgInfo.signingInfo
+            when {
+                info == null -> pkgInfo.signatures
+                info.hasMultipleSigners() -> info.apkContentsSigners
+                else -> info.signingCertificateHistory
+            }
+        } else {
+            pkgInfo.signatures
+        } ?: return emptySet()
+        return rawSigs.mapNotNull { sig ->
+            runCatching { sha256Hex(sig.toByteArray()) }.getOrNull()
+        }.toSet()
+    }
+
+    @Suppress("DEPRECATION")
+    private fun getInstalledPackageInfoWithSigners(context: Context): PackageInfo? = runCatching {
+        val pm = context.packageManager
+        when {
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU -> pm.getPackageInfo(
+                context.packageName,
+                PackageManager.PackageInfoFlags.of(PackageManager.GET_SIGNING_CERTIFICATES.toLong())
+            )
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.P -> pm.getPackageInfo(
+                context.packageName,
+                PackageManager.GET_SIGNING_CERTIFICATES
+            )
+            else -> pm.getPackageInfo(
+                context.packageName,
+                PackageManager.GET_SIGNATURES
+            )
+        }
+    }.getOrNull()
+
+    @Suppress("DEPRECATION")
+    private fun getArchivePackageInfoWithSigners(context: Context, apkPath: String): PackageInfo? = runCatching {
+        val pm = context.packageManager
+        val info = when {
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU -> pm.getPackageArchiveInfo(
+                apkPath,
+                PackageManager.PackageInfoFlags.of(PackageManager.GET_SIGNING_CERTIFICATES.toLong())
+            )
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.P -> pm.getPackageArchiveInfo(
+                apkPath,
+                PackageManager.GET_SIGNING_CERTIFICATES
+            )
+            else -> pm.getPackageArchiveInfo(
+                apkPath,
+                PackageManager.GET_SIGNATURES
+            )
+        }
+        info?.applicationInfo?.sourceDir = apkPath
+        info?.applicationInfo?.publicSourceDir = apkPath
+        info
+    }.getOrNull()
+
+    @Suppress("DEPRECATION")
+    private fun extractVersionCode(pkgInfo: PackageInfo): Long =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) pkgInfo.longVersionCode
+        else pkgInfo.versionCode.toLong()
+
+    /**
+     * Verifies a downloaded APK file before launching the Android package installer:
+     * 1. Non-empty file matching [expectedSizeBytes] when known (> 0).
+     * 2. Archive packageName equals this app's packageName.
+     * 3. Archive longVersionCode >= installed versionCode.
+     * 4. Archive signing certificate SHA-256 matches installed app's signing certificate.
+     */
+    internal fun verifyDownloadedApk(
+        context: Context,
+        apkFile: File,
+        expectedSizeBytes: Long?
+    ): Boolean {
+        if (!apkFile.exists() || apkFile.length() <= 0L) return false
+        if (expectedSizeBytes != null && expectedSizeBytes > 0L && apkFile.length() != expectedSizeBytes) {
+            return false
+        }
+        val installedInfo = getInstalledPackageInfoWithSigners(context) ?: return false
+        val archiveInfo = getArchivePackageInfoWithSigners(context, apkFile.absolutePath) ?: return false
+        if (archiveInfo.packageName != context.packageName) return false
+        if (extractVersionCode(archiveInfo) < extractVersionCode(installedInfo)) return false
+        val installedCerts = extractSigningCertDigests(installedInfo)
+        val archiveCerts = extractSigningCertDigests(archiveInfo)
+        return installedCerts.isNotEmpty() && archiveCerts.isNotEmpty() && archiveCerts == installedCerts
+    }
+
+    private fun copyUriToTempVerifyFile(context: Context, uri: Uri, fileName: String): File? = runCatching {
+        val dir = File(context.cacheDir, "exports").apply { mkdirs() }
+        val target = File(dir, fileName)
+        context.contentResolver.openInputStream(uri)?.use { input ->
+            FileOutputStream(target).use { output ->
+                input.copyTo(output)
+            }
+        } ?: return null
+        if (target.exists() && target.length() > 0L) target else null
+    }.getOrNull()
+
+    fun hasValidDownloadedFile(
+        context: Context,
+        downloadId: Long,
+        versionTag: String,
+        expectedSizeBytes: Long? = null
+    ): Boolean {
         val fileName = apkFileNameFor(versionTag)
+        val resolvedExpected = expectedSizeBytes?.takeIf { it > 0L }
+            ?: AppUpdatePreferences.getActiveDownloadExpectedSize(context).takeIf { it > 0L }
+        val existingFile = resolveExistingVersionFile(context, fileName)
+        if (existingFile != null) {
+            return resolvedExpected == null || existingFile.length() == resolvedExpected
+        }
         val dm = context.getSystemService(Context.DOWNLOAD_SERVICE) as? DownloadManager
-        val dmUri = runCatching { dm?.getUriForDownloadedFile(downloadId) }.getOrNull()
-        val dmLocalFileMatches = runCatching {
+        val dmUri = runCatching { dm?.getUriForDownloadedFile(downloadId) }.getOrNull() ?: return false
+        val dmMatches = runCatching {
             val query = DownloadManager.Query().setFilterById(downloadId)
             dm?.query(query)?.use { cursor ->
                 if (!cursor.moveToFirst()) return@use false
                 val uriIdx = cursor.getColumnIndex(DownloadManager.COLUMN_LOCAL_URI)
+                val totalIdx = cursor.getColumnIndex(DownloadManager.COLUMN_TOTAL_SIZE_BYTES)
                 val localUri = if (uriIdx >= 0) cursor.getString(uriIdx).orEmpty() else ""
-                localUri.isBlank() || localUri.contains(fileName, ignoreCase = true)
+                val totalBytes = if (totalIdx >= 0) cursor.getLong(totalIdx) else -1L
+                val nameOk = localUri.isBlank() || localUri.contains(fileName, ignoreCase = true)
+                val sizeOk = resolvedExpected == null || totalBytes <= 0L || totalBytes == resolvedExpected
+                nameOk && sizeOk
             } ?: false
         }.getOrDefault(false)
-        if (dmUri != null && dmLocalFileMatches) {
-            return resolveExistingVersionFile(context, fileName) != null || dmLocalFileMatches
-        }
-        return resolveExistingVersionFile(context, fileName) != null
+        return dmMatches && dmUri != Uri.EMPTY
     }
 
     fun enqueueDownload(
         context: Context,
         apkUrl: String,
-        remoteVersion: String
+        remoteVersion: String,
+        expectedSizeBytes: Long? = null
     ): Long? {
         val safeUrl = apkUrl.trim()
-        if (!safeUrl.startsWith("https://")) return null
+        if (!GitHubUpdateChecker.isTrustedApkDownloadUrl(safeUrl)) return null
         val cleanVersion = SemanticVersion.stripPrefix(remoteVersion)
         val fileName = apkFileNameFor(cleanVersion)
         val dm = context.getSystemService(Context.DOWNLOAD_SERVICE) as? DownloadManager ?: return null
@@ -510,7 +640,7 @@ object DarajaApkDownloader {
                 }
             }
             val id = dm.enqueue(request)
-            AppUpdatePreferences.saveActiveDownload(context, id, cleanVersion)
+            AppUpdatePreferences.saveActiveDownload(context, id, cleanVersion, expectedSizeBytes)
             id
         }.getOrNull()
     }
@@ -518,7 +648,8 @@ object DarajaApkDownloader {
     fun queryState(
         context: Context,
         downloadId: Long,
-        remoteVersion: String
+        remoteVersion: String,
+        expectedSizeBytes: Long? = null
     ): ApkDownloadState {
         if (downloadId <= 0L) return ApkDownloadState.Idle
         val cleanVersion = SemanticVersion.stripPrefix(remoteVersion)
@@ -546,14 +677,14 @@ object DarajaApkDownloader {
 
                 when (status) {
                     DownloadManager.STATUS_SUCCESSFUL -> {
-                        if (hasValidDownloadedFile(context, downloadId, cleanVersion)) {
+                        if (hasValidDownloadedFile(context, downloadId, cleanVersion, expectedSizeBytes)) {
                             ApkDownloadState.Completed(
                                 downloadId = downloadId,
                                 version = cleanVersion,
                                 fileName = fileName
                             )
                         } else {
-                            ApkDownloadState.Failed("الملف الذي تم تحميله غير متاح أو قديم. يرجى إعادة التحميل.")
+                            ApkDownloadState.Failed("الملف الذي تم تحميله غير صالح أو غير مكتمل. يرجى إعادة التحميل.")
                         }
                     }
                     DownloadManager.STATUS_FAILED -> {
@@ -576,17 +707,20 @@ object DarajaApkDownloader {
 
     /**
      * Launches the standard Android APK installer for a completed download.
-     * Strictly verifies the file matches [fileName] (version-tagged) so a stale APK is never reused.
-     * Falls back cleanly to FileProvider URI, unknown-sources settings, or the browser release URL.
+     * Verifies file size (when known), packageName, versionCode, and signing certificate
+     * before launching the installer.
      */
     fun launchApkInstaller(
         context: Context,
         downloadId: Long,
         fileName: String,
-        fallbackReleaseUrl: String
+        fallbackReleaseUrl: String,
+        expectedSizeBytes: Long? = null
     ): Boolean {
         val versionFromFile = fileName.removePrefix("Daraja-").removeSuffix(".apk")
-        val verifiedFile = resolveExistingVersionFile(context, fileName)
+        val resolvedExpected = expectedSizeBytes?.takeIf { it > 0L }
+            ?: AppUpdatePreferences.getActiveDownloadExpectedSize(context).takeIf { it > 0L }
+        val existingFile = resolveExistingVersionFile(context, fileName)
         val dm = context.getSystemService(Context.DOWNLOAD_SERVICE) as? DownloadManager
         val dmUriMatches = runCatching {
             val query = DownloadManager.Query().setFilterById(downloadId)
@@ -599,15 +733,23 @@ object DarajaApkDownloader {
             if (matches) dm?.getUriForDownloadedFile(downloadId) else null
         }.getOrNull()
 
-        val apkUri: Uri? = when {
-            verifiedFile != null -> runCatching {
-                FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", verifiedFile)
-            }.getOrNull() ?: dmUriMatches
-            dmUriMatches != null -> dmUriMatches
-            else -> null
+        var tempCopiedFile: File? = null
+        val fileToVerify = existingFile ?: dmUriMatches?.let { uri ->
+            copyUriToTempVerifyFile(context, uri, fileName)?.also { tempCopiedFile = it }
         }
 
+        if (fileToVerify == null || !verifyDownloadedApk(context, fileToVerify, resolvedExpected)) {
+            runCatching { tempCopiedFile?.delete() }
+            cleanupStaleApks(context, keepVersionTag = versionFromFile, deleteMatchingTarget = true)
+            return false
+        }
+
+        val apkUri: Uri? = runCatching {
+            FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", fileToVerify)
+        }.getOrNull()
+
         if (apkUri == null) {
+            runCatching { tempCopiedFile?.delete() }
             cleanupStaleApks(context, keepVersionTag = versionFromFile, deleteMatchingTarget = true)
             GitHubUpdateChecker.openExternalUrl(context, fallbackReleaseUrl)
             return false

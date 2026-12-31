@@ -127,6 +127,8 @@ data class DarajaUiState(
     val notificationSound: DarajaNotificationSound = DarajaNotificationSound.ASCENDING,
     val isAppLocked: Boolean = false,
     val isPinConfigured: Boolean = false,
+    val pinFailedAttempts: Int = 0,
+    val pinLockoutUntilMs: Long = 0L,
     val isBiometricLockEnabled: Boolean = false,
     val showBiometricOptInDialog: Boolean = false,
     val screenshotProtectionEnabled: Boolean = false,
@@ -248,6 +250,8 @@ class DarajaViewModel(application: Application) : AndroidViewModel(application) 
             customTimetableEntries = CustomTimetableStore.loadEntries(application),
             preferCustomTimetable = CustomTimetableStore.isPreferCustom(application),
             isPinConfigured = encryptedCache.isLockEnabled(),
+            pinFailedAttempts = encryptedCache.getPinFailedAttempts(),
+            pinLockoutUntilMs = encryptedCache.getPinLockoutUntilMs(),
             isBiometricLockEnabled = encryptedCache.isBiometricLockEnabled(),
             isAppLocked = encryptedCache.isLoggedIn() && (encryptedCache.isLockEnabled() || encryptedCache.isBiometricLockEnabled()),
             screenshotProtectionEnabled = encryptedCache.isScreenshotProtectionEnabled(),
@@ -485,7 +489,8 @@ class DarajaViewModel(application: Application) : AndroidViewModel(application) 
     fun unlockWithBiometricSuccess() {
         isAwaitingSystemBiometric = false
         backgroundTimestampMs = null
-        _uiState.update { it.copy(isAppLocked = false) }
+        encryptedCache.resetPinLockoutState()
+        _uiState.update { it.copy(isAppLocked = false, pinFailedAttempts = 0, pinLockoutUntilMs = 0L) }
     }
 
     fun fallbackToPasswordLogin() {
@@ -497,19 +502,42 @@ class DarajaViewModel(application: Application) : AndroidViewModel(application) 
     fun configurePinLock(pin: String) {
         if (pin.length == 4 && pin.all { it.isDigit() }) {
             encryptedCache.savePinHash(pin)
-            _uiState.update { it.copy(isPinConfigured = true, isAppLocked = false) }
+            _uiState.update {
+                it.copy(
+                    isPinConfigured = true,
+                    isAppLocked = false,
+                    pinFailedAttempts = 0,
+                    pinLockoutUntilMs = 0L
+                )
+            }
         }
     }
 
     fun disablePinLock() {
         encryptedCache.clearPinLock()
-        _uiState.update { it.copy(isPinConfigured = false, isAppLocked = false) }
+        _uiState.update {
+            it.copy(
+                isPinConfigured = false,
+                isAppLocked = false,
+                pinFailedAttempts = 0,
+                pinLockoutUntilMs = 0L
+            )
+        }
     }
 
     fun unlockWithPin(pin: String): Boolean {
         val valid = encryptedCache.verifyPin(pin)
         if (valid) {
-            _uiState.update { it.copy(isAppLocked = false) }
+            _uiState.update {
+                it.copy(isAppLocked = false, pinFailedAttempts = 0, pinLockoutUntilMs = 0L)
+            }
+        } else {
+            _uiState.update {
+                it.copy(
+                    pinFailedAttempts = encryptedCache.getPinFailedAttempts(),
+                    pinLockoutUntilMs = encryptedCache.getPinLockoutUntilMs()
+                )
+            }
         }
         return valid
     }

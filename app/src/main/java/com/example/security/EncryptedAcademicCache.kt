@@ -8,6 +8,7 @@ import android.util.Base64
 import org.json.JSONObject
 import java.nio.charset.StandardCharsets
 import java.security.KeyStore
+import java.security.MessageDigest
 import java.security.SecureRandom
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -201,17 +202,53 @@ class EncryptedAcademicCache(
 
     fun savePinHash(pin: String) {
         prefs.edit().putString(KEY_PIN_LOCK, cryptoBox.encrypt(pin)).apply()
+        resetPinLockoutState()
+    }
+
+    fun getPinFailedAttempts(): Int = prefs.getInt(KEY_PIN_FAILED_ATTEMPTS, 0)
+
+    fun getPinLockoutUntilMs(): Long = prefs.getLong(KEY_PIN_LOCKOUT_UNTIL_MS, 0L)
+
+    fun getPinLockoutRemainingMs(nowMs: Long = System.currentTimeMillis()): Long {
+        val until = getPinLockoutUntilMs()
+        if (until <= 0L || nowMs >= until) return 0L
+        return (until - nowMs).coerceAtMost(PIN_MAX_LOCKOUT_MS)
+    }
+
+    fun resetPinLockoutState() {
+        prefs.edit()
+            .remove(KEY_PIN_FAILED_ATTEMPTS)
+            .remove(KEY_PIN_LOCKOUT_UNTIL_MS)
+            .apply()
     }
 
     fun verifyPin(inputPin: String): Boolean {
+        if (getPinLockoutRemainingMs() > 0L) return false
         val stored = readDecrypted(KEY_PIN_LOCK) ?: return false
-        return stored == inputPin
+        val storedBytes = stored.toByteArray(StandardCharsets.UTF_8)
+        val inputBytes = inputPin.toByteArray(StandardCharsets.UTF_8)
+        val matches = MessageDigest.isEqual(storedBytes, inputBytes)
+        if (matches) {
+            resetPinLockoutState()
+            return true
+        }
+        val attempts = getPinFailedAttempts() + 1
+        val lockoutMs = calculatePinLockoutMs(attempts)
+        val editor = prefs.edit().putInt(KEY_PIN_FAILED_ATTEMPTS, attempts)
+        if (lockoutMs > 0L) {
+            editor.putLong(KEY_PIN_LOCKOUT_UNTIL_MS, System.currentTimeMillis() + lockoutMs)
+        } else {
+            editor.remove(KEY_PIN_LOCKOUT_UNTIL_MS)
+        }
+        editor.apply()
+        return false
     }
 
     fun isLockEnabled(): Boolean = !readDecrypted(KEY_PIN_LOCK).isNullOrBlank()
 
     fun clearPinLock() {
         prefs.edit().remove(KEY_PIN_LOCK).apply()
+        resetPinLockoutState()
     }
 
     fun setBiometricLockEnabled(enabled: Boolean) {
@@ -403,6 +440,8 @@ class EncryptedAcademicCache(
         private const val KEY_SELECTED_YEAR_CODE = "selected_year_code"
         private const val KEY_NOTIF_SNAPSHOT = "notif_verified_snapshot"
         private const val KEY_PIN_LOCK = "app_lock_pin"
+        private const val KEY_PIN_FAILED_ATTEMPTS = "app_lock_pin_failed_attempts"
+        private const val KEY_PIN_LOCKOUT_UNTIL_MS = "app_lock_pin_lockout_until_ms"
         private const val KEY_BIOMETRIC_LOCK_ENABLED = "app_lock_biometric_enabled"
         private const val KEY_BIOMETRIC_PROMPT_SHOWN = "app_lock_biometric_prompt_shown"
         private const val KEY_LANGUAGE = "pref_lang"
@@ -423,6 +462,24 @@ class EncryptedAcademicCache(
         private const val CACHE_PREFIX = "enc_cache_"
 
         const val AUTO_LOCK_BACKGROUND_MS = 60_000L
+        const val PIN_LOCKOUT_THRESHOLD = 8
+        private const val PIN_MAX_LOCKOUT_MS = 300_000L
+
+        /**
+         * Escalating PIN lockout duration after wrong attempts:
+         * - Fewer than 8 wrong attempts: 0ms
+         * - 8 wrong attempts: 30,000ms (30s)
+         * - 9 wrong attempts: 60,000ms (60s)
+         * - 10+ wrong attempts: 300,000ms (5 min)
+         */
+        fun calculatePinLockoutMs(failedAttempts: Int): Long {
+            return when {
+                failedAttempts < PIN_LOCKOUT_THRESHOLD -> 0L
+                failedAttempts == PIN_LOCKOUT_THRESHOLD -> 30_000L
+                failedAttempts == PIN_LOCKOUT_THRESHOLD + 1 -> 60_000L
+                else -> PIN_MAX_LOCKOUT_MS
+            }
+        }
 
         /**
          * Exponential backoff after failed login attempts to avoid locking the student's PROGRES account:
