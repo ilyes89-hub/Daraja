@@ -191,6 +191,8 @@ object DarajaAiTransport {
             return@callbackFlow
         }
 
+        // Section order: (1) Student Study Profile & Schedule (no grades/PII) ->
+        // (2) Identity -> (3) App Guide -> (4) Attached Study Document Excerpts.
         val proxyContext = DarajaAiAppKnowledge.buildSectionedContext(
             preferences = preferences,
             academicContext = academicContext,
