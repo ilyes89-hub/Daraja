@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -496,6 +497,24 @@ fun HomeScreen(
                 )
             }
 
+            // Daraja AI Personal Study Assistant entry card
+            DarajaAiEntryCard(
+                title = when (lang) {
+                    AppLanguage.ARABIC -> "مساعد درجة الذكي"
+                    AppLanguage.FRENCH -> "Daraja AI"
+                    AppLanguage.ENGLISH -> "Daraja AI Assistant"
+                },
+                subtitle = when (lang) {
+                    AppLanguage.ARABIC -> "اسأل عن دروسك وامتحاناتك وجدولك بالعربية أو الدارجة أو FR/EN"
+                    AppLanguage.FRENCH -> "Assistant d'étude intelligent • AR, Darija, FR, EN"
+                    AppLanguage.ENGLISH -> "Personal study assistant • AR, Darija, FR, EN"
+                },
+                staggerIndex = 8,
+                entranceReady = entranceReady,
+                animateEntrance = shouldAnimateEntrance,
+                onClick = { onOpenSubScreen(DarajaSubScreen.AI_ASSISTANT) }
+            )
+
             // Single "Other Services" entry card replacing the 4 stacked cards
             OtherServicesEntryCard(
                 title = when (lang) {
@@ -508,10 +527,114 @@ fun HomeScreen(
                     AppLanguage.FRENCH -> "Absences, bourse, inscriptions & certificat"
                     AppLanguage.ENGLISH -> "Absences, scholarship, registrations & certificate"
                 },
-                staggerIndex = 8,
+                staggerIndex = 9,
                 entranceReady = entranceReady,
                 animateEntrance = shouldAnimateEntrance,
                 onClick = { onOpenSubScreen(DarajaSubScreen.OTHER_SERVICES) }
+            )
+        }
+    }
+}
+
+@Composable
+private fun DarajaAiEntryCard(
+    title: String,
+    subtitle: String,
+    staggerIndex: Int = 8,
+    entranceReady: Boolean = true,
+    animateEntrance: Boolean = false,
+    onClick: () -> Unit
+) {
+    val palette = LocalDarajaPalette.current
+    val bloom = remember { Animatable(if (animateEntrance) 0f else 1f) }
+    LaunchedEffect(entranceReady, animateEntrance) {
+        if (!animateEntrance) {
+            bloom.snapTo(1f)
+            return@LaunchedEffect
+        }
+        if (entranceReady) {
+            delay(staggerIndex * 36L)
+            bloom.animateTo(
+                1f,
+                tween(
+                    durationMillis = 460,
+                    easing = DarajaSpatialEasing
+                )
+            )
+        }
+    }
+
+    DarajaGlassCard(
+        cornerRadius = 24.dp,
+        contentPadding = 16.dp,
+        borderColorOverride = palette.green.copy(alpha = 0.34f),
+        onClick = onClick,
+        modifier = Modifier
+            .fillMaxWidth()
+            .graphicsLayer {
+                val v = bloom.value
+                alpha = v.coerceIn(0f, 1f)
+                val sScale = 0.94f + 0.06f * v
+                scaleX = sScale
+                scaleY = sScale
+                translationY = (1f - v) * 16.dp.toPx()
+            }
+            .testTag("home_quick_daraja_ai")
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(54.dp)
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(
+                        Brush.linearGradient(
+                            listOf(palette.greenLight, palette.greenDark)
+                        )
+                    )
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.AutoAwesome,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(26.dp)
+                )
+            }
+
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall.copy(
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 15.5.sp
+                    ),
+                    color = palette.ink,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontWeight = FontWeight.Medium
+                    ),
+                    color = palette.muted,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            Icon(
+                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                contentDescription = null,
+                tint = palette.green,
+                modifier = Modifier.size(22.dp)
             )
         }
     }

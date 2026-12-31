@@ -251,6 +251,23 @@ class EncryptedAcademicCache(
         resetPinLockoutState()
     }
 
+    // --- Optional Daraja AI BYOK Key (AES-256-GCM Encrypted) ---
+
+    fun saveAiByokApiKey(apiKey: String) {
+        val cleaned = apiKey.trim()
+        if (cleaned.isEmpty()) {
+            clearAiByokApiKey()
+        } else {
+            prefs.edit().putString(KEY_AI_BYOK_KEY, cryptoBox.encrypt(cleaned)).apply()
+        }
+    }
+
+    fun getAiByokApiKey(): String? = readDecrypted(KEY_AI_BYOK_KEY)?.takeIf { it.isNotBlank() }
+
+    fun clearAiByokApiKey() {
+        prefs.edit().remove(KEY_AI_BYOK_KEY).apply()
+    }
+
     fun setBiometricLockEnabled(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_BIOMETRIC_LOCK_ENABLED, enabled).apply()
     }
@@ -459,6 +476,7 @@ class EncryptedAcademicCache(
         private const val KEY_MEAL_AUTOBOOK_CONFIG = "meal_autobook_config"
         private const val KEY_ONOU_CONTEXT = "onou_location_context"
         private const val KEY_GEOCODED_LOCATIONS = "geocoded_locations_cache"
+        private const val KEY_AI_BYOK_KEY = "daraja_ai_byok_key"
         private const val CACHE_PREFIX = "enc_cache_"
 
         const val AUTO_LOCK_BACKGROUND_MS = 60_000L

@@ -81,6 +81,7 @@ enum class DarajaSubScreen {
     ABSENCES,
     ENROLLMENT_CERTIFICATE,
     OTHER_SERVICES,
+    AI_ASSISTANT,
     SERVER_CONTRACT_AUDIT
 }
 
@@ -2021,6 +2022,7 @@ class DarajaViewModel(application: Application) : AndroidViewModel(application) 
         com.example.meals.MealAutoBookDiagnostics.clearOfflineRetry(getApplication())
         com.example.meals.MealAutoBookDiagnostics.clearNextAlarm(getApplication())
         com.example.background.DarajaBackgroundHelper.clearOnLogout(getApplication())
+        com.example.ai.DarajaAiStore.clearAllOnLogout(getApplication())
         StudentMediaCache.clearAll(getApplication())
         encryptedCache.wipeAllSessionAndAcademicData()
         DarajaWidgetSnapshotStore.clearOnLogout(getApplication())

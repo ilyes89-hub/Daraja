@@ -1,0 +1,1556 @@
+package com.example.ai
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Key
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.example.i18n.AppLanguage
+import com.example.security.EncryptedAcademicCache
+import com.example.ui.components.DarajaGlassCard
+import com.example.ui.components.darajaTactile
+import com.example.ui.theme.LocalAppLanguage
+import com.example.ui.theme.LocalDarajaPalette
+import com.example.viewmodel.DarajaUiState
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import java.util.UUID
+
+@Composable
+fun DarajaAiScreen(
+    uiState: DarajaUiState,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val palette = LocalDarajaPalette.current
+    val appLang = LocalAppLanguage.current
+    val scope = rememberCoroutineScope()
+    val encryptedCache = remember(context) { EncryptedAcademicCache(context) }
+
+    var prefs by remember { mutableStateOf(DarajaAiStore.loadPreferences(context)) }
+    var threads by remember { mutableStateOf(DarajaAiStore.loadThreads(context)) }
+    var activeThreadId by remember {
+        mutableStateOf(
+            threads.firstOrNull()?.id ?: createNewThread(appLang).also { fresh ->
+                threads = listOf(fresh)
+            }.id
+        )
+    }
+    var hasByokKey by remember { mutableStateOf(!encryptedCache.getAiByokApiKey().isNullOrBlank()) }
+    var composerText by remember { mutableStateOf("") }
+    var activeStreamJob by remember { mutableStateOf<Job?>(null) }
+    var showHistoryDialog by remember { mutableStateOf(false) }
+    var showSettingsDialog by remember { mutableStateOf(false) }
+
+    val listState = rememberLazyListState()
+    val activeThread = threads.firstOrNull { it.id == activeThreadId } ?: threads.firstOrNull()
+    val messages = activeThread?.messages.orEmpty()
+    val isStreaming = activeStreamJob?.isActive == true || messages.any { it.isStreaming }
+
+    val academicContext = remember(
+        uiState.selectedEnrollment,
+        uiState.courseCoefficients,
+        uiState.examResults,
+        uiState.transcripts,
+        uiState.examSchedule,
+        uiState.weeklySessions,
+        uiState.customTimetableEntries,
+        uiState.preferCustomTimetable
+    ) {
+        DarajaAiContextBuilder.buildAnonymizedContext(uiState)
+    }
+
+    fun persistThreads(updated: List<DarajaAiThread>) {
+        threads = updated.sortedByDescending { it.updatedAtMs }
+        DarajaAiStore.saveThreads(context, threads)
+    }
+
+    fun updatePrefs(next: DarajaAiPreferences) {
+        prefs = next
+        DarajaAiStore.savePreferences(context, next)
+    }
+
+    fun stopStreaming() {
+        activeStreamJob?.cancel()
+        activeStreamJob = null
+        val tId = activeThreadId
+        val updated = threads.map { t ->
+            if (t.id != tId) t
+            else t.copy(
+                messages = t.messages.map { m ->
+                    if (m.isStreaming) m.copy(isStreaming = false) else m
+                }
+            )
+        }
+        persistThreads(updated)
+    }
+
+    fun startNewThread() {
+        stopStreaming()
+        val fresh = createNewThread(appLang)
+        activeThreadId = fresh.id
+        threads = listOf(fresh) + threads
+    }
+
+    fun deleteThread(threadId: String) {
+        if (threadId == activeThreadId) {
+            stopStreaming()
+        }
+        val remaining = DarajaAiStore.deleteThread(context, threadId)
+        if (remaining.isEmpty()) {
+            val fresh = createNewThread(appLang)
+            threads = listOf(fresh)
+            activeThreadId = fresh.id
+        } else {
+            threads = remaining
+            if (activeThreadId == threadId) {
+                activeThreadId = remaining.first().id
+            }
+        }
+    }
+
+    fun sendPrompt(promptText: String, retryReplaceAssistantId: String? = null) {
+        val cleanPrompt = promptText.trim()
+        if (cleanPrompt.isEmpty() || isStreaming) return
+
+        val now = System.currentTimeMillis()
+        val currentThread = threads.firstOrNull { it.id == activeThreadId } ?: createNewThread(appLang).also {
+            activeThreadId = it.id
+            threads = listOf(it) + threads
+        }
+
+        val assistantId = UUID.randomUUID().toString()
+        val baseMessages: List<DarajaAiMessage>
+        val historyForRequest: List<DarajaAiMessage>
+        val updatedTitle: String
+
+        if (retryReplaceAssistantId != null) {
+            val cleaned = currentThread.messages.filterNot { it.id == retryReplaceAssistantId }
+            val userMsg = cleaned.lastOrNull { it.role == DarajaAiRole.USER }
+                ?: DarajaAiMessage(role = DarajaAiRole.USER, content = cleanPrompt, createdAtMs = now)
+            historyForRequest = cleaned.filter { it.error == null }
+            baseMessages = cleaned + DarajaAiMessage(
+                id = assistantId,
+                role = DarajaAiRole.ASSISTANT,
+                content = "",
+                createdAtMs = now,
+                isStreaming = true
+            )
+            updatedTitle = currentThread.title.ifBlank { userMsg.content.take(40) }
+        } else {
+            val userMsg = DarajaAiMessage(
+                role = DarajaAiRole.USER,
+                content = cleanPrompt,
+                createdAtMs = now
+            )
+            historyForRequest = (currentThread.messages + userMsg).filter { it.error == null }
+            baseMessages = currentThread.messages + userMsg + DarajaAiMessage(
+                id = assistantId,
+                role = DarajaAiRole.ASSISTANT,
+                content = "",
+                createdAtMs = now,
+                isStreaming = true
+            )
+            updatedTitle = if (currentThread.messages.isEmpty()) cleanPrompt.take(40) else currentThread.title
+            composerText = ""
+        }
+
+        val targetThreadId = currentThread.id
+        val initialUpdated = threads.map { t ->
+            if (t.id == targetThreadId) {
+                t.copy(title = updatedTitle, updatedAtMs = now, messages = baseMessages)
+            } else t
+        }
+        persistThreads(initialUpdated)
+
+        val byokKey = if (prefs.transportMode == DarajaAiTransportMode.BYOK) {
+            encryptedCache.getAiByokApiKey()
+        } else null
+
+        activeStreamJob = scope.launch {
+            val buffer = StringBuilder()
+            var finishedWithError: DarajaAiError? = null
+
+            try {
+                DarajaAiTransport.streamChat(
+                    context = context,
+                    messages = historyForRequest,
+                    academicContext = academicContext,
+                    preferences = prefs,
+                    byokApiKey = byokKey
+                ).collect { event ->
+                    when (event) {
+                        is DarajaAiStreamEvent.Delta -> {
+                            buffer.append(event.text)
+                            val snapshot = buffer.toString()
+                            threads = threads.map { t ->
+                                if (t.id != targetThreadId) t
+                                else t.copy(
+                                    updatedAtMs = System.currentTimeMillis(),
+                                    messages = t.messages.map { m ->
+                                        if (m.id == assistantId) m.copy(content = snapshot, isStreaming = true)
+                                        else m
+                                    }
+                                )
+                            }
+                        }
+                        is DarajaAiStreamEvent.Error -> {
+                            finishedWithError = event.error
+                        }
+                        DarajaAiStreamEvent.Done -> Unit
+                    }
+                }
+            } finally {
+                val finalContent = buffer.toString()
+                val finalized = threads.map { t ->
+                    if (t.id != targetThreadId) t
+                    else t.copy(
+                        updatedAtMs = System.currentTimeMillis(),
+                        messages = t.messages.map { m ->
+                            if (m.id == assistantId) {
+                                m.copy(
+                                    content = finalContent,
+                                    isStreaming = false,
+                                    error = finishedWithError
+                                )
+                            } else m
+                        }
+                    )
+                }
+                persistThreads(finalized)
+                activeStreamJob = null
+            }
+        }
+    }
+
+    LaunchedEffect(messages.size, messages.lastOrNull()?.content?.length) {
+        if (messages.isNotEmpty()) {
+            runCatching {
+                listState.animateScrollToItem(messages.lastIndex)
+            }
+        }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            activeStreamJob?.cancel()
+        }
+    }
+
+    BackHandler {
+        when {
+            showHistoryDialog -> showHistoryDialog = false
+            showSettingsDialog -> showSettingsDialog = false
+            else -> {
+                stopStreaming()
+                onBack()
+            }
+        }
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(
+                Brush.verticalGradient(
+                    colors = palette.bgGradientColors
+                )
+            )
+            .windowInsetsPadding(WindowInsets.safeDrawing)
+            .imePadding()
+            .testTag("daraja_ai_screen")
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .widthIn(max = 640.dp)
+                .align(Alignment.TopCenter)
+        ) {
+            // Top Bar
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(42.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(palette.surface)
+                        .border(1.dp, palette.border, RoundedCornerShape(14.dp))
+                        .darajaTactile(onClick = {
+                            stopStreaming()
+                            onBack()
+                        })
+                        .testTag("ai_back_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                        contentDescription = null,
+                        tint = palette.ink,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(13.dp))
+                        .background(
+                            Brush.linearGradient(
+                                listOf(palette.greenLight, palette.greenDark)
+                            )
+                        )
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.AutoAwesome,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = when (appLang) {
+                            AppLanguage.ARABIC -> "مساعد درجة الذكي"
+                            AppLanguage.FRENCH -> "Daraja AI"
+                            AppLanguage.ENGLISH -> "Daraja AI"
+                        },
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
+                        color = palette.ink,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = if (prefs.transportMode == DarajaAiTransportMode.BYOK) {
+                            when (appLang) {
+                                AppLanguage.ARABIC -> "مفتاح Gemini الخاص"
+                                AppLanguage.FRENCH -> "Clé Gemini (BYOK)"
+                                AppLanguage.ENGLISH -> "Gemini BYOK"
+                            }
+                        } else {
+                            when (appLang) {
+                                AppLanguage.ARABIC -> "متصل عبر خادم درجة"
+                                AppLanguage.FRENCH -> "Proxy Daraja"
+                                AppLanguage.ENGLISH -> "Daraja Proxy"
+                            }
+                        },
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = palette.green,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(13.dp))
+                        .background(palette.surface)
+                        .border(1.dp, palette.border, RoundedCornerShape(13.dp))
+                        .darajaTactile(onClick = { showHistoryDialog = true })
+                        .testTag("ai_history_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.History,
+                        contentDescription = null,
+                        tint = palette.ink,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(13.dp))
+                        .background(palette.surface)
+                        .border(1.dp, palette.border, RoundedCornerShape(13.dp))
+                        .darajaTactile(onClick = { showSettingsDialog = true })
+                        .testTag("ai_settings_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Tune,
+                        contentDescription = null,
+                        tint = palette.ink,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+
+            // Language & Scientific Terms Pill Row
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 14.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                DarajaAiLanguage.entries.forEach { langOption ->
+                    val selected = prefs.language == langOption
+                    Surface(
+                        color = if (selected) palette.green else palette.surface,
+                        shape = RoundedCornerShape(99.dp),
+                        border = BorderStroke(
+                            1.dp,
+                            if (selected) palette.green else palette.border
+                        ),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(99.dp))
+                            .clickable { updatePrefs(prefs.copy(language = langOption)) }
+                            .testTag("ai_lang_${langOption.code}")
+                    ) {
+                        Text(
+                            text = langOption.pillLabel,
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            color = if (selected) Color.White else palette.ink,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                            maxLines = 1
+                        )
+                    }
+                }
+
+                val keepActive = prefs.preserveScientificTerms
+                Surface(
+                    color = if (keepActive) palette.greenSoft else palette.surface,
+                    shape = RoundedCornerShape(99.dp),
+                    border = BorderStroke(
+                        1.dp,
+                        if (keepActive) palette.green.copy(alpha = 0.5f) else palette.border
+                    ),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(99.dp))
+                        .clickable { updatePrefs(prefs.copy(preserveScientificTerms = !keepActive)) }
+                        .testTag("ai_preserve_terms_chip")
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp)
+                    ) {
+                        if (keepActive) {
+                            Icon(
+                                imageVector = Icons.Rounded.Check,
+                                contentDescription = null,
+                                tint = palette.green,
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
+                        Text(
+                            text = when (appLang) {
+                                AppLanguage.ARABIC -> "المصطلحات الأصلية"
+                                AppLanguage.FRENCH -> "Termes scientif."
+                                AppLanguage.ENGLISH -> "Keep sci. terms"
+                            },
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = if (keepActive) palette.green else palette.muted,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(6.dp))
+
+            // Chat Message List / Empty State
+            if (messages.isEmpty()) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp, vertical = 20.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(64.dp)
+                            .clip(RoundedCornerShape(22.dp))
+                            .background(
+                                Brush.linearGradient(listOf(palette.greenLight, palette.greenDark))
+                            )
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.AutoAwesome,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(32.dp)
+                        )
+                    }
+                    Text(
+                        text = when (appLang) {
+                            AppLanguage.ARABIC -> "كيف أساعدك في دراستك اليوم؟"
+                            AppLanguage.FRENCH -> "Comment puis-je vous aider aujourd'hui ?"
+                            AppLanguage.ENGLISH -> "How can I help you study today?"
+                        },
+                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
+                        color = palette.ink,
+                        textAlign = TextAlign.Center
+                    )
+                    Text(
+                        text = when (appLang) {
+                            AppLanguage.ARABIC -> "اسأل عن دروسك، اشرح المفاهيم الصعبة، أو نظّم مراجعتك لجدولك وامتحاناتك."
+                            AppLanguage.FRENCH -> "Posez vos questions de cours, clarifiez des notions ou préparez vos examens."
+                            AppLanguage.ENGLISH -> "Ask about your courses, clarify tricky concepts, or prepare for upcoming exams."
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = palette.muted,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(horizontal = 12.dp)
+                    )
+
+                    val quickPrompts = remember(prefs.language, appLang) {
+                        when (prefs.language) {
+                            DarajaAiLanguage.AR -> listOf(
+                                "اقترح لي خطة مراجعة سريعة لامتحاناتي القادمة",
+                                "اشرح لي الفرق بين المفاهيم الأساسية في تخصصي",
+                                "أعطني نصائح فعّالة للحفظ والفهم قبل الامتحان"
+                            )
+                            DarajaAiLanguage.DZ_DARJA -> listOf(
+                                "عاونّي ننظم المراجعة تاعي للامتحانات الجاية",
+                                "فهمني بطريقة ساهلة كيفاش نحضّر لموديل صعيب",
+                                "عطيني نصائح باش نركز مليح كي نقرا"
+                            )
+                            DarajaAiLanguage.FR -> listOf(
+                                "Propose un plan de révision pour mes prochains examens",
+                                "Explique-moi comment réviser efficacement cette semaine",
+                                "Quelles méthodes actives pour mieux mémoriser un cours ?"
+                            )
+                            DarajaAiLanguage.EN -> listOf(
+                                "Build a quick study plan for my upcoming exams",
+                                "How can I revise effectively using my weekly timetable?",
+                                "Explain active recall and spaced repetition simply"
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(6.dp))
+                    quickPrompts.forEach { suggestion ->
+                        DarajaGlassCard(
+                            cornerRadius = 18.dp,
+                            contentPadding = 14.dp,
+                            borderColorOverride = palette.green.copy(alpha = 0.2f),
+                            onClick = { sendPrompt(suggestion) },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.AutoAwesome,
+                                    contentDescription = null,
+                                    tint = palette.green,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = suggestion,
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                                    color = palette.ink,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+                    }
+                }
+            } else {
+                LazyColumn(
+                    state = listState,
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                ) {
+                    items(messages, key = { it.id }) { msg ->
+                        if (msg.role == DarajaAiRole.USER) {
+                            UserMessageBubble(text = msg.content)
+                        } else {
+                            val previousUserText = remember(messages, msg.id) {
+                                val idx = messages.indexOfFirst { it.id == msg.id }
+                                if (idx > 0) messages.subList(0, idx).lastOrNull { it.role == DarajaAiRole.USER }?.content
+                                else null
+                            }
+                            AssistantMessageBubble(
+                                message = msg,
+                                appLang = appLang,
+                                onCopy = {
+                                    copyToClipboard(context, msg.content, appLang)
+                                },
+                                onRetry = {
+                                    if (!previousUserText.isNullOrBlank()) {
+                                        sendPrompt(previousUserText, retryReplaceAssistantId = msg.id)
+                                    }
+                                },
+                                onOpenSettings = { showSettingsDialog = true }
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Bottom Composer Bar
+            Surface(
+                color = palette.surface.copy(alpha = 0.96f),
+                border = BorderStroke(1.dp, palette.border),
+                shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+                shadowElevation = 6.dp,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.Bottom,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedTextField(
+                        value = composerText,
+                        onValueChange = { composerText = it },
+                        placeholder = {
+                            Text(
+                                text = when (appLang) {
+                                    AppLanguage.ARABIC -> "اكتب سؤالك الدراسي..."
+                                    AppLanguage.FRENCH -> "Posez votre question..."
+                                    AppLanguage.ENGLISH -> "Ask your study question..."
+                                },
+                                color = palette.muted,
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                        },
+                        maxLines = 4,
+                        shape = RoundedCornerShape(20.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = palette.green,
+                            unfocusedBorderColor = palette.border,
+                            focusedContainerColor = palette.surface2,
+                            unfocusedContainerColor = palette.surface2,
+                            focusedTextColor = palette.ink,
+                            unfocusedTextColor = palette.ink
+                        ),
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("ai_composer_input")
+                    )
+
+                    if (isStreaming) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(palette.danger)
+                                .darajaTactile(onClick = { stopStreaming() })
+                                .testTag("ai_stop_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Stop,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                    } else {
+                        val canSend = composerText.isNotBlank()
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(if (canSend) palette.green else palette.greenSoft)
+                                .darajaTactile(enabled = canSend, onClick = { sendPrompt(composerText) })
+                                .testTag("ai_send_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.Send,
+                                contentDescription = null,
+                                tint = if (canSend) Color.White else palette.muted,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showHistoryDialog) {
+        DarajaAiHistoryDialog(
+            threads = threads,
+            activeThreadId = activeThreadId,
+            appLang = appLang,
+            onDismiss = { showHistoryDialog = false },
+            onNewThread = {
+                startNewThread()
+                showHistoryDialog = false
+            },
+            onSelectThread = { id ->
+                stopStreaming()
+                activeThreadId = id
+                showHistoryDialog = false
+            },
+            onDeleteThread = { id -> deleteThread(id) }
+        )
+    }
+
+    if (showSettingsDialog) {
+        DarajaAiSettingsDialog(
+            preferences = prefs,
+            hasSavedByokKey = hasByokKey,
+            appLang = appLang,
+            onDismiss = { showSettingsDialog = false },
+            onUpdatePreferences = { updatePrefs(it) },
+            onSaveByokKey = { key ->
+                encryptedCache.saveAiByokApiKey(key)
+                hasByokKey = !encryptedCache.getAiByokApiKey().isNullOrBlank()
+                if (hasByokKey) {
+                    updatePrefs(prefs.copy(transportMode = DarajaAiTransportMode.BYOK))
+                }
+            },
+            onClearByokKey = {
+                encryptedCache.clearAiByokApiKey()
+                hasByokKey = false
+                if (prefs.transportMode == DarajaAiTransportMode.BYOK) {
+                    updatePrefs(prefs.copy(transportMode = DarajaAiTransportMode.PROXY))
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun UserMessageBubble(text: String) {
+    val palette = LocalDarajaPalette.current
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.End
+    ) {
+        Surface(
+            color = palette.green,
+            shape = RoundedCornerShape(
+                topStart = 20.dp,
+                topEnd = 20.dp,
+                bottomStart = 20.dp,
+                bottomEnd = 6.dp
+            ),
+            modifier = Modifier.widthIn(max = 300.dp)
+        ) {
+            Text(
+                text = text,
+                style = MaterialTheme.typography.bodyMedium,
+                color = Color.White,
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun AssistantMessageBubble(
+    message: DarajaAiMessage,
+    appLang: AppLanguage,
+    onCopy: () -> Unit,
+    onRetry: () -> Unit,
+    onOpenSettings: () -> Unit
+) {
+    val palette = LocalDarajaPalette.current
+    val pulseAlpha by rememberInfiniteTransition(label = "ai_cursor").animateFloat(
+        initialValue = 0.25f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(550, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "ai_cursor_alpha"
+    )
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.Start
+    ) {
+        Surface(
+            color = palette.surface,
+            shape = RoundedCornerShape(
+                topStart = 20.dp,
+                topEnd = 20.dp,
+                bottomStart = 6.dp,
+                bottomEnd = 20.dp
+            ),
+            border = BorderStroke(1.dp, if (message.error != null) palette.danger.copy(alpha = 0.4f) else palette.border),
+            modifier = Modifier.widthIn(max = 320.dp)
+        ) {
+            Column(
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                when {
+                    message.content.isNotEmpty() -> {
+                        Text(
+                            text = if (message.isStreaming) "${message.content} ▍" else message.content,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = palette.ink
+                        )
+                    }
+                    message.isStreaming -> {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(9.dp)
+                                    .alpha(pulseAlpha)
+                                    .clip(CircleShape)
+                                    .background(palette.green)
+                            )
+                            Text(
+                                text = when (appLang) {
+                                    AppLanguage.ARABIC -> "جاري التفكير..."
+                                    AppLanguage.FRENCH -> "Réflexion..."
+                                    AppLanguage.ENGLISH -> "Thinking..."
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = palette.muted
+                            )
+                        }
+                    }
+                }
+
+                if (message.citations.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        message.citations.forEach { citation ->
+                            val label = listOfNotNull(
+                                citation.sourceName,
+                                citation.pageNumber?.let { "p.$it" }
+                            ).joinToString(" • ")
+                            if (label.isNotBlank()) {
+                                Surface(
+                                    color = palette.greenSoft,
+                                    shape = RoundedCornerShape(99.dp)
+                                ) {
+                                    Text(
+                                        text = label,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = palette.green,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (message.error != null) {
+                    Surface(
+                        color = palette.dangerSoft,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = message.error.localizedMessage(appLang),
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                color = palette.danger
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(
+                                    onClick = onRetry,
+                                    shape = RoundedCornerShape(10.dp),
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                    border = BorderStroke(1.dp, palette.danger.copy(alpha = 0.5f)),
+                                    modifier = Modifier.height(34.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Refresh,
+                                        contentDescription = null,
+                                        tint = palette.danger,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(
+                                        text = when (appLang) {
+                                            AppLanguage.ARABIC -> "إعادة المحاولة"
+                                            AppLanguage.FRENCH -> "Réessayer"
+                                            AppLanguage.ENGLISH -> "Retry"
+                                        },
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = palette.danger
+                                    )
+                                }
+                                if (message.error is DarajaAiError.InvalidKey || message.error is DarajaAiError.RateLimited) {
+                                    TextButton(
+                                        onClick = onOpenSettings,
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                                        modifier = Modifier.height(34.dp)
+                                    ) {
+                                        Text(
+                                            text = when (appLang) {
+                                                AppLanguage.ARABIC -> "الإعدادات"
+                                                AppLanguage.FRENCH -> "Paramètres"
+                                                AppLanguage.ENGLISH -> "Settings"
+                                            },
+                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                            color = palette.green
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                AnimatedVisibility(
+                    visible = !message.isStreaming && message.content.isNotBlank(),
+                    enter = fadeIn(),
+                    exit = fadeOut()
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { onCopy() }
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.ContentCopy,
+                                contentDescription = null,
+                                tint = palette.muted,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text(
+                                text = when (appLang) {
+                                    AppLanguage.ARABIC -> "نسخ"
+                                    AppLanguage.FRENCH -> "Copier"
+                                    AppLanguage.ENGLISH -> "Copy"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = palette.muted
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DarajaAiHistoryDialog(
+    threads: List<DarajaAiThread>,
+    activeThreadId: String,
+    appLang: AppLanguage,
+    onDismiss: () -> Unit,
+    onNewThread: () -> Unit,
+    onSelectThread: (String) -> Unit,
+    onDeleteThread: (String) -> Unit
+) {
+    val palette = LocalDarajaPalette.current
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            color = palette.surface,
+            shape = RoundedCornerShape(26.dp),
+            border = BorderStroke(1.dp, palette.border),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .widthIn(max = 460.dp)
+        ) {
+            Column(
+                modifier = Modifier.padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = when (appLang) {
+                            AppLanguage.ARABIC -> "سجل المحادثات"
+                            AppLanguage.FRENCH -> "Historique"
+                            AppLanguage.ENGLISH -> "Conversations"
+                        },
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
+                        color = palette.ink
+                    )
+                    IconButton(onClick = onDismiss) {
+                        Icon(Icons.Rounded.Close, contentDescription = null, tint = palette.muted)
+                    }
+                }
+
+                Button(
+                    onClick = onNewThread,
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = palette.green, contentColor = Color.White),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(46.dp)
+                        .testTag("ai_new_thread_button")
+                ) {
+                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = when (appLang) {
+                            AppLanguage.ARABIC -> "محادثة جديدة"
+                            AppLanguage.FRENCH -> "Nouvelle discussion"
+                            AppLanguage.ENGLISH -> "New conversation"
+                        },
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+
+                HorizontalDivider(color = palette.border)
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 440.dp)
+                        .height(260.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    threads.forEach { thread ->
+                        val active = thread.id == activeThreadId
+                        Surface(
+                            color = if (active) palette.greenSoft else palette.surface2,
+                            shape = RoundedCornerShape(14.dp),
+                            border = BorderStroke(1.dp, if (active) palette.green.copy(alpha = 0.4f) else palette.border),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .clickable { onSelectThread(thread.id) }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = thread.title.ifBlank {
+                                            when (appLang) {
+                                                AppLanguage.ARABIC -> "محادثة جديدة"
+                                                AppLanguage.FRENCH -> "Nouvelle discussion"
+                                                AppLanguage.ENGLISH -> "New conversation"
+                                            }
+                                        },
+                                        style = MaterialTheme.typography.bodyMedium.copy(
+                                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium
+                                        ),
+                                        color = if (active) palette.green else palette.ink,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = "${thread.messages.size} " + when (appLang) {
+                                            AppLanguage.ARABIC -> "رسالة"
+                                            AppLanguage.FRENCH -> "messages"
+                                            AppLanguage.ENGLISH -> "messages"
+                                        },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = palette.muted
+                                    )
+                                }
+                                IconButton(
+                                    onClick = { onDeleteThread(thread.id) },
+                                    modifier = Modifier.size(34.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.DeleteOutline,
+                                        contentDescription = null,
+                                        tint = palette.danger,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DarajaAiSettingsDialog(
+    preferences: DarajaAiPreferences,
+    hasSavedByokKey: Boolean,
+    appLang: AppLanguage,
+    onDismiss: () -> Unit,
+    onUpdatePreferences: (DarajaAiPreferences) -> Unit,
+    onSaveByokKey: (String) -> Unit,
+    onClearByokKey: () -> Unit
+) {
+    val palette = LocalDarajaPalette.current
+    val scope = rememberCoroutineScope()
+
+    // Strictly use `remember` (never `rememberSaveable`) for API key input.
+    var apiKeyInput by remember { mutableStateOf("") }
+    var showKey by remember { mutableStateOf(false) }
+    var healthState by remember { mutableStateOf<Boolean?>(null) }
+    var checkingHealth by remember { mutableStateOf(false) }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            color = palette.surface,
+            shape = RoundedCornerShape(26.dp),
+            border = BorderStroke(1.dp, palette.border),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .widthIn(max = 460.dp)
+        ) {
+            Column(
+                modifier = Modifier
+                    .padding(18.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = when (appLang) {
+                            AppLanguage.ARABIC -> "إعدادات مساعد درجة"
+                            AppLanguage.FRENCH -> "Paramètres Daraja AI"
+                            AppLanguage.ENGLISH -> "Daraja AI Settings"
+                        },
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
+                        color = palette.ink
+                    )
+                    IconButton(onClick = onDismiss) {
+                        Icon(Icons.Rounded.Close, contentDescription = null, tint = palette.muted)
+                    }
+                }
+
+                // Transport Mode Selector
+                Text(
+                    text = when (appLang) {
+                        AppLanguage.ARABIC -> "مصدر الاتصال"
+                        AppLanguage.FRENCH -> "Mode de connexion"
+                        AppLanguage.ENGLISH -> "Connection Mode"
+                    },
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                    color = palette.ink
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    listOf(
+                        DarajaAiTransportMode.PROXY to when (appLang) {
+                            AppLanguage.ARABIC -> "خادم درجة (افتراضي)"
+                            AppLanguage.FRENCH -> "Proxy (défaut)"
+                            AppLanguage.ENGLISH -> "Proxy (default)"
+                        },
+                        DarajaAiTransportMode.BYOK to when (appLang) {
+                            AppLanguage.ARABIC -> "مفتاح Gemini الخاص"
+                            AppLanguage.FRENCH -> "Clé Gemini (BYOK)"
+                            AppLanguage.ENGLISH -> "Own Gemini Key"
+                        }
+                    ).forEach { (mode, label) ->
+                        val active = preferences.transportMode == mode
+                        Surface(
+                            color = if (active) palette.greenSoft else palette.surface2,
+                            shape = RoundedCornerShape(14.dp),
+                            border = BorderStroke(1.5.dp, if (active) palette.green else palette.border),
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(14.dp))
+                                .clickable { onUpdatePreferences(preferences.copy(transportMode = mode)) }
+                        ) {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = if (active) palette.green else palette.ink,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 12.dp)
+                            )
+                        }
+                    }
+                }
+
+                // Live Proxy Health Check
+                Surface(
+                    color = palette.surface2,
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, palette.border),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = when (appLang) {
+                                    AppLanguage.ARABIC -> "حالة خادم درجة"
+                                    AppLanguage.FRENCH -> "Statut du proxy"
+                                    AppLanguage.ENGLISH -> "Proxy Health"
+                                },
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                color = palette.ink
+                            )
+                            Text(
+                                text = when {
+                                    checkingHealth -> when (appLang) {
+                                        AppLanguage.ARABIC -> "جارٍ الفحص..."
+                                        AppLanguage.FRENCH -> "Vérification..."
+                                        AppLanguage.ENGLISH -> "Checking..."
+                                    }
+                                    healthState == true -> when (appLang) {
+                                        AppLanguage.ARABIC -> "متصل وجاهز"
+                                        AppLanguage.FRENCH -> "En ligne"
+                                        AppLanguage.ENGLISH -> "Online & ready"
+                                    }
+                                    healthState == false -> when (appLang) {
+                                        AppLanguage.ARABIC -> "غير متاح حالياً"
+                                        AppLanguage.FRENCH -> "Indisponible"
+                                        AppLanguage.ENGLISH -> "Unavailable"
+                                    }
+                                    else -> "daraja-ai-proxy"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = when (healthState) {
+                                    true -> palette.green
+                                    false -> palette.danger
+                                    null -> palette.muted
+                                }
+                            )
+                        }
+                        if (checkingHealth) {
+                            CircularProgressIndicator(
+                                color = palette.green,
+                                strokeWidth = 2.dp,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        } else {
+                            TextButton(
+                                onClick = {
+                                    checkingHealth = true
+                                    scope.launch {
+                                        healthState = DarajaAiTransport.checkProxyHealth()
+                                        checkingHealth = false
+                                    }
+                                }
+                            ) {
+                                Text(
+                                    text = when (appLang) {
+                                        AppLanguage.ARABIC -> "فحص"
+                                        AppLanguage.FRENCH -> "Tester"
+                                        AppLanguage.ENGLISH -> "Check"
+                                    },
+                                    color = palette.green,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Preserve scientific terms toggle
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = when (appLang) {
+                            AppLanguage.ARABIC -> "إبقاء المصطلحات العلمية بلغتها الأصلية"
+                            AppLanguage.FRENCH -> "Garder les termes scientifiques d'origine"
+                            AppLanguage.ENGLISH -> "Keep scientific terms in original language"
+                        },
+                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = palette.ink,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Switch(
+                        checked = preferences.preserveScientificTerms,
+                        onCheckedChange = { onUpdatePreferences(preferences.copy(preserveScientificTerms = it)) },
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = Color.White,
+                            checkedTrackColor = palette.green
+                        )
+                    )
+                }
+
+                HorizontalDivider(color = palette.border)
+
+                // Optional Encrypted BYOK Gemini API Key
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(Icons.Rounded.Key, contentDescription = null, tint = palette.green, modifier = Modifier.size(18.dp))
+                    Text(
+                        text = when (appLang) {
+                            AppLanguage.ARABIC -> "مفتاح Gemini الخاص (اختياري ومشفّر محلياً)"
+                            AppLanguage.FRENCH -> "Clé Gemini personnelle (chiffrée)"
+                            AppLanguage.ENGLISH -> "Personal Gemini Key (encrypted locally)"
+                        },
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                        color = palette.ink
+                    )
+                }
+
+                OutlinedTextField(
+                    value = apiKeyInput,
+                    onValueChange = { apiKeyInput = it },
+                    placeholder = {
+                        Text(
+                            text = if (hasSavedByokKey) "••••••••••••••••" else "AIza...",
+                            color = palette.muted
+                        )
+                    },
+                    singleLine = true,
+                    visualTransformation = if (showKey) VisualTransformation.None else PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Password,
+                        imeAction = ImeAction.Done
+                    ),
+                    trailingIcon = {
+                        IconButton(onClick = { showKey = !showKey }) {
+                            Icon(
+                                imageVector = if (showKey) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                contentDescription = null,
+                                tint = palette.muted
+                            )
+                        }
+                    },
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("ai_byok_key_input")
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Button(
+                        onClick = {
+                            if (apiKeyInput.isNotBlank()) {
+                                onSaveByokKey(apiKeyInput)
+                                apiKeyInput = ""
+                            }
+                        },
+                        enabled = apiKeyInput.isNotBlank(),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = palette.green, contentColor = Color.White),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text(
+                            text = when (appLang) {
+                                AppLanguage.ARABIC -> "حفظ مشفّر"
+                                AppLanguage.FRENCH -> "Enregistrer"
+                                AppLanguage.ENGLISH -> "Save Key"
+                            },
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    if (hasSavedByokKey) {
+                        OutlinedButton(
+                            onClick = {
+                                onClearByokKey()
+                                apiKeyInput = ""
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, palette.danger.copy(alpha = 0.5f)),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(
+                                text = when (appLang) {
+                                    AppLanguage.ARABIC -> "حذف المفتاح"
+                                    AppLanguage.FRENCH -> "Supprimer"
+                                    AppLanguage.ENGLISH -> "Clear Key"
+                                },
+                                color = palette.danger,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+
+                // Privacy Guarantee Card
+                Surface(
+                    color = palette.greenSoft.copy(alpha = 0.65f),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Shield,
+                            contentDescription = null,
+                            tint = palette.green,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = when (appLang) {
+                                AppLanguage.ARABIC -> "الخصوصية: لا يُرسل أبداً اسمك أو رقم تسجيلك أو كلمة مرورك أو رموز جلستك. يُرسل فقط سياق دراسي مجهول الهوية (الشعبة، المقاييس، الامتحانات والجدول)."
+                                AppLanguage.FRENCH -> "Confidentialité : votre nom, matricule, mot de passe et jetons ne sont jamais envoyés. Seul un contexte d'étude anonymisé est partagé."
+                                AppLanguage.ENGLISH -> "Privacy: your name, registration number, password, and session tokens are never sent. Only anonymized academic context is used."
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = palette.ink
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun createNewThread(appLang: AppLanguage): DarajaAiThread {
+    val defaultTitle = when (appLang) {
+        AppLanguage.ARABIC -> "محادثة جديدة"
+        AppLanguage.FRENCH -> "Nouvelle discussion"
+        AppLanguage.ENGLISH -> "New conversation"
+    }
+    return DarajaAiThread(title = defaultTitle)
+}
+
+private fun copyToClipboard(context: Context, text: String, appLang: AppLanguage) {
+    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
+    cm.setPrimaryClip(ClipData.newPlainText("Daraja AI", text))
+    val msg = when (appLang) {
+        AppLanguage.ARABIC -> "تم نسخ الرد"
+        AppLanguage.FRENCH -> "Réponse copiée"
+        AppLanguage.ENGLISH -> "Response copied"
+    }
+    Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+}

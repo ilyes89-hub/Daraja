@@ -742,6 +742,13 @@ fun DarajaRootApp(
                 )
             }
 
+            uiState.isLoggedIn && !showSplash && uiState.activeSubScreen == DarajaSubScreen.AI_ASSISTANT -> {
+                com.example.ai.DarajaAiScreen(
+                    uiState = uiState,
+                    onBack = viewModel::closeSubScreen
+                )
+            }
+
             !uiState.isLoggedIn -> {
                 // Unauthenticated content is hosted solely inside the persistent EntryMorphOverlay below.
                 Box(modifier = Modifier.fillMaxSize())
@@ -922,6 +929,8 @@ fun DarajaRootApp(
                                         onBack = viewModel::closeSubScreen
                                     )
                                 }
+
+                                DarajaSubScreen.AI_ASSISTANT -> Unit
 
                                 DarajaSubScreen.SERVER_CONTRACT_AUDIT -> {
                                     ServerContractAuditSubScreen(
