@@ -238,6 +238,26 @@ fun OtherServicesScreen(
                 staggerIndex = 4,
                 onClick = { onOpenSubScreen(DarajaSubScreen.ESTIMATED_AVERAGE) }
             )
+
+            // 6. Offline Encrypted Student Document Wallet
+            OtherServiceItemCard(
+                iconResId = R.drawable.ic_3d_security,
+                borderColor = palette.green.copy(alpha = 0.28f),
+                backgroundColor = palette.greenSoft,
+                title = when (lang) {
+                    AppLanguage.ARABIC -> "خزنة وثائق الطالب"
+                    AppLanguage.FRENCH -> "Coffre documents"
+                    AppLanguage.ENGLISH -> "Document Wallet"
+                },
+                subtitle = when (lang) {
+                    AppLanguage.ARABIC -> "تخزين محلي مشفر (AES-256) لبطاقتك وشهاداتك بدون إنترنت"
+                    AppLanguage.FRENCH -> "Coffre local chiffré AES-256, 100% hors-ligne"
+                    AppLanguage.ENGLISH -> "Offline AES-256 encrypted vault for your student docs"
+                },
+                testTag = "home_quick_document_wallet",
+                staggerIndex = 5,
+                onClick = { onOpenSubScreen(DarajaSubScreen.DOCUMENT_WALLET) }
+            )
         }
     }
 }

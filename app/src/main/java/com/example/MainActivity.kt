@@ -759,6 +759,14 @@ fun DarajaRootApp(
                 )
             }
 
+            uiState.isLoggedIn && !showSplash && uiState.activeSubScreen == DarajaSubScreen.DOCUMENT_WALLET -> {
+                com.example.wallet.StudentWalletScreen(
+                    uiState = uiState,
+                    onVerifyPin = viewModel::unlockWithPin,
+                    onBack = viewModel::closeSubScreen
+                )
+            }
+
             !uiState.isLoggedIn -> {
                 // Unauthenticated content is hosted solely inside the persistent EntryMorphOverlay below.
                 Box(modifier = Modifier.fillMaxSize())
@@ -941,6 +949,8 @@ fun DarajaRootApp(
                                 }
 
                                 DarajaSubScreen.AI_ASSISTANT -> Unit
+
+                                DarajaSubScreen.DOCUMENT_WALLET -> Unit
 
                                 DarajaSubScreen.SERVER_CONTRACT_AUDIT -> {
                                     ServerContractAuditSubScreen(

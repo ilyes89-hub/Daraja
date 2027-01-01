@@ -82,6 +82,7 @@ enum class DarajaSubScreen {
     ENROLLMENT_CERTIFICATE,
     OTHER_SERVICES,
     AI_ASSISTANT,
+    DOCUMENT_WALLET,
     SERVER_CONTRACT_AUDIT
 }
 
@@ -2023,6 +2024,7 @@ class DarajaViewModel(application: Application) : AndroidViewModel(application) 
         com.example.meals.MealAutoBookDiagnostics.clearNextAlarm(getApplication())
         com.example.background.DarajaBackgroundHelper.clearOnLogout(getApplication())
         com.example.ai.DarajaAiStore.clearAllOnLogout(getApplication())
+        com.example.wallet.StudentWalletStore.clearAllOnLogout(getApplication())
         StudentMediaCache.clearAll(getApplication())
         encryptedCache.wipeAllSessionAndAcademicData()
         DarajaWidgetSnapshotStore.clearOnLogout(getApplication())
