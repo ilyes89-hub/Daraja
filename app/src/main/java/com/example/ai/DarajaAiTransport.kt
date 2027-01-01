@@ -39,7 +39,9 @@ class DarajaAiTransportException(val aiError: DarajaAiError) : Exception(aiError
  */
 object DarajaAiTransport {
     const val DEFAULT_PROXY_BASE_URL = "https://daraja-ai-proxy.contact-daraja-app.workers.dev"
-    const val DEFAULT_MAX_TOKENS = 3072
+    const val DEFAULT_MAX_TOKENS = 4096
+    const val DEFAULT_TEMPERATURE = 0.55
+    const val DEFAULT_TOP_P = 0.92
     private const val PROXY_HEALTH_PATH = "/health"
     private const val PROXY_CHAT_PATH = "/v1/chat"
     private const val GEMINI_STREAM_URL =
@@ -148,30 +150,76 @@ object DarajaAiTransport {
         proxyBaseUrl: String = DEFAULT_PROXY_BASE_URL,
         maxTokens: Int = DEFAULT_MAX_TOKENS,
         image: DarajaAiImagePayload? = null,
-        documentContext: String = ""
+        documentContext: String = "",
+        temperature: Double = DEFAULT_TEMPERATURE,
+        topP: Double = DEFAULT_TOP_P
     ): Flow<DarajaAiStreamEvent> {
         val effectiveMode = if (preferences.transportMode == DarajaAiTransportMode.BYOK) {
             DarajaAiTransportMode.BYOK
         } else {
             DarajaAiTransportMode.PROXY
         }
-        return when (effectiveMode) {
-            DarajaAiTransportMode.BYOK -> {
-                val trimmedKey = byokApiKey?.trim().orEmpty()
-                if (trimmedKey.isEmpty()) {
-                    callbackFlow {
-                        trySend(DarajaAiStreamEvent.Error(DarajaAiError.InvalidKey))
-                        close()
-                    }
-                } else {
-                    streamByokGemini(messages, academicContext, documentContext, preferences, trimmedKey, maxTokens, image)
-                }
-            }
-            DarajaAiTransportMode.PROXY -> {
-                val anonDeviceId = getOrCreateDeviceId(context)
-                streamProxy(messages, academicContext, documentContext, preferences, anonDeviceId, proxyBaseUrl, maxTokens, image)
+        if (effectiveMode == DarajaAiTransportMode.BYOK && byokApiKey.isNullOrBlank()) {
+            return callbackFlow {
+                trySend(DarajaAiStreamEvent.Error(DarajaAiError.InvalidKey))
+                close()
             }
         }
+        val provider = DarajaAiProviderRegistry.resolve(effectiveMode)
+        val request = DarajaAiProviderRequest(
+            messages = messages,
+            academicContext = academicContext,
+            documentContext = documentContext,
+            preferences = preferences,
+            image = image,
+            config = DarajaAiGenerationConfig(
+                maxTokens = maxTokens,
+                temperature = temperature,
+                topP = topP
+            ),
+            byokApiKey = byokApiKey?.trim(),
+            proxyBaseUrl = proxyBaseUrl
+        )
+        return provider.stream(context, request)
+    }
+
+    internal fun executeProxyStream(
+        request: DarajaAiProviderRequest,
+        deviceId: String
+    ): Flow<DarajaAiStreamEvent> = streamProxy(
+        messages = request.messages,
+        academicContext = request.academicContext,
+        documentContext = request.documentContext,
+        preferences = request.preferences,
+        deviceId = deviceId,
+        proxyBaseUrl = request.proxyBaseUrl,
+        maxTokens = request.config.maxTokens,
+        temperature = request.config.temperature,
+        topP = request.config.topP,
+        image = request.image
+    )
+
+    internal fun executeByokGeminiStream(
+        request: DarajaAiProviderRequest
+    ): Flow<DarajaAiStreamEvent> {
+        val trimmedKey = request.byokApiKey?.trim().orEmpty()
+        if (trimmedKey.isEmpty()) {
+            return callbackFlow {
+                trySend(DarajaAiStreamEvent.Error(DarajaAiError.InvalidKey))
+                close()
+            }
+        }
+        return streamByokGemini(
+            messages = request.messages,
+            academicContext = request.academicContext,
+            documentContext = request.documentContext,
+            preferences = request.preferences,
+            apiKey = trimmedKey,
+            maxTokens = request.config.maxTokens,
+            temperature = request.config.temperature,
+            topP = request.config.topP,
+            image = request.image
+        )
     }
 
     private fun streamProxy(
@@ -182,6 +230,8 @@ object DarajaAiTransport {
         deviceId: String,
         proxyBaseUrl: String,
         maxTokens: Int,
+        temperature: Double,
+        topP: Double,
         image: DarajaAiImagePayload?
     ): Flow<DarajaAiStreamEvent> = callbackFlow {
         val cleanBase = proxyBaseUrl.trim().trimEnd('/')
@@ -192,20 +242,23 @@ object DarajaAiTransport {
         }
 
         // Section order: (1) Student Study Profile & Schedule (no grades/PII) ->
-        // (2) Identity -> (3) App Guide -> (4) Attached Study Document Excerpts.
+        // (2) Identity & Adaptive Depth -> (3) App Guide -> (4) Attached Study Document Excerpts.
         val proxyContext = DarajaAiAppKnowledge.buildSectionedContext(
             preferences = preferences,
             academicContext = academicContext,
             documentContext = documentContext
         )
 
+        val windowedMessages = DarajaAiConversationWindow.trim(messages)
         val payload = JSONObject().apply {
-            put("messages", buildWireMessages(messages))
+            put("messages", buildWireMessages(windowedMessages))
             put("context", proxyContext)
             put("lang", preferences.language.code)
             put("preserveScientificTerms", preferences.preserveScientificTerms)
             put("deviceId", deviceId)
             put("max_tokens", maxTokens)
+            put("temperature", temperature)
+            put("top_p", topP)
             if (image != null) {
                 put(
                     "image",
@@ -253,10 +306,12 @@ object DarajaAiTransport {
         preferences: DarajaAiPreferences,
         apiKey: String,
         maxTokens: Int,
+        temperature: Double,
+        topP: Double,
         image: DarajaAiImagePayload?
     ): Flow<DarajaAiStreamEvent> = callbackFlow {
         val systemPrompt = buildByokSystemInstruction(preferences, academicContext, documentContext)
-        val validMessages = messages.filter { it.content.isNotBlank() && it.error == null }
+        val validMessages = DarajaAiConversationWindow.trim(messages)
         val lastUserIdx = validMessages.indexOfLast { it.role == DarajaAiRole.USER }
 
         val contents = JSONArray()
@@ -291,6 +346,8 @@ object DarajaAiTransport {
                 "generationConfig",
                 JSONObject().apply {
                     put("maxOutputTokens", maxTokens)
+                    put("temperature", temperature)
+                    put("topP", topP)
                 }
             )
         }.toString()

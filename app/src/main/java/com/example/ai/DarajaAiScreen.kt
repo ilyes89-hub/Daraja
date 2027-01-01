@@ -3,6 +3,7 @@ package com.example.ai
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
 import android.graphics.Bitmap
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
@@ -65,9 +66,11 @@ import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Key
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.Quiz
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Style
@@ -94,6 +97,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -531,10 +535,26 @@ fun DarajaAiScreen(
         }
     }
 
-    LaunchedEffect(messages.size, messages.lastOrNull()?.content?.length) {
-        if (messages.isNotEmpty()) {
+    val isNearBottom by remember {
+        derivedStateOf {
+            val info = listState.layoutInfo
+            val lastVisible = info.visibleItemsInfo.lastOrNull()?.index ?: 0
+            info.totalItemsCount == 0 || lastVisible >= (info.totalItemsCount - 2)
+        }
+    }
+
+    LaunchedEffect(messages.size) {
+        if (messages.isNotEmpty() && isNearBottom) {
             runCatching {
                 listState.animateScrollToItem(messages.lastIndex)
+            }
+        }
+    }
+
+    LaunchedEffect(messages.lastOrNull()?.content?.length) {
+        if (messages.isNotEmpty() && messages.lastOrNull()?.isStreaming == true && isNearBottom) {
+            runCatching {
+                listState.scrollToItem(messages.lastIndex)
             }
         }
     }
@@ -884,48 +904,92 @@ fun DarajaAiScreen(
                     }
                 }
             } else {
-                LazyColumn(
-                    state = listState,
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                Box(
                     modifier = Modifier
                         .weight(1f)
-                        .graphicsLayer {
-                            val v = bodyProgress.value
-                            alpha = v
-                            translationY = (1f - v) * 14.dp.toPx()
-                        }
                         .fillMaxWidth()
                 ) {
-                    items(messages, key = { it.id }) { msg ->
-                        if (msg.role == DarajaAiRole.USER) {
-                            UserMessageBubble(
-                                text = msg.content,
-                                fallbackLanguage = prefs.language
-                            )
-                        } else {
-                            val previousUserText = remember(messages, msg.id) {
-                                val idx = messages.indexOfFirst { it.id == msg.id }
-                                if (idx > 0) messages.subList(0, idx).lastOrNull { it.role == DarajaAiRole.USER }?.content
-                                else null
+                    LazyColumn(
+                        state = listState,
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(18.dp),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                val v = bodyProgress.value
+                                alpha = v
+                                translationY = (1f - v) * 14.dp.toPx()
                             }
-                            AssistantMessageBubble(
-                                message = msg,
-                                appLang = appLang,
-                                fallbackLanguage = prefs.language,
-                                onCopy = {
-                                    copyToClipboard(context, msg.content, appLang)
-                                },
-                                onRetry = {
-                                    if (!previousUserText.isNullOrBlank()) {
-                                        sendPrompt(previousUserText, retryReplaceAssistantId = msg.id)
-                                    }
-                                },
-                                onOpenSettings = { showSettingsDialog = true },
-                                onCitationClick = { pageNum, srcName ->
-                                    openCitationPage(pageNum, srcName)
+                    ) {
+                        items(messages, key = { it.id }) { msg ->
+                            if (msg.role == DarajaAiRole.USER) {
+                                UserMessageBubble(
+                                    text = msg.content,
+                                    fallbackLanguage = prefs.language
+                                )
+                            } else {
+                                val previousUserText = remember(messages, msg.id) {
+                                    val idx = messages.indexOfFirst { it.id == msg.id }
+                                    if (idx > 0) messages.subList(0, idx).lastOrNull { it.role == DarajaAiRole.USER }?.content
+                                    else null
                                 }
-                            )
+                                AssistantMessageBubble(
+                                    message = msg,
+                                    appLang = appLang,
+                                    fallbackLanguage = prefs.language,
+                                    canRegenerate = !isStreaming && !previousUserText.isNullOrBlank(),
+                                    onCopy = {
+                                        copyToClipboard(context, msg.content, appLang)
+                                    },
+                                    onShare = {
+                                        shareAiResponse(context, msg.content, appLang)
+                                    },
+                                    onRetry = {
+                                        if (!previousUserText.isNullOrBlank()) {
+                                            sendPrompt(previousUserText, retryReplaceAssistantId = msg.id)
+                                        }
+                                    },
+                                    onOpenSettings = { showSettingsDialog = true },
+                                    onCitationClick = { pageNum, srcName ->
+                                        openCitationPage(pageNum, srcName)
+                                    }
+                                )
+                            }
+                        }
+                    }
+
+                    // Calm floating jump-to-bottom pill when reading higher up in a long reply
+                    androidx.compose.animation.AnimatedVisibility(
+                        visible = !isNearBottom,
+                        enter = fadeIn(),
+                        exit = fadeOut(),
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(bottom = 10.dp)
+                    ) {
+                        Surface(
+                            color = palette.surface.copy(alpha = 0.96f),
+                            shape = CircleShape,
+                            border = BorderStroke(1.dp, palette.green.copy(alpha = 0.35f)),
+                            shadowElevation = 4.dp,
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .clickable {
+                                    scope.launch {
+                                        runCatching { listState.animateScrollToItem(messages.lastIndex) }
+                                    }
+                                }
+                                .testTag("ai_scroll_to_bottom_button")
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Rounded.KeyboardArrowDown,
+                                    contentDescription = null,
+                                    tint = palette.green,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
                         }
                     }
                 }
@@ -1592,7 +1656,9 @@ private fun AssistantMessageBubble(
     message: DarajaAiMessage,
     appLang: AppLanguage,
     fallbackLanguage: DarajaAiLanguage,
+    canRegenerate: Boolean = true,
     onCopy: () -> Unit,
+    onShare: () -> Unit,
     onRetry: () -> Unit,
     onOpenSettings: () -> Unit,
     onCitationClick: (pageNumber: Int, sourceName: String?) -> Unit
@@ -1628,31 +1694,19 @@ private fun AssistantMessageBubble(
         label = "ai_cursor_alpha"
     )
 
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.Start
+    // Free-flow ChatGPT-style reading surface: zero enclosing card, border, or bubble box!
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 2.dp, vertical = 2.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Surface(
-            color = palette.surface,
-            shape = RoundedCornerShape(
-                topStart = 20.dp,
-                topEnd = 20.dp,
-                bottomStart = 6.dp,
-                bottomEnd = 20.dp
-            ),
-            border = BorderStroke(1.dp, if (message.error != null) palette.danger.copy(alpha = 0.4f) else palette.border),
-            modifier = Modifier.widthIn(max = 336.dp)
-        ) {
-            Column(
-                modifier = Modifier.padding(horizontal = 15.dp, vertical = 13.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
                 when {
                     message.content.isNotEmpty() -> {
                         CompositionLocalProvider(LocalLayoutDirection provides layoutDirectionFor(messageIsRtl)) {
                             Column(
                                 modifier = Modifier.fillMaxWidth(),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                                verticalArrangement = Arrangement.spacedBy(9.dp)
                             ) {
                                 blocks.forEachIndexed { idx, block ->
                                     val cursor = if (message.isStreaming && idx == lastContentBlockIdx) " ▍" else null
@@ -1706,7 +1760,7 @@ private fun AssistantMessageBubble(
                                                         text = formatted,
                                                         style = MaterialTheme.typography.bodyMedium.copy(
                                                             fontSize = 15.sp,
-                                                            lineHeight = 24.sp,
+                                                            lineHeight = 25.5.sp,
                                                             textDirection = textDirectionFor(blockIsRtl),
                                                             textAlign = TextAlign.Start
                                                         ),
@@ -1867,7 +1921,7 @@ private fun AssistantMessageBubble(
                                                         text = "•",
                                                         style = MaterialTheme.typography.bodyMedium.copy(
                                                             fontSize = 16.sp,
-                                                            lineHeight = 25.sp,
+                                                            lineHeight = 26.sp,
                                                             fontWeight = FontWeight.Bold
                                                         ),
                                                         color = palette.green
@@ -1876,7 +1930,7 @@ private fun AssistantMessageBubble(
                                                         text = formatted,
                                                         style = MaterialTheme.typography.bodyMedium.copy(
                                                             fontSize = 15.5.sp,
-                                                            lineHeight = 25.sp,
+                                                            lineHeight = 26.sp,
                                                             textDirection = textDirectionFor(blockIsRtl),
                                                             textAlign = TextAlign.Start
                                                         ),
@@ -1914,7 +1968,7 @@ private fun AssistantMessageBubble(
                                                         text = block.marker,
                                                         style = MaterialTheme.typography.bodyMedium.copy(
                                                             fontSize = 15.5.sp,
-                                                            lineHeight = 25.sp,
+                                                            lineHeight = 26.sp,
                                                             fontWeight = FontWeight.Bold,
                                                             textDirection = TextDirection.Ltr
                                                         ),
@@ -1924,7 +1978,7 @@ private fun AssistantMessageBubble(
                                                         text = formatted,
                                                         style = MaterialTheme.typography.bodyMedium.copy(
                                                             fontSize = 15.5.sp,
-                                                            lineHeight = 25.sp,
+                                                            lineHeight = 26.sp,
                                                             textDirection = textDirectionFor(blockIsRtl),
                                                             textAlign = TextAlign.Start
                                                         ),
@@ -1957,7 +2011,7 @@ private fun AssistantMessageBubble(
                                                     text = formatted,
                                                     style = MaterialTheme.typography.bodyMedium.copy(
                                                         fontSize = 15.5.sp,
-                                                        lineHeight = 25.sp,
+                                                        lineHeight = 26.sp,
                                                         textDirection = textDirectionFor(blockIsRtl),
                                                         textAlign = TextAlign.Start
                                                     ),
@@ -2122,8 +2176,9 @@ private fun AssistantMessageBubble(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(top = 2.dp),
-                            horizontalArrangement = Arrangement.End
+                                .padding(top = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -2131,7 +2186,8 @@ private fun AssistantMessageBubble(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(8.dp))
                                     .clickable { onCopy() }
-                                    .padding(horizontal = 8.dp, vertical = 3.dp)
+                                    .padding(horizontal = 8.dp, vertical = 5.dp)
+                                    .testTag("ai_msg_copy_button")
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.ContentCopy,
@@ -2145,15 +2201,65 @@ private fun AssistantMessageBubble(
                                         AppLanguage.FRENCH -> "Copier"
                                         AppLanguage.ENGLISH -> "Copy"
                                     },
-                                    style = MaterialTheme.typography.labelSmall,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
                                     color = palette.muted
                                 )
+                            }
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable { onShare() }
+                                    .padding(horizontal = 8.dp, vertical = 5.dp)
+                                    .testTag("ai_msg_share_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Share,
+                                    contentDescription = null,
+                                    tint = palette.muted,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Text(
+                                    text = when (appLang) {
+                                        AppLanguage.ARABIC -> "مشاركة"
+                                        AppLanguage.FRENCH -> "Partager"
+                                        AppLanguage.ENGLISH -> "Share"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+                                    color = palette.muted
+                                )
+                            }
+                            if (canRegenerate) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable { onRetry() }
+                                        .padding(horizontal = 8.dp, vertical = 5.dp)
+                                        .testTag("ai_msg_regenerate_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Refresh,
+                                        contentDescription = null,
+                                        tint = palette.muted,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Text(
+                                        text = when (appLang) {
+                                            AppLanguage.ARABIC -> "إعادة توليد"
+                                            AppLanguage.FRENCH -> "Régénérer"
+                                            AppLanguage.ENGLISH -> "Regenerate"
+                                        },
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+                                        color = palette.muted
+                                    )
+                                }
                             }
                         }
                     }
                 }
-            }
-        }
     }
 }
 
@@ -2887,4 +2993,20 @@ private fun copyToClipboard(context: Context, text: String, appLang: AppLanguage
         AppLanguage.ENGLISH -> "Response copied"
     }
     Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+}
+
+private fun shareAiResponse(context: Context, text: String, appLang: AppLanguage) {
+    if (text.isBlank()) return
+    val sendIntent = Intent(Intent.ACTION_SEND).apply {
+        type = "text/plain"
+        putExtra(Intent.EXTRA_TEXT, text)
+    }
+    val chooserTitle = when (appLang) {
+        AppLanguage.ARABIC -> "مشاركة الرد"
+        AppLanguage.FRENCH -> "Partager la réponse"
+        AppLanguage.ENGLISH -> "Share response"
+    }
+    runCatching {
+        context.startActivity(Intent.createChooser(sendIntent, chooserTitle))
+    }
 }
