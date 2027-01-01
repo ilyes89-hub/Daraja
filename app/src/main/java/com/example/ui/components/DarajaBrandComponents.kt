@@ -2,6 +2,7 @@ package com.example.ui.components
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -13,10 +14,12 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -50,6 +53,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -425,7 +429,10 @@ fun DarajaBrandMarkRow(
 /**
  * Top app header bar displayed inside authenticated screens:
  * - Start: Stepped logo + "درجة | Daraja"
- * - End: Live connection status pill (green when connected, amber when offline/cached)
+ * - End: Live connection status pill (emerald green when connected, red when offline,
+ *   pulsing orange when syncing). Auto-collapses after ~2.8s down to a colored dot so
+ *   the student avatar & university logo slide cleanly inward; tapping the dot
+ *   re-expands the status label for 3 seconds.
  */
 @Composable
 fun DarajaTopHeaderBar(
@@ -442,8 +449,21 @@ fun DarajaTopHeaderBar(
     val palette = LocalDarajaPalette.current
     val lang = LocalAppLanguage.current
 
-    val pillBg = if (isOnline) palette.emeraldBg else palette.amberBg
-    val pillFg = if (isOnline) palette.emeraldFg else palette.amberFg
+    val dotColor = when {
+        isSyncing -> Color(0xFFF59E0B) // Orange
+        isOnline -> Color(0xFF10B981) // Emerald green
+        else -> Color(0xFFEF4444) // Red
+    }
+    val pillBg = when {
+        isSyncing -> Color(0xFFF59E0B).copy(alpha = if (palette.isDark) 0.18f else 0.14f)
+        isOnline -> palette.emeraldBg
+        else -> Color(0xFFEF4444).copy(alpha = if (palette.isDark) 0.18f else 0.12f)
+    }
+    val pillFg = when {
+        isSyncing -> if (palette.isDark) Color(0xFFFCD34D) else Color(0xFFD97706)
+        isOnline -> palette.emeraldFg
+        else -> if (palette.isDark) Color(0xFFFCA5A5) else Color(0xFFDC2626)
+    }
     val statusText = when {
         isSyncing -> when (lang) {
             AppLanguage.ARABIC -> "جارٍ المزامنة"
@@ -462,6 +482,14 @@ fun DarajaTopHeaderBar(
         }
     }
 
+    var expandTick by remember { mutableIntStateOf(0) }
+    var isStatusExpanded by remember { mutableStateOf(true) }
+    LaunchedEffect(isOnline, isSyncing, expandTick) {
+        isStatusExpanded = true
+        delay(if (expandTick == 0) 2800L else 3000L)
+        isStatusExpanded = false
+    }
+
     val photoBitmap by androidx.compose.runtime.produceState<android.graphics.Bitmap?>(
         initialValue = null,
         key1 = studentPhotoBase64
@@ -476,15 +504,31 @@ fun DarajaTopHeaderBar(
     }
 
     val reducedMotion = rememberReducedMotion()
+    val statusEase = remember { CubicBezierEasing(0.22f, 1f, 0.36f, 1f) }
     val infinite = rememberInfiniteTransition(label = "conn_dot_pulse")
     val dotAlpha by infinite.animateFloat(
-        initialValue = 0.55f,
+        initialValue = if (isSyncing) 0.42f else 0.72f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1200, easing = FastOutSlowInEasing),
+            animation = tween(
+                durationMillis = if (isSyncing) 680 else 1350,
+                easing = FastOutSlowInEasing
+            ),
             repeatMode = RepeatMode.Reverse
         ),
         label = "conn_dot_alpha"
+    )
+    val dotScale by infinite.animateFloat(
+        initialValue = if (isSyncing) 0.88f else 1f,
+        targetValue = if (isSyncing) 1.18f else 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(
+                durationMillis = if (isSyncing) 680 else 1350,
+                easing = FastOutSlowInEasing
+            ),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "conn_dot_scale"
     )
 
     Row(
@@ -502,7 +546,10 @@ fun DarajaTopHeaderBar(
 
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.animateContentSize(
+                animationSpec = tween(durationMillis = if (reducedMotion) 0 else 320, easing = statusEase)
+            )
         ) {
             if (showMediaAvatars) {
                 // Official university logo (small rounded badge)
@@ -573,31 +620,58 @@ fun DarajaTopHeaderBar(
 
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
                 modifier = Modifier
                     .clip(RoundedCornerShape(999.dp))
                     .background(pillBg)
                     .border(
-                        BorderStroke(1.dp, pillFg.copy(alpha = 0.22f)),
+                        BorderStroke(1.dp, dotColor.copy(alpha = if (isStatusExpanded) 0.24f else 0.32f)),
                         shape = RoundedCornerShape(999.dp)
                     )
-                    .padding(horizontal = 11.dp, vertical = 6.dp)
+                    .clickable { expandTick++ }
+                    .animateContentSize(
+                        animationSpec = tween(
+                            durationMillis = if (reducedMotion) 0 else 320,
+                            easing = statusEase
+                        )
+                    )
+                    .padding(
+                        horizontal = if (isStatusExpanded) 11.dp else 7.dp,
+                        vertical = if (isStatusExpanded) 6.dp else 7.dp
+                    )
                     .testTag("connection_status_badge")
             ) {
                 Box(
                     modifier = Modifier
-                        .size(8.dp)
+                        .size(if (isStatusExpanded) 8.dp else 10.dp)
+                        .scale(if (reducedMotion) 1f else dotScale)
                         .alpha(if (reducedMotion) 1f else dotAlpha)
                         .clip(CircleShape)
-                        .background(pillFg)
+                        .background(dotColor)
                 )
-                Text(
-                    text = statusText,
-                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                    color = pillFg,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                AnimatedVisibility(
+                    visible = isStatusExpanded,
+                    enter = fadeIn(tween(durationMillis = if (reducedMotion) 0 else 220)) +
+                        expandHorizontally(
+                            animationSpec = tween(durationMillis = if (reducedMotion) 0 else 280, easing = statusEase),
+                            expandFrom = Alignment.Start
+                        ),
+                    exit = fadeOut(tween(durationMillis = if (reducedMotion) 0 else 160)) +
+                        shrinkHorizontally(
+                            animationSpec = tween(durationMillis = if (reducedMotion) 0 else 240, easing = statusEase),
+                            shrinkTowards = Alignment.Start
+                        )
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = statusText,
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = pillFg,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
             }
         }
     }

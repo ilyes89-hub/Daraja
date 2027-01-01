@@ -17,7 +17,7 @@ enum class BadgeTone(val lightFgHex: Long, val lightBgHex: Long, val darkFgHex: 
 
 enum class StudentType(val code: String, val labelAr: String, val subtitleAr: String) {
     NEW("new", "طالب جديد (بكالوريا جديدة)", "أول تسجيل جامعي وطلب منحة جديدة"),
-    RETURNING("returning", "طالب قديم (تجديد / ماستر 1)", "تجديد المنحة أو التسجيل في الماستر"),
+    RETURNING("returning", "طالب قديم (تجديد / ماستر 1-2)", "تجديد المنحة أو التسجيل في الماستر"),
     TRANSFER("transfer", "تحويل جامعي لولاية أخرى", "تحويل ملف المنحة بعد تغيير الجامعة"),
     APPEAL("appeal", "طعن إلكتروني (Recours)", "تصحيح أو إعادة دراسة طلب مرفوض");
 

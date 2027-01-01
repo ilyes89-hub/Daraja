@@ -127,6 +127,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -198,6 +199,9 @@ fun DarajaAiScreen(
     var scheduleNeedsTextFallback by remember { mutableStateOf(false) }
     var scheduleSourceImage by remember { mutableStateOf<DarajaAiImageAttachment?>(null) }
     var scheduleRawOcrText by remember { mutableStateOf("") }
+    var showBetaNoticeDialog by remember {
+        mutableStateOf(!DarajaAiStore.hasSeenBetaNotice(context))
+    }
 
     LaunchedEffect(attachedImage?.id) {
         val prev = attachedImageThumb
@@ -1101,6 +1105,10 @@ fun DarajaAiScreen(
 
     BackHandler {
         when {
+            showBetaNoticeDialog -> {
+                DarajaAiStore.markBetaNoticeSeen(context)
+                showBetaNoticeDialog = false
+            }
             showToolsDialog -> showToolsDialog = false
             showQuizDialog -> showQuizDialog = false
             showFlashcardsDialog -> showFlashcardsDialog = false
@@ -2283,6 +2291,147 @@ fun DarajaAiScreen(
                 }
             }
         )
+    }
+
+    val noOtherAiDialogOpen = !showSettingsDialog &&
+        !showHistoryDialog &&
+        !showDocsDialog &&
+        !showPasteTextDialog &&
+        !showQuizDialog &&
+        !showFlashcardsDialog &&
+        !showToolsDialog &&
+        !showScheduleDialog &&
+        previewTarget == null
+
+    if (showBetaNoticeDialog && noOtherAiDialogOpen) {
+        DarajaAiBetaNoticeDialog(
+            appLang = appLang,
+            onAccept = {
+                DarajaAiStore.markBetaNoticeSeen(context)
+                showBetaNoticeDialog = false
+            }
+        )
+    }
+}
+
+@Composable
+private fun DarajaAiBetaNoticeDialog(
+    appLang: AppLanguage,
+    onAccept: () -> Unit
+) {
+    val palette = LocalDarajaPalette.current
+    val title = when (appLang) {
+        AppLanguage.ARABIC -> "تنبيه — نسخة تجريبية"
+        AppLanguage.FRENCH -> "Avis — Version bêta"
+        AppLanguage.ENGLISH -> "Notice — Beta Version"
+    }
+    val body = when (appLang) {
+        AppLanguage.ARABIC ->
+            "يُرجى العلم أن مساعد Daraja AI لا يزال في مرحلته التجريبية، ويعمل فريق درجة باستمرار على تطويره وتحسين دقته. قد تحتوي بعض الإجابات على أخطاء أو معلومات غير مكتملة، لذا يُنصح دائماً بمراجعة المعلومات الأكاديمية الهامة والتأكد من المصادر الرسمية. ملاحظاتك وتجربتك تساعدنا على جعله أفضل في كل تحديث."
+        AppLanguage.FRENCH ->
+            "Veuillez noter que l'assistant Daraja AI est encore en version bêta et que l'équipe Daraja travaille continuellement à son amélioration et à sa précision. Certaines réponses peuvent contenir des erreurs ou des informations incomplètes ; il est donc toujours recommandé de vérifier les informations académiques importantes auprès des sources officielles. Vos retours nous aident à l'améliorer à chaque mise à jour."
+        AppLanguage.ENGLISH ->
+            "Please note that the Daraja AI assistant is still in beta, and the Daraja team is continuously working to improve it and enhance its accuracy. Some responses may contain errors or incomplete information, so it is always recommended to verify important academic details against official sources. Your feedback helps us make it better with every update."
+    }
+    val buttonText = when (appLang) {
+        AppLanguage.ARABIC -> "فهمت، ابدأ التجربة"
+        AppLanguage.FRENCH -> "Compris, commencer"
+        AppLanguage.ENGLISH -> "Got it, get started"
+    }
+    val isRtl = appLang == AppLanguage.ARABIC
+
+    Dialog(
+        onDismissRequest = onAccept,
+        properties = DialogProperties(
+            dismissOnBackPress = true,
+            dismissOnClickOutside = false,
+            usePlatformDefaultWidth = false
+        )
+    ) {
+        CompositionLocalProvider(
+            LocalLayoutDirection provides if (isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
+        ) {
+            Surface(
+                shape = RoundedCornerShape(26.dp),
+                color = palette.surface.copy(alpha = 1f),
+                border = BorderStroke(1.2.dp, palette.green.copy(alpha = 0.28f)),
+                tonalElevation = 0.dp,
+                shadowElevation = 18.dp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp)
+                    .widthIn(max = 420.dp)
+                    .testTag("daraja_ai_beta_notice_dialog")
+            ) {
+                Column(
+                    modifier = Modifier.padding(22.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(56.dp)
+                            .clip(RoundedCornerShape(18.dp))
+                            .background(palette.amberBg)
+                            .border(
+                                1.dp,
+                                palette.amberFg.copy(alpha = 0.28f),
+                                RoundedCornerShape(18.dp)
+                            )
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.AutoAwesome,
+                            contentDescription = null,
+                            tint = palette.amberFg,
+                            modifier = Modifier.size(28.dp)
+                        )
+                    }
+
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 18.sp
+                        ),
+                        color = palette.ink,
+                        textAlign = TextAlign.Center
+                    )
+
+                    Text(
+                        text = body,
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            lineHeight = 22.sp
+                        ),
+                        color = palette.muted,
+                        textAlign = TextAlign.Start,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    Spacer(modifier = Modifier.height(2.dp))
+
+                    Button(
+                        onClick = onAccept,
+                        shape = RoundedCornerShape(16.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = palette.green,
+                            contentColor = if (palette.isDark) Color(0xFF041D14) else Color.White
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(50.dp)
+                            .testTag("daraja_ai_beta_notice_accept_button")
+                    ) {
+                        Text(
+                            text = buttonText,
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 

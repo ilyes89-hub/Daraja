@@ -900,7 +900,7 @@ fun DarajaRootApp(
                                 DarajaSubScreen.REGISTRATIONS -> {
                                     com.example.ui.screens.RegistrationsScreen(
                                         uiState = uiState,
-                                        onSelectEnrollment = viewModel::selectEnrollment,
+                                        onLoadHistoricalPreview = viewModel::fetchHistoricalYearSnapshot,
                                         onRefresh = { viewModel.refreshAllOfficialData(false) },
                                         onOpenCertificate = { viewModel.openSubScreen(DarajaSubScreen.ENROLLMENT_CERTIFICATE) },
                                         onBack = viewModel::closeSubScreen
@@ -910,7 +910,7 @@ fun DarajaRootApp(
                                 DarajaSubScreen.ENROLLMENT_CERTIFICATE -> {
                                     com.example.ui.screens.EnrollmentCertificateScreen(
                                         uiState = uiState,
-                                        onSelectEnrollment = viewModel::selectEnrollment,
+                                        onLoadHistoricalDetailedInfo = viewModel::fetchHistoricalDetailedInfo,
                                         onBack = viewModel::closeSubScreen
                                     )
                                 }
@@ -953,7 +953,7 @@ fun DarajaRootApp(
                                 DarajaSubScreen.ABSENCES -> {
                                     com.example.ui.screens.AbsencesScreen(
                                         uiState = uiState,
-                                        onSelectEnrollment = viewModel::selectEnrollment,
+                                        onLoadHistoricalAbsences = viewModel::fetchHistoricalAbsencesSnapshot,
                                         onRefresh = viewModel::refreshAbsences,
                                         onBack = viewModel::closeSubScreen
                                     )

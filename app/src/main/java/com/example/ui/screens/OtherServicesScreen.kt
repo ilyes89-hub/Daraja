@@ -73,9 +73,9 @@ fun OtherServicesScreen(
     }
 
     val screenSubtitle = when (lang) {
-        AppLanguage.ARABIC -> "الغيابات، المنحة، كشف النقاط، وشهادة التسجيل"
-        AppLanguage.FRENCH -> "Absences, bourse, relevés et certificat"
-        AppLanguage.ENGLISH -> "Absences, scholarship, transcripts & certificate"
+        AppLanguage.ARABIC -> "الغيابات، المنحة، الوثائق الرسمية وحاسبة المعدل"
+        AppLanguage.FRENCH -> "Absences, bourse, PDF officiels & simulateur"
+        AppLanguage.ENGLISH -> "Absences, scholarship, PDFs & GPA calculator"
     }
 
     Column(
@@ -141,62 +141,7 @@ fun OtherServicesScreen(
             }
         }
 
-        // Academic essentials moved off bottom navigation (always 1 tap away from both Home & Other Services)
         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            OtherServiceItemCard(
-                iconResId = R.drawable.ic_3d_library,
-                borderColor = palette.border,
-                title = when (lang) {
-                    AppLanguage.ARABIC -> "النتائج والنقاط"
-                    AppLanguage.FRENCH -> "Résultats & Notes"
-                    AppLanguage.ENGLISH -> "Results & Grades"
-                },
-                subtitle = when (lang) {
-                    AppLanguage.ARABIC -> "عرض المعدل والنتائج الرسمية والطعون"
-                    AppLanguage.FRENCH -> "Consulter vos notes officielles et recours"
-                    AppLanguage.ENGLISH -> "View official grades, GPA & appeals"
-                },
-                testTag = "other_services_grades",
-                staggerIndex = 0,
-                onClick = { onOpenSubScreen(DarajaSubScreen.GRADES) }
-            )
-
-            OtherServiceItemCard(
-                iconResId = R.drawable.ic_3d_exams_grades,
-                borderColor = palette.border,
-                title = when (lang) {
-                    AppLanguage.ARABIC -> "الامتحانات"
-                    AppLanguage.FRENCH -> "Examens"
-                    AppLanguage.ENGLISH -> "Exams"
-                },
-                subtitle = when (lang) {
-                    AppLanguage.ARABIC -> "رزنامة ومواعيد وقاعات الامتحانات"
-                    AppLanguage.FRENCH -> "Calendrier, horaires et salles d'examen"
-                    AppLanguage.ENGLISH -> "Exam schedule, times & halls"
-                },
-                testTag = "other_services_exams",
-                staggerIndex = 1,
-                onClick = { onOpenSubScreen(DarajaSubScreen.EXAMS) }
-            )
-
-            OtherServiceItemCard(
-                iconResId = R.drawable.ic_3d_timetable,
-                borderColor = palette.border,
-                title = when (lang) {
-                    AppLanguage.ARABIC -> "البرنامج الأسبوعي"
-                    AppLanguage.FRENCH -> "Emploi du temps"
-                    AppLanguage.ENGLISH -> "Weekly Timetable"
-                },
-                subtitle = when (lang) {
-                    AppLanguage.ARABIC -> "الحصص الأسبوعية والتذكيرات ومشاركة الجدول"
-                    AppLanguage.FRENCH -> "Cours hebdomadaires, rappels & partage"
-                    AppLanguage.ENGLISH -> "Weekly classes, reminders & sharing"
-                },
-                testTag = "other_services_timetable",
-                staggerIndex = 2,
-                onClick = { onOpenSubScreen(DarajaSubScreen.TIMETABLE) }
-            )
-
             // 1. Absences & Exclusions
             OtherServiceItemCard(
                 iconResId = R.drawable.ic_3d_absences,
@@ -291,26 +236,6 @@ fun OtherServicesScreen(
                 testTag = "home_quick_gpa_calculator",
                 staggerIndex = 4,
                 onClick = { onOpenSubScreen(DarajaSubScreen.ESTIMATED_AVERAGE) }
-            )
-
-            // 6. Offline Encrypted Student Document Wallet
-            OtherServiceItemCard(
-                iconResId = R.drawable.ic_3d_security,
-                borderColor = palette.green.copy(alpha = 0.28f),
-                backgroundColor = palette.greenSoft,
-                title = when (lang) {
-                    AppLanguage.ARABIC -> "خزنة وثائق الطالب"
-                    AppLanguage.FRENCH -> "Coffre documents"
-                    AppLanguage.ENGLISH -> "Document Wallet"
-                },
-                subtitle = when (lang) {
-                    AppLanguage.ARABIC -> "تخزين محلي مشفر (AES-256) لبطاقتك وشهاداتك بدون إنترنت"
-                    AppLanguage.FRENCH -> "Coffre local chiffré AES-256, 100% hors-ligne"
-                    AppLanguage.ENGLISH -> "Offline AES-256 encrypted vault for your student docs"
-                },
-                testTag = "home_quick_document_wallet",
-                staggerIndex = 5,
-                onClick = { onOpenSubScreen(DarajaSubScreen.DOCUMENT_WALLET) }
             )
         }
     }

@@ -821,9 +821,19 @@ private fun SelectableOptionCard(
 ) {
     val palette = LocalDarajaPalette.current
     val shape = RoundedCornerShape(18.dp)
-    val bgColor = if (selected) palette.greenSoft.copy(alpha = 0.72f) else palette.surface
+    val bgColor = if (selected) {
+        if (palette.isDark) palette.greenSoft.copy(alpha = 0.90f) else palette.greenSoft.copy(alpha = 0.85f)
+    } else {
+        palette.surface
+    }
     val borderColor = if (selected) palette.green else palette.border.copy(alpha = 0.35f)
     val borderWidth = if (selected) 1.5.dp else 1.dp
+    val titleColor = if (selected && palette.isDark) Color(0xFFECFDF5) else palette.ink
+    val subtitleColor = when {
+        selected && palette.isDark -> Color(0xFFD1FAE5)
+        selected -> palette.ink.copy(alpha = 0.82f)
+        else -> palette.muted
+    }
 
     Row(
         modifier = Modifier
@@ -845,12 +855,12 @@ private fun SelectableOptionCard(
                 style = MaterialTheme.typography.bodyLarge.copy(
                     fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.Bold
                 ),
-                color = palette.ink
+                color = titleColor
             )
             Text(
                 text = subtitle,
                 style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
-                color = palette.muted
+                color = subtitleColor
             )
         }
         Box(

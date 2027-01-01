@@ -35,6 +35,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -62,6 +63,7 @@ import com.example.ui.theme.LocalDarajaPalette
 import com.example.ui.theme.LocalDarajaStrings
 import com.example.ui.theme.TabularGradeTextStyle
 import com.example.viewmodel.DarajaUiState
+import com.example.viewmodel.HistoricalYearSnapshot
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -77,7 +79,7 @@ import kotlinx.coroutines.withContext
 @Composable
 fun RegistrationsScreen(
     uiState: DarajaUiState,
-    onSelectEnrollment: (Enrollment) -> Unit,
+    onLoadHistoricalPreview: suspend (Enrollment) -> HistoricalYearSnapshot = { HistoricalYearSnapshot(it) },
     onRefresh: () -> Unit,
     onOpenCertificate: () -> Unit = {},
     onBack: () -> Unit,
@@ -91,9 +93,28 @@ fun RegistrationsScreen(
     val scope = rememberCoroutineScope()
 
     var viewingEnrollment by remember { mutableStateOf<Enrollment?>(null) }
+    var historicalSnapshot by remember { mutableStateOf<HistoricalYearSnapshot?>(null) }
+    var isLoadingHistorical by remember { mutableStateOf(false) }
     var isExportingPdf by remember { mutableStateOf(false) }
     var exportedPdf by remember { mutableStateOf<ExportedPdfResult?>(null) }
     var exportError by remember { mutableStateOf<String?>(null) }
+
+    val currentEnrollmentId = uiState.selectedEnrollment?.id
+    LaunchedEffect(viewingEnrollment?.id, currentEnrollmentId) {
+        val target = viewingEnrollment
+        if (target == null || target.id == currentEnrollmentId) {
+            historicalSnapshot = null
+            isLoadingHistorical = false
+        } else {
+            isLoadingHistorical = true
+            historicalSnapshot = null
+            val loaded = onLoadHistoricalPreview(target)
+            if (viewingEnrollment?.id == target.id) {
+                historicalSnapshot = loaded
+                isLoadingHistorical = false
+            }
+        }
+    }
 
     BackHandler {
         if (viewingEnrollment != null) {
@@ -282,7 +303,6 @@ fun RegistrationsScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable {
-                                onSelectEnrollment(enrollment)
                                 viewingEnrollment = enrollment
                                 exportedPdf = null
                                 exportError = null
@@ -336,9 +356,49 @@ fun RegistrationsScreen(
                 }
             }
         } else {
-            // Year Detail View + Official PDF Transcript Export
+            // Year Detail View + Official PDF Transcript Export (isolated for historical years)
+            val isHistoricalYear = activeDetail.id != uiState.selectedEnrollment?.id
+            val snap = if (isHistoricalYear) historicalSnapshot?.takeIf { it.enrollment.id == activeDetail.id } else null
+            val displayedLoading = if (isHistoricalYear) isLoadingHistorical else uiState.isLoading
+            val displayedDetailed = if (isHistoricalYear) snap?.detailedInfo else uiState.detailedInfo
+            val displayedTranscripts = if (isHistoricalYear) snap?.transcripts.orEmpty() else uiState.transcripts
+            val displayedAnnual = if (isHistoricalYear) snap?.annualSummary else uiState.annualSummary
+            val displayedExams = if (isHistoricalYear) snap?.examResults.orEmpty() else uiState.examResults
+            val displayedCcs = if (isHistoricalYear) snap?.continuousAssessments.orEmpty() else uiState.continuousAssessments
+
+            if (isHistoricalYear) {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = palette.amberBg,
+                    border = BorderStroke(1.dp, palette.amberFg.copy(alpha = 0.28f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.HistoryEdu,
+                            contentDescription = null,
+                            tint = palette.amberFg,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = when (lang) {
+                                AppLanguage.ARABIC -> "عرض أرشيف: ${BidiText.ltr(activeDetail.anneeAcademiqueCode)} — لا يؤثر على تسجيلك الحالي"
+                                AppLanguage.FRENCH -> "Archive : ${BidiText.ltr(activeDetail.anneeAcademiqueCode)} — n'affecte pas votre inscription actuelle"
+                                AppLanguage.ENGLISH -> "Viewing archive: ${BidiText.ltr(activeDetail.anneeAcademiqueCode)} — does not affect your current enrollment"
+                            },
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = palette.amberFg
+                        )
+                    }
+                }
+            }
+
             val basic = uiState.basicInfo
-            val detailed = uiState.detailedInfo
+            val detailed = displayedDetailed
             val studentNameAr = listOfNotNull(basic?.prenomArabe, basic?.nomArabe).joinToString(" ").trim()
                 .ifBlank { listOfNotNull(detailed?.individuPrenomArabe, detailed?.individuNomArabe).joinToString(" ").trim() }
             val studentNameFr = listOfNotNull(basic?.prenomLatin, basic?.nomLatin).joinToString(" ").trim()
@@ -364,10 +424,10 @@ fun RegistrationsScreen(
                                     studentNameAr = studentNameAr,
                                     studentNameFr = studentNameFr,
                                     registrationNumber = regNum,
-                                    transcripts = uiState.transcripts,
-                                    annualSummary = uiState.annualSummary,
-                                    examResults = uiState.examResults,
-                                    continuousAssessments = uiState.continuousAssessments,
+                                    transcripts = displayedTranscripts,
+                                    annualSummary = displayedAnnual,
+                                    examResults = displayedExams,
+                                    continuousAssessments = displayedCcs,
                                     debtsForYear = debtsForYear,
                                     institutionLogoBase64 = uiState.institutionLogoBase64
                                 )
@@ -378,7 +438,7 @@ fun RegistrationsScreen(
                             .onFailure { exportError = it.localizedMessage ?: "PDF export failed" }
                     }
                 },
-                enabled = !isExportingPdf && !uiState.isLoading,
+                enabled = !isExportingPdf && !displayedLoading,
                 shape = RoundedCornerShape(16.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = palette.green,
@@ -473,7 +533,7 @@ fun RegistrationsScreen(
             }
 
             // Annual Summary Card
-            val annual = uiState.annualSummary
+            val annual = displayedAnnual
             if (annual != null) {
                 GlassCard(cornerRadius = 20.dp, contentPadding = 16.dp, modifier = Modifier.fillMaxWidth()) {
                     Row(
@@ -519,11 +579,11 @@ fun RegistrationsScreen(
             }
 
             // Semesters & Modules
-            if (uiState.isLoading) {
+            if (displayedLoading) {
                 Box(modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(color = palette.green)
                 }
-            } else if (uiState.transcripts.isEmpty()) {
+            } else if (displayedTranscripts.isEmpty()) {
                 GlassCard(cornerRadius = 18.dp, contentPadding = 16.dp, modifier = Modifier.fillMaxWidth()) {
                     Text(
                         text = if (isArabic) "لا توجد كشوف نقاط منشورة رسمياً لهذه السنة بعد." else "No official transcripts published for this year yet.",
@@ -532,7 +592,7 @@ fun RegistrationsScreen(
                     )
                 }
             } else {
-                uiState.transcripts.forEach { sem ->
+                displayedTranscripts.forEach { sem ->
                     GlassCard(cornerRadius = 22.dp, contentPadding = 14.dp, modifier = Modifier.fillMaxWidth()) {
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Row(
@@ -561,10 +621,10 @@ fun RegistrationsScreen(
                                     color = palette.muted
                                 )
                                 ue.bilanMcs.forEach { mc ->
-                                    val exam = uiState.examResults.firstOrNull {
+                                    val exam = displayedExams.firstOrNull {
                                         it.mcLibelleAr.equals(mc.mcLibelleAr, true) || it.mcLibelleFr.equals(mc.mcLibelleFr, true)
                                     }
-                                    val cc = uiState.continuousAssessments.firstOrNull {
+                                    val cc = displayedCcs.firstOrNull {
                                         it.rattachementMcMcLibelleAr.equals(mc.mcLibelleAr, true) || it.rattachementMcMcLibelleFr.equals(mc.mcLibelleFr, true)
                                     }
                                     val avgNum = mc.moyenneGenerale?.numericValue

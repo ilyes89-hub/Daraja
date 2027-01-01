@@ -29,6 +29,7 @@ object DarajaAiStore {
     private const val KEY_LANG = "daraja_ai_lang"
     private const val KEY_PRESERVE_TERMS = "daraja_ai_preserve_terms"
     private const val KEY_TRANSPORT_MODE = "daraja_ai_transport_mode"
+    private const val KEY_BETA_NOTICE_SEEN = "daraja_ai_beta_notice_seen_v1"
 
     internal fun storeDir(context: Context): File =
         File(context.applicationContext.filesDir, DIR_NAME)
@@ -80,6 +81,19 @@ object DarajaAiStore {
             .putString(KEY_LANG, preferences.language.code)
             .putBoolean(KEY_PRESERVE_TERMS, preferences.preserveScientificTerms)
             .putString(KEY_TRANSPORT_MODE, preferences.transportMode.code)
+            .apply()
+    }
+
+    fun hasSeenBetaNotice(context: Context): Boolean =
+        context.applicationContext
+            .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getBoolean(KEY_BETA_NOTICE_SEEN, false)
+
+    fun markBetaNoticeSeen(context: Context) {
+        context.applicationContext
+            .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_BETA_NOTICE_SEEN, true)
             .apply()
     }
 

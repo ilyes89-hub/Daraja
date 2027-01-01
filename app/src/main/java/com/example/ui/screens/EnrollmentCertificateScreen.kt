@@ -25,6 +25,7 @@ import androidx.compose.material.icons.rounded.Badge
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.HistoryEdu
 import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.School
@@ -40,6 +41,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -57,6 +59,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.api.Enrollment
+import com.example.api.StudentDetailedInfo
 import com.example.R
 import com.example.i18n.AppLanguage
 import com.example.i18n.BidiText
@@ -84,7 +87,7 @@ import kotlinx.coroutines.withContext
 @Composable
 fun EnrollmentCertificateScreen(
     uiState: DarajaUiState,
-    onSelectEnrollment: (Enrollment) -> Unit,
+    onLoadHistoricalDetailedInfo: suspend (Enrollment) -> StudentDetailedInfo? = { null },
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -98,16 +101,27 @@ fun EnrollmentCertificateScreen(
     val scope = rememberCoroutineScope()
 
     val enrollments = uiState.enrollments
-    var selectedYearId by remember(enrollments, uiState.selectedEnrollment) {
-        mutableStateOf(
-            uiState.selectedEnrollment?.id
-                ?: enrollments.firstOrNull()?.id
-        )
+    val currentEnrollmentId = uiState.selectedEnrollment?.id
+    var selectedYearId by remember(enrollments.size, currentEnrollmentId) {
+        mutableStateOf(currentEnrollmentId ?: enrollments.firstOrNull()?.id)
     }
     val activeEnrollment = remember(enrollments, selectedYearId, uiState.selectedEnrollment) {
         enrollments.firstOrNull { it.id == selectedYearId }
             ?: uiState.selectedEnrollment
             ?: enrollments.firstOrNull()
+    }
+    var historicalDetailedInfo by remember { mutableStateOf<Pair<Int, StudentDetailedInfo?>?>(null) }
+
+    LaunchedEffect(activeEnrollment?.id, currentEnrollmentId) {
+        val target = activeEnrollment
+        if (target == null || target.id == currentEnrollmentId) {
+            historicalDetailedInfo = null
+        } else {
+            val loaded = onLoadHistoricalDetailedInfo(target)
+            if (activeEnrollment?.id == target.id) {
+                historicalDetailedInfo = target.id to loaded
+            }
+        }
     }
 
     var isExporting by remember { mutableStateOf(false) }
@@ -249,7 +263,6 @@ fun EnrollmentCertificateScreen(
                                     .height(48.dp)
                                     .clickable {
                                         selectedYearId = enr.id
-                                        onSelectEnrollment(enr)
                                         exportedPdf = null
                                         exportError = null
                                     }
@@ -273,9 +286,45 @@ fun EnrollmentCertificateScreen(
                 }
             }
 
+            val isHistoricalYear = activeEnrollment.id != currentEnrollmentId
+            if (isHistoricalYear) {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = palette.amberBg,
+                    border = BorderStroke(1.dp, palette.amberFg.copy(alpha = 0.28f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.HistoryEdu,
+                            contentDescription = null,
+                            tint = palette.amberFg,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = when (lang) {
+                                AppLanguage.ARABIC -> "عرض أرشيف: ${BidiText.ltr(activeEnrollment.anneeAcademiqueCode)} — لا يؤثر على تسجيلك الحالي"
+                                AppLanguage.FRENCH -> "Archive : ${BidiText.ltr(activeEnrollment.anneeAcademiqueCode)} — n'affecte pas votre inscription actuelle"
+                                AppLanguage.ENGLISH -> "Viewing archive: ${BidiText.ltr(activeEnrollment.anneeAcademiqueCode)} — does not affect your current enrollment"
+                            },
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = palette.amberFg
+                        )
+                    }
+                }
+            }
+
             // Crisp Preview Card
             val basic = uiState.basicInfo
-            val detailed = uiState.detailedInfo
+            val detailed = if (isHistoricalYear) {
+                historicalDetailedInfo?.takeIf { it.first == activeEnrollment.id }?.second
+            } else {
+                uiState.detailedInfo
+            }
             val fullNameAr = listOfNotNull(
                 basic?.prenomArabe?.takeIf { it.isNotBlank() } ?: detailed?.individuPrenomArabe?.takeIf { it.isNotBlank() },
                 basic?.nomArabe?.takeIf { it.isNotBlank() } ?: detailed?.individuNomArabe?.takeIf { it.isNotBlank() }
@@ -434,7 +483,7 @@ fun EnrollmentCertificateScreen(
                                         context = context,
                                         enrollment = activeEnrollment,
                                         basicInfo = uiState.basicInfo,
-                                        detailedInfo = uiState.detailedInfo,
+                                        detailedInfo = detailed,
                                         studentPhotoBase64 = uiState.profileImageBase64,
                                         institutionLogoBase64 = uiState.institutionLogoBase64
                                     )
@@ -492,7 +541,7 @@ fun EnrollmentCertificateScreen(
                                             context = context,
                                             enrollment = activeEnrollment,
                                             basicInfo = uiState.basicInfo,
-                                            detailedInfo = uiState.detailedInfo,
+                                            detailedInfo = detailed,
                                             studentPhotoBase64 = uiState.profileImageBase64,
                                             institutionLogoBase64 = uiState.institutionLogoBase64
                                         )

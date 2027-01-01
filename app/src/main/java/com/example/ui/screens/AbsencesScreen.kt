@@ -34,6 +34,7 @@ import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.EventBusy
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.HistoryEdu
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.VerifiedUser
@@ -50,7 +51,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -81,6 +84,7 @@ import com.example.ui.components.GlassCard
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.LocalDarajaPalette
 import com.example.viewmodel.DarajaUiState
+import com.example.viewmodel.HistoricalYearSnapshot
 import java.util.Locale
 
 private enum class AbsenceFilter {
@@ -108,7 +112,7 @@ private val RoseBottom = Color(0xFFBE123C)
 @Composable
 fun AbsencesScreen(
     uiState: DarajaUiState,
-    onSelectEnrollment: (Enrollment) -> Unit,
+    onLoadHistoricalAbsences: suspend (Enrollment) -> HistoricalYearSnapshot = { HistoricalYearSnapshot(it) },
     onRefresh: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier
@@ -121,8 +125,45 @@ fun AbsencesScreen(
     var yearMenuExpanded by remember { mutableStateOf(false) }
     val expandedModules = remember { mutableStateMapOf<String, Boolean>() }
 
-    val groupedModules = remember(uiState.absenceRecords) {
-        buildModuleAbsenceGroups(uiState.absenceRecords)
+    val currentEnrollmentId = uiState.selectedEnrollment?.id
+    var viewingEnrollmentId by remember(currentEnrollmentId) { mutableStateOf(currentEnrollmentId) }
+    val activeEnrollment = remember(uiState.enrollments, viewingEnrollmentId, uiState.selectedEnrollment) {
+        uiState.enrollments.firstOrNull { it.id == viewingEnrollmentId } ?: uiState.selectedEnrollment
+    }
+    val isHistoricalYear = activeEnrollment != null && activeEnrollment.id != currentEnrollmentId
+    var historicalSnapshot by remember { mutableStateOf<HistoricalYearSnapshot?>(null) }
+    var isLoadingHistorical by remember { mutableStateOf(false) }
+    var historicalRefreshTick by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(activeEnrollment?.id, currentEnrollmentId, historicalRefreshTick) {
+        val target = activeEnrollment
+        if (target == null || target.id == currentEnrollmentId) {
+            historicalSnapshot = null
+            isLoadingHistorical = false
+        } else {
+            isLoadingHistorical = true
+            historicalSnapshot = null
+            val loaded = onLoadHistoricalAbsences(target)
+            if (activeEnrollment?.id == target.id) {
+                historicalSnapshot = loaded
+                isLoadingHistorical = false
+            }
+        }
+    }
+
+    val snap = if (isHistoricalYear) historicalSnapshot?.takeIf { it.enrollment.id == activeEnrollment?.id } else null
+    val displayedRecords = if (isHistoricalYear) snap?.absenceRecords.orEmpty() else uiState.absenceRecords
+    val displayedLoading = if (isHistoricalYear) isLoadingHistorical else uiState.isAbsencesLoading
+    val displayedLastSyncedIso = if (isHistoricalYear) snap?.absencesLastSyncedIso else uiState.absencesLastSyncedIso
+    val displayedStaleOffline = if (isHistoricalYear) (snap?.isAbsencesStaleOffline == true) else uiState.isAbsencesStaleOffline
+    val displayedEndpointMissing = if (isHistoricalYear) (snap?.absencesServerEndpointMissing == true) else uiState.absencesServerEndpointMissing
+    val displayedErrorMessage = if (isHistoricalYear) snap?.absencesErrorMessage else uiState.absencesErrorMessage
+    val triggerRefresh: () -> Unit = {
+        if (isHistoricalYear) historicalRefreshTick++ else onRefresh()
+    }
+
+    val groupedModules = remember(displayedRecords) {
+        buildModuleAbsenceGroups(displayedRecords)
     }
 
     val totalAbsences = remember(groupedModules) {
@@ -217,7 +258,7 @@ fun AbsencesScreen(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                val subtitle = uiState.selectedEnrollment?.anneeAcademiqueCode?.takeIf { it.isNotBlank() }?.let {
+                val subtitle = activeEnrollment?.anneeAcademiqueCode?.takeIf { it.isNotBlank() }?.let {
                     when (lang) {
                         AppLanguage.ARABIC -> "السنة الجامعية ${BidiText.ltr(it)}"
                         AppLanguage.FRENCH -> "Année ${BidiText.ltr(it)}"
@@ -238,8 +279,8 @@ fun AbsencesScreen(
             }
 
             IconButton(
-                onClick = onRefresh,
-                enabled = !uiState.isAbsencesLoading,
+                onClick = triggerRefresh,
+                enabled = !displayedLoading,
                 modifier = Modifier.testTag("absences_refresh_button")
             ) {
                 Box(
@@ -250,7 +291,7 @@ fun AbsencesScreen(
                         .background(palette.greenSoft)
                         .border(BorderStroke(1.dp, palette.border), RoundedCornerShape(14.dp))
                 ) {
-                    if (uiState.isAbsencesLoading) {
+                    if (displayedLoading) {
                         CircularProgressIndicator(
                             strokeWidth = 2.2.dp,
                             color = palette.green,
@@ -275,7 +316,7 @@ fun AbsencesScreen(
         // Optional Academic Year Selector Pill (only if multiple enrollments exist)
         if (uiState.enrollments.size > 1) {
             Box(modifier = Modifier.fillMaxWidth()) {
-                val activeYear = uiState.selectedEnrollment?.let { enr ->
+                val activeYear = activeEnrollment?.let { enr ->
                     val level = if (lang == AppLanguage.ARABIC) {
                         enr.niveauLibelleLongAr?.takeIf { it.isNotBlank() } ?: enr.niveauLibelleLongLt
                     } else {
@@ -337,18 +378,19 @@ fun AbsencesScreen(
                                 enrollment.niveauLibelleLongLt
                             }
                         }"
+                        val isSelected = enrollment.id == activeEnrollment?.id
                         DropdownMenuItem(
                             text = {
                                 Text(
                                     text = BidiText.auto(label),
                                     style = MaterialTheme.typography.bodyMedium.copy(
-                                        fontWeight = if (enrollment.id == uiState.selectedEnrollment?.id) {
+                                        fontWeight = if (isSelected) {
                                             FontWeight.Bold
                                         } else {
                                             FontWeight.Medium
                                         }
                                     ),
-                                    color = if (enrollment.id == uiState.selectedEnrollment?.id) {
+                                    color = if (isSelected) {
                                         palette.green
                                     } else {
                                         palette.ink
@@ -357,9 +399,7 @@ fun AbsencesScreen(
                             },
                             onClick = {
                                 yearMenuExpanded = false
-                                if (enrollment.id != uiState.selectedEnrollment?.id) {
-                                    onSelectEnrollment(enrollment)
-                                }
+                                viewingEnrollmentId = enrollment.id
                             }
                         )
                     }
@@ -367,15 +407,46 @@ fun AbsencesScreen(
             }
         }
 
-        // Offline / Last Updated Pill
-        if (uiState.isAbsencesStaleOffline || uiState.absencesLastSyncedIso != null) {
-            val formattedTime = formatSyncTimestamp(uiState.absencesLastSyncedIso)
+        if (isHistoricalYear && activeEnrollment != null) {
             Surface(
                 shape = RoundedCornerShape(14.dp),
-                color = if (uiState.isAbsencesStaleOffline) palette.pendingBg else palette.greenSoft,
+                color = palette.amberBg,
+                border = BorderStroke(1.dp, palette.amberFg.copy(alpha = 0.28f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.HistoryEdu,
+                        contentDescription = null,
+                        tint = palette.amberFg,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        text = when (lang) {
+                            AppLanguage.ARABIC -> "عرض أرشيف: ${BidiText.ltr(activeEnrollment.anneeAcademiqueCode)} — لا يؤثر على تسجيلك الحالي"
+                            AppLanguage.FRENCH -> "Archive : ${BidiText.ltr(activeEnrollment.anneeAcademiqueCode)} — n'affecte pas votre inscription actuelle"
+                            AppLanguage.ENGLISH -> "Viewing archive: ${BidiText.ltr(activeEnrollment.anneeAcademiqueCode)} — does not affect your current enrollment"
+                        },
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = palette.amberFg
+                    )
+                }
+            }
+        }
+
+        // Offline / Last Updated Pill
+        if (displayedStaleOffline || displayedLastSyncedIso != null) {
+            val formattedTime = formatSyncTimestamp(displayedLastSyncedIso)
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = if (displayedStaleOffline) palette.pendingBg else palette.greenSoft,
                 border = BorderStroke(
                     1.dp,
-                    if (uiState.isAbsencesStaleOffline) palette.pendingFg.copy(alpha = 0.28f)
+                    if (displayedStaleOffline) palette.pendingFg.copy(alpha = 0.28f)
                     else palette.green.copy(alpha = 0.22f)
                 ),
                 modifier = Modifier.fillMaxWidth()
@@ -386,19 +457,19 @@ fun AbsencesScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Icon(
-                        imageVector = if (uiState.isAbsencesStaleOffline) Icons.Rounded.CloudOff else Icons.Rounded.Schedule,
+                        imageVector = if (displayedStaleOffline) Icons.Rounded.CloudOff else Icons.Rounded.Schedule,
                         contentDescription = null,
-                        tint = if (uiState.isAbsencesStaleOffline) palette.pendingFg else palette.green,
+                        tint = if (displayedStaleOffline) palette.pendingFg else palette.green,
                         modifier = Modifier.size(16.dp)
                     )
                     Text(
                         text = when {
-                            uiState.isAbsencesStaleOffline && formattedTime != null -> when (lang) {
+                            displayedStaleOffline && formattedTime != null -> when (lang) {
                                 AppLanguage.ARABIC -> "وضع عدم الاتصال · آخر تحديث محفوظ: ${BidiText.ltr(formattedTime)}"
                                 AppLanguage.FRENCH -> "Hors ligne · Dernière synchro : ${BidiText.ltr(formattedTime)}"
                                 AppLanguage.ENGLISH -> "Offline cache · Last updated: ${BidiText.ltr(formattedTime)}"
                             }
-                            uiState.isAbsencesStaleOffline -> when (lang) {
+                            displayedStaleOffline -> when (lang) {
                                 AppLanguage.ARABIC -> "تعرض بيانات محفوظة محلياً (غير متصل)"
                                 AppLanguage.FRENCH -> "Affichage des données locales (hors ligne)"
                                 AppLanguage.ENGLISH -> "Showing cached local data (offline)"
@@ -411,7 +482,7 @@ fun AbsencesScreen(
                             else -> ""
                         },
                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                        color = if (uiState.isAbsencesStaleOffline) palette.pendingFg else palette.green,
+                        color = if (displayedStaleOffline) palette.pendingFg else palette.green,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -547,7 +618,7 @@ fun AbsencesScreen(
 
         // 4. Content States: Loading / Error / Empty / Grouped Module Cards
         when {
-            uiState.isAbsencesLoading && groupedModules.isEmpty() -> {
+            displayedLoading && groupedModules.isEmpty() -> {
                 GlassCard(
                     cornerRadius = 22.dp,
                     contentPadding = 24.dp,
@@ -573,7 +644,7 @@ fun AbsencesScreen(
                 }
             }
 
-            !uiState.absencesErrorMessage.isNullOrBlank() && groupedModules.isEmpty() -> {
+            !displayedErrorMessage.isNullOrBlank() && groupedModules.isEmpty() -> {
                 GlassCard(
                     cornerRadius = 22.dp,
                     contentPadding = 22.dp,
@@ -604,13 +675,13 @@ fun AbsencesScreen(
                             textAlign = TextAlign.Center
                         )
                         Text(
-                            text = uiState.absencesErrorMessage,
+                            text = displayedErrorMessage,
                             style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
                             color = palette.muted,
                             textAlign = TextAlign.Center
                         )
                         Button(
-                            onClick = onRefresh,
+                            onClick = triggerRefresh,
                             shape = RoundedCornerShape(14.dp),
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = palette.green,
@@ -670,7 +741,7 @@ fun AbsencesScreen(
                             textAlign = TextAlign.Center
                         )
                         Text(
-                            text = if (uiState.absencesServerEndpointMissing) {
+                            text = if (displayedEndpointMissing) {
                                 when (lang) {
                                     AppLanguage.ARABIC -> "لم ينشر خادم جامعتك قائمة غيابات رقمية لهذه السنة حتى الآن."
                                     AppLanguage.FRENCH -> "Le serveur de votre université n'a pas encore publié d'absences pour cette année."

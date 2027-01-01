@@ -56,6 +56,7 @@ import com.example.ui.theme.DarajaAccentPalette
 import com.example.widgets.DarajaWidgetSnapshotStore
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -119,6 +120,24 @@ sealed class BannerNotice {
     ) : BannerNotice()
     data class UnverifiedFeature(val featureName: String, val message: String) : BannerNotice()
 }
+
+/**
+ * Read-only, isolated snapshot of a selected/past academic year so browsing older
+ * transcripts, certificates, or absences never mutates the student's active year on Home.
+ */
+data class HistoricalYearSnapshot(
+    val enrollment: Enrollment,
+    val detailedInfo: StudentDetailedInfo? = null,
+    val examResults: List<ExamResult> = emptyList(),
+    val continuousAssessments: List<ContinuousAssessment> = emptyList(),
+    val transcripts: List<AcademicTranscript> = emptyList(),
+    val annualSummary: AnnualTranscriptSummary? = null,
+    val absenceRecords: List<AbsenceRecord> = emptyList(),
+    val absencesLastSyncedIso: String? = null,
+    val isAbsencesStaleOffline: Boolean = false,
+    val absencesServerEndpointMissing: Boolean = false,
+    val absencesErrorMessage: String? = null
+)
 
 data class DarajaUiState(
     val isLoggedIn: Boolean = false,
@@ -678,6 +697,11 @@ class DarajaViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun selectEnrollment(enrollment: Enrollment) {
+        val current = resolveCurrentEnrollment(_uiState.value.enrollments)
+        if (current != null && enrollment.id != current.id) {
+            // Never overwrite the student's active/current academic year when browsing past years.
+            return
+        }
         encryptedCache.saveSelectedYear(enrollment.anneeAcademiqueId, enrollment.anneeAcademiqueCode)
         _uiState.update { it.copy(selectedEnrollment = enrollment, isLoading = true) }
         viewModelScope.launch(safeExceptionHandler) {
@@ -685,6 +709,106 @@ class DarajaViewModel(application: Application) : AndroidViewModel(application) 
             loadEnrollmentScopedData(uuid, enrollment, notifyOnDiff = false)
             _uiState.update { it.copy(isLoading = false, currentLoadingStep = null) }
             pushWidgetSnapshot()
+        }
+    }
+
+    /**
+     * Resolves the student's actual current/latest enrollment.
+     * Prefers matching `currentAcademicYear` when loaded; otherwise falls back to the highest
+     * `anneeAcademiqueId` (newest enrollment year).
+     */
+    fun resolveCurrentEnrollment(
+        enrollments: List<Enrollment>,
+        currentYear: AcademicYear? = _uiState.value.currentAcademicYear
+    ): Enrollment? {
+        if (enrollments.isEmpty()) return null
+        val sorted = enrollments.sortedByDescending { it.anneeAcademiqueId }
+        return currentYear?.let { yr ->
+            sorted.firstOrNull { it.anneeAcademiqueId == yr.id || it.anneeAcademiqueCode == yr.code }
+        } ?: sorted.firstOrNull()
+    }
+
+    /**
+     * Loads a past/selected academic year strictly into an isolated snapshot without mutating
+     * `_uiState.selectedEnrollment`, `_uiState.transcripts`, Home GPA, or `encryptedCache`.
+     */
+    suspend fun fetchHistoricalYearSnapshot(enrollment: Enrollment): HistoricalYearSnapshot {
+        val uuid = encryptedCache.getUuid() ?: _uiState.value.studentUuid
+        if (uuid.isNullOrBlank()) {
+            return HistoricalYearSnapshot(enrollment = enrollment)
+        }
+        val cardId = enrollment.id
+        return coroutineScope {
+            val detDeferred = async { apiClient.getStudentDetailedInfo(uuid, enrollment.anneeAcademiqueId) }
+            val exDeferred = async { apiClient.getExamResults(cardId) }
+            val ccDeferred = async { apiClient.getContinuousAssessments(cardId) }
+            val trDeferred = async { apiClient.getAcademicTranscripts(uuid, cardId) }
+            val annDeferred = async { apiClient.getAnnualTranscriptSummary(uuid, cardId) }
+
+            val detRes = detDeferred.await()
+            val exRes = exDeferred.await()
+            val ccRes = ccDeferred.await()
+            val trRes = trDeferred.await()
+            val annRes = annDeferred.await()
+
+            HistoricalYearSnapshot(
+                enrollment = enrollment,
+                detailedInfo = (detRes as? ProgresResult.Success)?.data,
+                examResults = (exRes as? ProgresResult.Success)?.data.orEmpty(),
+                continuousAssessments = (ccRes as? ProgresResult.Success)?.data.orEmpty(),
+                transcripts = (trRes as? ProgresResult.Success)?.data.orEmpty(),
+                annualSummary = (annRes as? ProgresResult.Success)?.data?.firstOrNull()
+            )
+        }
+    }
+
+    /**
+     * Loads `StudentDetailedInfo` for an older enrollment without modifying global state.
+     */
+    suspend fun fetchHistoricalDetailedInfo(enrollment: Enrollment): StudentDetailedInfo? {
+        val uuid = encryptedCache.getUuid() ?: _uiState.value.studentUuid
+        if (uuid.isNullOrBlank()) return null
+        return (apiClient.getStudentDetailedInfo(uuid, enrollment.anneeAcademiqueId) as? ProgresResult.Success)?.data
+    }
+
+    /**
+     * Loads absences/exclusions for an older enrollment strictly into an isolated snapshot.
+     */
+    suspend fun fetchHistoricalAbsencesSnapshot(enrollment: Enrollment): HistoricalYearSnapshot {
+        val uuid = encryptedCache.getUuid() ?: _uiState.value.studentUuid
+        if (uuid.isNullOrBlank()) {
+            return HistoricalYearSnapshot(
+                enrollment = enrollment,
+                absencesErrorMessage = when (_uiState.value.language) {
+                    AppLanguage.ARABIC -> "لا يوجد تسجيل جامعي نشط حالياً."
+                    AppLanguage.FRENCH -> "Aucune inscription universitaire active."
+                    AppLanguage.ENGLISH -> "No active university registration found."
+                }
+            )
+        }
+        return when (val absRes = apiClient.getStudentAbsences(uuid, enrollment.id)) {
+            is ProgresResult.Success -> HistoricalYearSnapshot(
+                enrollment = enrollment,
+                absenceRecords = absRes.data.records,
+                absencesLastSyncedIso = absRes.lastSyncedIso,
+                isAbsencesStaleOffline = absRes.isStaleOffline,
+                absencesServerEndpointMissing = absRes.data.serverEndpointMissing,
+                absencesErrorMessage = null
+            )
+            is ProgresResult.Failure -> {
+                if (absRes is ProgresResult.Failure.SessionExpired) {
+                    handleSessionExpired(absRes)
+                }
+                val fallbackMsg = when (_uiState.value.language) {
+                    AppLanguage.ARABIC -> "تعذّر تحديث الغيابات الآن. يمكنك المحاولة مجدداً."
+                    AppLanguage.FRENCH -> "Impossible d'actualiser les absences pour le moment."
+                    AppLanguage.ENGLISH -> "Could not refresh absences right now. Please try again."
+                }
+                HistoricalYearSnapshot(
+                    enrollment = enrollment,
+                    absencesErrorMessage = absRes.toDiagnosticReason().ifBlank { fallbackMsg }
+                )
+            }
         }
     }
 
@@ -817,9 +941,11 @@ class DarajaViewModel(application: Application) : AndroidViewModel(application) 
                     when (val enrollRes = apiClient.getStudentEnrollments(uuid)) {
                         is ProgresResult.Success -> {
                             val enrollments = enrollRes.data.sortedByDescending { it.anneeAcademiqueId }
-                            val savedYearId = encryptedCache.getSelectedYearId()
-                            val chosen = enrollments.firstOrNull { it.anneeAcademiqueId == savedYearId }
-                                ?: enrollments.firstOrNull()
+                            // Always keep the main app pinned to the student's actual current/latest enrollment.
+                            val chosen = resolveCurrentEnrollment(enrollments)
+                            if (chosen != null) {
+                                encryptedCache.saveSelectedYear(chosen.anneeAcademiqueId, chosen.anneeAcademiqueCode)
+                            }
 
                             _uiState.update {
                                 it.copy(
