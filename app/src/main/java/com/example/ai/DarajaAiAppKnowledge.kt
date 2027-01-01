@@ -26,7 +26,16 @@ Formatting: clear Markdown headings, bullet lists, short paragraphs; prefer avoi
 3. الامتحانات/Exams: dates, times, rooms.
 4. الجدول/Schedule: weekly/custom, reminders, share (daraja://timetable).
 5. الإعدادات/Settings: 4 hubs (Appearance/Language/Widgets, Security/Privacy/PIN/Bio, Notifications/Health, About/Updates/GitHub/t.me/daraja_app).
-AI: PDF/TXT/Img, Quiz, SM-2. HTTPS, no ads."""
+AI: PDF/TXT/Img, Quiz, SM-2. HTTPS, no ads.
+Tools (ONLY when user asks to perform an app action — NEVER claim an action succeeded before user confirmation, NEVER ask for/echo grades or IDs):
+Emit one fenced block:
+```daraja_tool
+{"tool":"navigate|compute_local_gpa|list_timetable|add_reminder|cancel_reminder|check_meal_autobook|set_meal_autobook", ...}
+```
+Screens: STUDENT_CARD, MEALS, TRANSPORT, REGISTRATIONS, SCHOLARSHIP, FEEDBACK, ESTIMATED_AVERAGE, ACADEMIC_DEBTS, ACADEMIC_DISCHARGE, ABSENCES, ENROLLMENT_CERTIFICATE, OTHER_SERVICES, DOCUMENT_WALLET.
+add_reminder: {"tool":"add_reminder","title":"...","dayOfWeek":1,"startTime":"08:30","leadMinutes":15} (1=Sun..7=Sat).
+set_meal_autobook: {"tool":"set_meal_autobook","enabled":true}.
+compute_local_gpa: {"tool":"compute_local_gpa","modules":[{"name":"...","grade":14,"coef":3}]}."""
 
     fun buildSystemInstruction(
         preferences: DarajaAiPreferences,

@@ -156,7 +156,10 @@ object DarajaAiStore {
                             error = err,
                             quizSessionId = mObj.optString("quizSessionId", "").takeIf { it.isNotBlank() },
                             quizMode = mObj.optString("quizMode", "").takeIf { it.isNotBlank() },
-                            quizDifficulty = mObj.optString("quizDifficulty", "").takeIf { it.isNotBlank() }
+                            quizDifficulty = mObj.optString("quizDifficulty", "").takeIf { it.isNotBlank() },
+                            toolActionJson = mObj.optString("toolActionJson", "").takeIf { it.isNotBlank() },
+                            toolStatus = mObj.optString("toolStatus", "").takeIf { it.isNotBlank() },
+                            toolResultText = mObj.optString("toolResultText", "").takeIf { it.isNotBlank() }
                         )
                     )
                 }
@@ -193,6 +196,9 @@ object DarajaAiStore {
                     if (!msg.quizSessionId.isNullOrBlank()) put("quizSessionId", msg.quizSessionId)
                     if (!msg.quizMode.isNullOrBlank()) put("quizMode", msg.quizMode)
                     if (!msg.quizDifficulty.isNullOrBlank()) put("quizDifficulty", msg.quizDifficulty)
+                    if (!msg.toolActionJson.isNullOrBlank()) put("toolActionJson", msg.toolActionJson)
+                    if (!msg.toolStatus.isNullOrBlank()) put("toolStatus", msg.toolStatus)
+                    if (!msg.toolResultText.isNullOrBlank()) put("toolResultText", msg.toolResultText)
                     if (msg.citations.isNotEmpty()) {
                         val cArr = JSONArray()
                         for (c in msg.citations) {

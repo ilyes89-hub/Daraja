@@ -755,7 +755,17 @@ fun DarajaRootApp(
             uiState.isLoggedIn && !showSplash && uiState.activeSubScreen == DarajaSubScreen.AI_ASSISTANT -> {
                 com.example.ai.DarajaAiScreen(
                     uiState = uiState,
-                    onBack = viewModel::closeSubScreen
+                    onBack = viewModel::closeSubScreen,
+                    toolCallbacks = com.example.ai.DarajaAiToolCallbacks(
+                        onNavigate = { target -> viewModel.openSubScreen(target) },
+                        onSaveTimetableEntry = { entry -> viewModel.saveCustomTimetableEntry(entry) },
+                        onCancelReminder = { entryId -> viewModel.deleteCustomTimetableEntry(entryId) },
+                        onSetMealAutoBookEnabled = { enabled ->
+                            viewModel.updateMealAutoBookConfig(
+                                uiState.mealAutoBookConfig.copy(enabled = enabled)
+                            )
+                        }
+                    )
                 )
             }
 

@@ -104,7 +104,10 @@ data class DarajaAiMessage(
     val error: DarajaAiError? = null,
     val quizSessionId: String? = null,
     val quizMode: String? = null,
-    val quizDifficulty: String? = null
+    val quizDifficulty: String? = null,
+    val toolActionJson: String? = null,
+    val toolStatus: String? = null,
+    val toolResultText: String? = null
 )
 
 enum class DarajaAiDocType(val code: String) {

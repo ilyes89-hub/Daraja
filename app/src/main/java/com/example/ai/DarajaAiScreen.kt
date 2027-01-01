@@ -144,7 +144,8 @@ import java.util.UUID
 fun DarajaAiScreen(
     uiState: DarajaUiState,
     onBack: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    toolCallbacks: DarajaAiToolCallbacks = DarajaAiToolCallbacks()
 ) {
     val context = LocalContext.current
     val palette = LocalDarajaPalette.current
@@ -389,6 +390,97 @@ fun DarajaAiScreen(
         }
     }
 
+    fun executeToolMessage(targetThreadId: String, messageId: String, action: DarajaAiToolAction) {
+        persistThreads(
+            threads.map { t ->
+                if (t.id != targetThreadId) t
+                else t.copy(
+                    updatedAtMs = System.currentTimeMillis(),
+                    messages = t.messages.map { m ->
+                        if (m.id == messageId) m.copy(toolStatus = DarajaAiToolStatus.EXECUTING.code) else m
+                    }
+                )
+            }
+        )
+        val execResult = DarajaAiToolExecutor.execute(
+            context = context,
+            action = action,
+            uiState = uiState,
+            lang = appLang,
+            callbacks = toolCallbacks
+        )
+        val (statusCode, summary) = execResult.fold(
+            onSuccess = { DarajaAiToolStatus.SUCCEEDED.code to it },
+            onFailure = { DarajaAiToolStatus.FAILED.code to (it.message ?: "Execution failed") }
+        )
+        persistThreads(
+            threads.map { t ->
+                if (t.id != targetThreadId) t
+                else t.copy(
+                    updatedAtMs = System.currentTimeMillis(),
+                    messages = t.messages.map { m ->
+                        if (m.id == messageId) m.copy(toolStatus = statusCode, toolResultText = summary) else m
+                    }
+                )
+            }
+        )
+    }
+
+    fun cancelToolMessage(targetThreadId: String, messageId: String) {
+        persistThreads(
+            threads.map { t ->
+                if (t.id != targetThreadId) t
+                else t.copy(
+                    updatedAtMs = System.currentTimeMillis(),
+                    messages = t.messages.map { m ->
+                        if (m.id == messageId) m.copy(toolStatus = DarajaAiToolStatus.CANCELLED.code) else m
+                    }
+                )
+            }
+        )
+    }
+
+    fun enqueueLocalToolAction(userPrompt: String, action: DarajaAiToolAction) {
+        val now = System.currentTimeMillis()
+        val currentThread = threads.firstOrNull { it.id == activeThreadId } ?: createNewThread(appLang).also {
+            activeThreadId = it.id
+            threads = listOf(it) + threads
+        }
+        val targetThreadId = currentThread.id
+        val userMsg = DarajaAiMessage(
+            role = DarajaAiRole.USER,
+            content = userPrompt,
+            createdAtMs = now
+        )
+        val assistantId = UUID.randomUUID().toString()
+        val initialStatus = if (action.requiresConfirmation) {
+            DarajaAiToolStatus.PENDING_CONFIRMATION.code
+        } else {
+            DarajaAiToolStatus.EXECUTING.code
+        }
+        val assistantMsg = DarajaAiMessage(
+            id = assistantId,
+            role = DarajaAiRole.ASSISTANT,
+            content = "",
+            createdAtMs = now,
+            toolActionJson = action.toJson(),
+            toolStatus = initialStatus
+        )
+        val updatedTitle = if (currentThread.messages.isEmpty()) userPrompt.take(40) else currentThread.title
+        composerText = ""
+        persistThreads(
+            threads.map { t ->
+                if (t.id == targetThreadId) {
+                    t.copy(title = updatedTitle, updatedAtMs = now, messages = currentThread.messages + userMsg + assistantMsg)
+                } else t
+            }
+        )
+        // Read-only local queries and user-entered GPA math execute immediately on-device
+        if (!action.requiresConfirmation) {
+            executeToolMessage(targetThreadId, assistantId, action)
+        }
+    }
+
     fun generateInlineQuiz(
         intent: DarajaAiQuizIntent,
         userDisplayText: String? = null,
@@ -545,6 +637,15 @@ fun DarajaAiScreen(
         val cleanPrompt = promptText.trim()
         if (cleanPrompt.isEmpty() || isStreaming) return
 
+        // Phase C: Local-only & confirmation-gated tool intent interception (zero network / zero grade leakage!)
+        if (retryReplaceAssistantId == null && attachedImage == null) {
+            val localTool = DarajaAiToolParser.detectLocalToolIntent(cleanPrompt)
+            if (localTool != null) {
+                enqueueLocalToolAction(cleanPrompt, localTool)
+                return
+            }
+        }
+
         // Natural-language Quiz/QCM intent routing when no image is attached
         if (retryReplaceAssistantId == null && attachedImage == null) {
             val activeDocTitle = (threads.firstOrNull { it.id == activeThreadId }?.attachedDocId)
@@ -669,7 +770,12 @@ fun DarajaAiScreen(
                     }
                 }
             } finally {
-                val finalContent = buffer.toString()
+                val rawFinal = buffer.toString()
+                val (finalContent, emittedTool) = if (finishedWithError == null) {
+                    DarajaAiToolParser.extractToolBlock(rawFinal)
+                } else {
+                    rawFinal to null
+                }
                 val extractedCitations = if (attachedDocSnapshot != null && !attachedDocSnapshot.isScannedOrUnreadable) {
                     extractCitedPages(finalContent)
                         .filter { it in 1..attachedDocSnapshot.pageCount.coerceAtLeast(1) }
@@ -687,7 +793,9 @@ fun DarajaAiScreen(
                                     content = finalContent,
                                     citations = extractedCitations,
                                     isStreaming = false,
-                                    error = finishedWithError
+                                    error = finishedWithError,
+                                    toolActionJson = emittedTool?.toJson(),
+                                    toolStatus = emittedTool?.let { DarajaAiToolStatus.PENDING_CONFIRMATION.code }
                                 )
                             } else m
                         }
@@ -1101,6 +1209,9 @@ fun DarajaAiScreen(
                                 val linkedQuiz = msg.quizSessionId?.let { qId ->
                                     studyData.quizzes.firstOrNull { it.id == qId }
                                 }
+                                val parsedTool = remember(msg.toolActionJson) {
+                                    msg.toolActionJson?.let { DarajaAiToolAction.fromJson(it) }
+                                }
                                 if (linkedQuiz != null && !msg.isStreaming) {
                                     DarajaAiInlineQuizCard(
                                         session = linkedQuiz,
@@ -1115,7 +1226,7 @@ fun DarajaAiScreen(
                                             openCitationPage(pageNum, srcName)
                                         }
                                     )
-                                } else {
+                                } else if (parsedTool == null || msg.content.isNotBlank() || msg.isStreaming || msg.error != null) {
                                     AssistantMessageBubble(
                                         message = msg,
                                         appLang = appLang,
@@ -1145,6 +1256,25 @@ fun DarajaAiScreen(
                                         onOpenSettings = { showSettingsDialog = true },
                                         onCitationClick = { pageNum, srcName ->
                                             openCitationPage(pageNum, srcName)
+                                        }
+                                    )
+                                }
+                                if (parsedTool != null && !msg.isStreaming) {
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    val tId = activeThread?.id.orEmpty()
+                                    DarajaAiToolCard(
+                                        action = parsedTool,
+                                        status = DarajaAiToolStatus.fromCode(msg.toolStatus),
+                                        resultText = msg.toolResultText,
+                                        appLang = appLang,
+                                        onConfirm = {
+                                            if (tId.isNotEmpty()) executeToolMessage(tId, msg.id, parsedTool)
+                                        },
+                                        onCancel = {
+                                            if (tId.isNotEmpty()) cancelToolMessage(tId, msg.id)
+                                        },
+                                        onRetry = {
+                                            if (tId.isNotEmpty()) executeToolMessage(tId, msg.id, parsedTool)
                                         }
                                     )
                                 }
