@@ -83,6 +83,9 @@ enum class DarajaSubScreen {
     OTHER_SERVICES,
     AI_ASSISTANT,
     DOCUMENT_WALLET,
+    GRADES,
+    EXAMS,
+    TIMETABLE,
     SERVER_CONTRACT_AUDIT
 }
 

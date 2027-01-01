@@ -71,6 +71,9 @@ import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
+import android.graphics.drawable.ColorDrawable
+import android.view.WindowManager
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -79,6 +82,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
 import com.example.i18n.AppLanguage
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.LocalDarajaPalette
@@ -1046,18 +1052,39 @@ fun DarajaLanguageTransitionOverlay(
             )
         }
 
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = modifier
-                .fillMaxSize()
-                .background(scrimColor)
-                .clickable(
-                    interactionSource = scrimInteraction,
-                    indication = null,
-                    enabled = true
-                ) {}
-                .testTag("language_transition_overlay")
+        Dialog(
+            onDismissRequest = {},
+            properties = DialogProperties(
+                dismissOnBackPress = false,
+                dismissOnClickOutside = false,
+                usePlatformDefaultWidth = false,
+                decorFitsSystemWindows = false
+            )
         ) {
+            val dialogWindow = (LocalView.current.parent as? DialogWindowProvider)?.window
+            androidx.compose.runtime.SideEffect {
+                dialogWindow?.apply {
+                    setBackgroundDrawable(ColorDrawable(android.graphics.Color.TRANSPARENT))
+                    clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+                    setDimAmount(0f)
+                    addFlags(
+                        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+                    )
+                }
+            }
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = modifier
+                    .fillMaxSize()
+                    .background(scrimColor)
+                    .clickable(
+                        interactionSource = scrimInteraction,
+                        indication = null,
+                        enabled = true
+                    ) {}
+                    .testTag("language_transition_overlay")
+            ) {
             // Soft centered emerald radial ambient halo (no RenderEffect blur artifacts on older GPUs)
             Canvas(
                 modifier = Modifier
@@ -1216,6 +1243,7 @@ fun DarajaLanguageTransitionOverlay(
                     }
                 }
             }
+        }
         }
     }
 }

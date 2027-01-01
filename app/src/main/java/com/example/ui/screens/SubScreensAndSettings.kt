@@ -1,10 +1,16 @@
 package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -39,6 +45,7 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Email
 import androidx.compose.material.icons.rounded.Feedback
 import androidx.compose.material.icons.rounded.Fingerprint
@@ -53,8 +60,11 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.Vibration
 import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.WarningAmber
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import android.app.AlarmManager
 import android.content.ActivityNotFoundException
 import android.content.Context
@@ -175,6 +185,7 @@ fun SettingsScreen(
     onOpenSubScreen: (DarajaSubScreen) -> Unit = {},
     onOpenPermissionsOnboarding: () -> Unit = {},
     onOpenTimetable: () -> Unit = {},
+    onCheckForUpdates: () -> Unit = {},
     tactileFeedbackEnabled: Boolean = true,
     onToggleTactileFeedback: (Boolean) -> Unit = {},
     onWipeAndLogout: () -> Unit,
@@ -324,8 +335,9 @@ fun SettingsScreen(
         AppLanguage.ENGLISH -> "Official platforms remain the authoritative reference for any academic decisions, bookings, or appeals."
     }
 
-    // Dynamic 1-line summaries for the 4 clean hub cards
-    val appearanceSummary = "${uiState.language.nativeLabel} • $themeShort • $currentAccentName"
+    // Dynamic 1-line summaries for the 7 clean, focused categories
+    val appearanceSummary = "$themeShort • $currentAccentName"
+    val languageSummary = uiState.language.nativeLabel
     val securitySummary = buildList {
         if (uiState.isBiometricLockEnabled) {
             add(when (lang) { AppLanguage.ARABIC -> "بصمة"; AppLanguage.FRENCH -> "Biométrie"; AppLanguage.ENGLISH -> "Biometric" })
@@ -345,1342 +357,1535 @@ fun SettingsScreen(
     } else {
         when (lang) { AppLanguage.ARABIC -> "صلاحيات مفقودة ($missingPermsCount)"; AppLanguage.FRENCH -> "$missingPermsCount permission(s) à régler"; AppLanguage.ENGLISH -> "$missingPermsCount permission(s) to fix" }
     }
+    val currentWidgetAppearance = remember(settingsContext, widgetAppearanceTick) {
+        com.example.widgets.DarajaWidgetSnapshotStore.getWidgetAppearance(settingsContext)
+    }
+    val widgetSummary = "${currentWidgetAppearance.theme.label(lang)} • ${currentWidgetAppearance.shape.label(lang)} • ${currentWidgetAppearance.opacity.label(lang)}"
+    val toolsSummary = when (lang) {
+        AppLanguage.ARABIC -> "الـ Widgets، شهادة PDF، مساعد المنحة"
+        AppLanguage.FRENCH -> "Widgets, certificat PDF, bourse"
+        AppLanguage.ENGLISH -> "Widgets, PDF certificate, scholarship"
+    }
+    val updatesSummary = when (lang) {
+        AppLanguage.ARABIC -> "الإصدار الحالي v$appVersionName • #$appVersionCode"
+        AppLanguage.FRENCH -> "Actuelle v$appVersionName • #$appVersionCode"
+        AppLanguage.ENGLISH -> "Current v$appVersionName • #$appVersionCode"
+    }
     val aboutSummary = when (lang) {
-        AppLanguage.ARABIC -> "v$appVersionName • تحديثات، دعم، GitHub"
-        AppLanguage.FRENCH -> "v$appVersionName • Mises à jour, support, GitHub"
-        AppLanguage.ENGLISH -> "v$appVersionName • Updates, support, GitHub"
+        AppLanguage.ARABIC -> "البلاغات، البريد، تلغرام، GitHub"
+        AppLanguage.FRENCH -> "Support, e-mail, Telegram, GitHub"
+        AppLanguage.ENGLISH -> "Feedback, email, Telegram, GitHub"
     }
 
     val themeWaveTrigger = com.example.ui.components.LocalThemeWaveTrigger.current
     var darkToggleOrigin by remember { mutableStateOf(Offset.Zero) }
     val tactile = com.example.ui.components.rememberDarajaTactileController()
+    val layoutDir = LocalLayoutDirection.current
+    val dirSign = if (layoutDir == LayoutDirection.Rtl) -1 else 1
 
-    Column(
-        modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        DarajaScreenHeader(
-            title = if (isArabic) "الإعدادات" else strings.settingsScreenTitle,
-            lastSyncedIso = uiState.lastSyncedIso,
-            isStaleOffline = uiState.isStaleOffline,
-            leadingIconResId = R.drawable.ic_3d_settings
-        )
-
-        // Compact Student Profile / Digital Student Card anchor
-        Surface(
-            shape = RoundedCornerShape(24.dp),
-            color = palette.surface.copy(alpha = if (palette.isDark) 0.92f else 0.96f),
-            border = BorderStroke(1.dp, palette.border.copy(alpha = if (palette.isDark) 0.85f else 0.9f)),
-            modifier = Modifier
-                .fillMaxWidth()
-                .darajaSectionReveal(index = 0)
-                .clip(RoundedCornerShape(24.dp))
-                .darajaTactile(onClick = { onOpenSubScreen(DarajaSubScreen.STUDENT_CARD) })
-                .testTag("settings_open_student_card")
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(13.dp)
-            ) {
-                Daraja3DPngIcon(resId = R.drawable.ic_3d_profile, size = 48.dp)
-                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        text = if (studentName.isNotBlank()) BidiText.auto(studentName) else strings.digitalCardTitle,
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
-                        color = palette.ink,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = if (!regNum.isNullOrBlank()) BidiText.ltr(regNum) else strings.digitalCardSubtitle,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = palette.muted,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
-                    contentDescription = null,
-                    tint = palette.muted,
-                    modifier = Modifier.size(22.dp)
-                )
-            }
-        }
-
-        // 4 Clean, Minimal Grouped Category Hub Cards
-        SettingsHubCard(
-            iconResId = R.drawable.ic_3d_theme,
-            title = when (lang) {
-                AppLanguage.ARABIC -> "الحساب والمظهر"
-                AppLanguage.FRENCH -> "Apparence & Langue"
-                AppLanguage.ENGLISH -> "Appearance & Language"
-            },
-            subtitle = appearanceSummary,
-            staggerIndex = 1,
-            testTag = "settings_hub_appearance",
-            onClick = { activeHub = SettingsHubCategory.APPEARANCE }
-        )
-
-        SettingsHubCard(
-            iconResId = R.drawable.ic_3d_security,
-            title = when (lang) {
-                AppLanguage.ARABIC -> "الأمان والخصوصية"
-                AppLanguage.FRENCH -> "Sécurité & Confidentialité"
-                AppLanguage.ENGLISH -> "Security & Privacy"
-            },
-            subtitle = securitySummary,
-            badgeText = if (uiState.isBiometricLockEnabled || uiState.isPinConfigured) {
-                when (lang) { AppLanguage.ARABIC -> "محمي"; AppLanguage.FRENCH -> "Protégé"; AppLanguage.ENGLISH -> "Protected" }
-            } else null,
-            badgeOk = true,
-            staggerIndex = 2,
-            testTag = "settings_hub_security",
-            onClick = { activeHub = SettingsHubCategory.SECURITY }
-        )
-
-        SettingsHubCard(
-            iconResId = R.drawable.ic_3d_notifications,
-            title = when (lang) {
-                AppLanguage.ARABIC -> "الإشعارات والخلفية"
-                AppLanguage.FRENCH -> "Notifications & Arrière-plan"
-                AppLanguage.ENGLISH -> "Notifications & Background"
-            },
-            subtitle = notifSummary,
-            badgeText = if (allPermsReady) {
-                when (lang) { AppLanguage.ARABIC -> "جاهز"; AppLanguage.FRENCH -> "Prêt"; AppLanguage.ENGLISH -> "Ready" }
-            } else {
-                when (lang) { AppLanguage.ARABIC -> "ضبط ($missingPermsCount)"; AppLanguage.FRENCH -> "Fix ($missingPermsCount)"; AppLanguage.ENGLISH -> "Fix ($missingPermsCount)" }
-            },
-            badgeOk = allPermsReady,
-            staggerIndex = 3,
-            testTag = "settings_hub_notifications",
-            onClick = { activeHub = SettingsHubCategory.NOTIFICATIONS }
-        )
-
-        SettingsHubCard(
-            iconResId = R.drawable.ic_3d_support,
-            title = when (lang) {
-                AppLanguage.ARABIC -> "حول التطبيق والدعم"
-                AppLanguage.FRENCH -> "À propos & Support"
-                AppLanguage.ENGLISH -> "About & Support"
-            },
-            subtitle = aboutSummary,
-            staggerIndex = 4,
-            testTag = "settings_hub_about",
-            onClick = { activeHub = SettingsHubCategory.ABOUT }
-        )
-
-        // Subtle version footer
-        Text(
-            text = "درجة | Daraja • ${BidiText.ltr("v$appVersionName")}",
-            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
-            color = palette.muted.copy(alpha = 0.78f),
-            textAlign = TextAlign.Center,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 6.dp, bottom = 4.dp)
-        )
-    }
-
-    // ══════════════════════════════════════════════════════════════════════
-    // Focused Solid-Opaque Category Hub Dialogs (Zero Feature Loss!)
-    // ══════════════════════════════════════════════════════════════════════
-
-    if (activeHub == SettingsHubCategory.APPEARANCE) {
-        SettingsHubDialog(
-            iconResId = R.drawable.ic_3d_theme,
-            title = when (lang) {
-                AppLanguage.ARABIC -> "الحساب والمظهر"
-                AppLanguage.FRENCH -> "Apparence & Langue"
-                AppLanguage.ENGLISH -> "Appearance & Language"
-            },
-            subtitle = appearanceSummary,
-            onDismiss = { activeHub = null }
-        ) {
-            // Light / Dark Mode toggle
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable {
-                        val nextDark = !palette.isDark
-                        tactile.tap()
-                        themeWaveTrigger(darkToggleOrigin, nextDark)
-                        onToggleTheme(nextDark)
-                        onSelectThemeMode(if (nextDark) AppThemeMode.DARK else AppThemeMode.LIGHT)
-                    }
-                    .padding(vertical = 2.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    modifier = Modifier.weight(1f)
+    AnimatedContent(
+        targetState = activeHub,
+        transitionSpec = {
+            val pushing = targetState != null
+            val enterOffset = if (pushing) dirSign else -dirSign
+            val exitOffset = -enterOffset
+            (slideInHorizontally(
+                animationSpec = tween(durationMillis = 260, easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)),
+                initialOffsetX = { fullWidth -> enterOffset * (fullWidth / 4) }
+            ) + fadeIn(tween(durationMillis = 220))) togetherWith
+                (slideOutHorizontally(
+                    animationSpec = tween(durationMillis = 210, easing = CubicBezierEasing(0.4f, 0f, 1f, 1f)),
+                    targetOffsetX = { fullWidth -> exitOffset * (fullWidth / 5) }
+                ) + fadeOut(tween(durationMillis = 150)))
+        },
+        label = "settings_subpage_transition",
+        modifier = modifier.fillMaxWidth()
+    ) { currentHub ->
+        when (currentHub) {
+            null -> {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Daraja3DPngIcon(resId = R.drawable.ic_3d_theme, size = 38.dp)
-                    Column {
-                        Text(
-                            text = when (lang) {
-                                AppLanguage.ARABIC -> "الوضع الفاتح / الداكن"
-                                AppLanguage.FRENCH -> "Mode clair / sombre"
-                                AppLanguage.ENGLISH -> "Light / Dark Mode"
-                            },
-                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                            color = palette.ink
-                        )
-                        Text(text = darkStatusSubtitle, style = MaterialTheme.typography.labelSmall, color = palette.muted)
-                    }
-                }
-                DarajaPillToggle(
-                    checked = palette.isDark,
-                    onCheckedChange = { checked ->
-                        themeWaveTrigger(darkToggleOrigin, checked)
-                        onToggleTheme(checked)
-                        onSelectThemeMode(if (checked) AppThemeMode.DARK else AppThemeMode.LIGHT)
-                    },
-                    onCenterPositioned = { darkToggleOrigin = it },
-                    testTag = "dark_mode_pill_toggle"
-                )
-            }
+                    DarajaScreenHeader(
+                        title = if (isArabic) "الإعدادات" else strings.settingsScreenTitle,
+                        lastSyncedIso = uiState.lastSyncedIso,
+                        isStaleOffline = uiState.isStaleOffline,
+                        leadingIconResId = R.drawable.ic_3d_settings
+                    )
 
-            // 3-chip mode selector (Auto / Light / Dark)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(palette.surface2)
-                    .border(1.dp, palette.border, RoundedCornerShape(14.dp))
-                    .padding(4.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                val modes = listOf(
-                    AppThemeMode.SYSTEM to (if (isArabic) "تلقائي" else if (lang == AppLanguage.FRENCH) "Système" else "Auto"),
-                    AppThemeMode.LIGHT to (if (isArabic) "فاتح" else if (lang == AppLanguage.FRENCH) "Clair" else "Light"),
-                    AppThemeMode.DARK to (if (isArabic) "داكن" else if (lang == AppLanguage.FRENCH) "Sombre" else "Dark")
-                )
-                modes.forEach { (mode, label) ->
-                    val active = uiState.themeMode == mode
-                    Box(
-                        contentAlignment = Alignment.Center,
+                    // Compact Student Profile / Digital Student Card anchor
+                    Surface(
+                        shape = RoundedCornerShape(24.dp),
+                        color = palette.surface.copy(alpha = if (palette.isDark) 0.92f else 0.96f),
+                        border = BorderStroke(1.dp, palette.border.copy(alpha = if (palette.isDark) 0.85f else 0.9f)),
                         modifier = Modifier
-                            .weight(1f)
-                            .height(44.dp)
-                            .clip(RoundedCornerShape(11.dp))
-                            .background(if (active) palette.green else Color.Transparent)
-                            .clickable {
-                                tactile.tap()
-                                if (mode == AppThemeMode.DARK || mode == AppThemeMode.LIGHT) {
-                                    themeWaveTrigger(darkToggleOrigin, mode == AppThemeMode.DARK)
-                                }
-                                onSelectThemeMode(mode)
-                            }
-                            .testTag("theme_mode_${mode.code}")
+                            .fillMaxWidth()
+                            .darajaSectionReveal(index = 0)
+                            .clip(RoundedCornerShape(24.dp))
+                            .darajaTactile(onClick = { onOpenSubScreen(DarajaSubScreen.STUDENT_CARD) })
+                            .testTag("settings_open_student_card")
                     ) {
-                        Text(
-                            text = label,
-                            style = MaterialTheme.typography.labelLarge.copy(
-                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(13.dp)
+                        ) {
+                            Daraja3DPngIcon(resId = R.drawable.ic_3d_profile, size = 48.dp)
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    text = if (studentName.isNotBlank()) BidiText.auto(studentName) else strings.digitalCardTitle,
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
+                                    color = palette.ink,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = if (!regNum.isNullOrBlank()) BidiText.ltr(regNum) else strings.digitalCardSubtitle,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = palette.muted,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
+                                contentDescription = null,
+                                tint = palette.muted,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                    }
+
+                    // 7 Focused Full-Page Category Cards (each with a unique icon!)
+                    SettingsHubCard(
+                        iconResId = R.drawable.ic_3d_theme,
+                        title = when (lang) {
+                            AppLanguage.ARABIC -> "المظهر"
+                            AppLanguage.FRENCH -> "Apparence"
+                            AppLanguage.ENGLISH -> "Appearance"
+                        },
+                        subtitle = appearanceSummary,
+                        staggerIndex = 1,
+                        testTag = "settings_hub_appearance",
+                        onClick = { activeHub = SettingsHubCategory.APPEARANCE }
+                    )
+
+                    SettingsHubCard(
+                        iconResId = R.drawable.ic_3d_language,
+                        title = when (lang) {
+                            AppLanguage.ARABIC -> "اللغة"
+                            AppLanguage.FRENCH -> "Langue"
+                            AppLanguage.ENGLISH -> "Language"
+                        },
+                        subtitle = languageSummary,
+                        staggerIndex = 2,
+                        testTag = "settings_hub_language",
+                        onClick = { activeHub = SettingsHubCategory.LANGUAGE }
+                    )
+
+                    SettingsHubCard(
+                        iconResId = R.drawable.ic_3d_security,
+                        title = when (lang) {
+                            AppLanguage.ARABIC -> "الأمان والخصوصية"
+                            AppLanguage.FRENCH -> "Sécurité & Confidentialité"
+                            AppLanguage.ENGLISH -> "Security & Privacy"
+                        },
+                        subtitle = securitySummary,
+                        badgeText = if (uiState.isBiometricLockEnabled || uiState.isPinConfigured) {
+                            when (lang) { AppLanguage.ARABIC -> "محمي"; AppLanguage.FRENCH -> "Protégé"; AppLanguage.ENGLISH -> "Protected" }
+                        } else null,
+                        badgeOk = true,
+                        staggerIndex = 3,
+                        testTag = "settings_hub_security",
+                        onClick = { activeHub = SettingsHubCategory.SECURITY }
+                    )
+
+                    SettingsHubCard(
+                        iconResId = R.drawable.ic_3d_notifications,
+                        title = when (lang) {
+                            AppLanguage.ARABIC -> "الإشعارات والخلفية"
+                            AppLanguage.FRENCH -> "Notifications & Arrière-plan"
+                            AppLanguage.ENGLISH -> "Notifications & Background"
+                        },
+                        subtitle = notifSummary,
+                        badgeText = if (allPermsReady) {
+                            when (lang) { AppLanguage.ARABIC -> "جاهز"; AppLanguage.FRENCH -> "Prêt"; AppLanguage.ENGLISH -> "Ready" }
+                        } else {
+                            when (lang) { AppLanguage.ARABIC -> "ضبط ($missingPermsCount)"; AppLanguage.FRENCH -> "Fix ($missingPermsCount)"; AppLanguage.ENGLISH -> "Fix ($missingPermsCount)" }
+                        },
+                        badgeOk = allPermsReady,
+                        staggerIndex = 4,
+                        testTag = "settings_hub_notifications",
+                        onClick = { activeHub = SettingsHubCategory.NOTIFICATIONS }
+                    )
+
+                    SettingsHubVectorCard(
+                        icon = Icons.Rounded.Widgets,
+                        title = when (lang) {
+                            AppLanguage.ARABIC -> "الأدوات والويدجت"
+                            AppLanguage.FRENCH -> "Outils & Widgets"
+                            AppLanguage.ENGLISH -> "Tools & Widgets"
+                        },
+                        subtitle = toolsSummary,
+                        staggerIndex = 5,
+                        testTag = "settings_hub_tools",
+                        onClick = { activeHub = SettingsHubCategory.TOOLS_WIDGETS }
+                    )
+
+                    SettingsHubCard(
+                        iconResId = R.drawable.ic_3d_updates,
+                        title = when (lang) {
+                            AppLanguage.ARABIC -> "الإصدار والتحديثات"
+                            AppLanguage.FRENCH -> "Version & Mises à jour"
+                            AppLanguage.ENGLISH -> "Version & Updates"
+                        },
+                        subtitle = updatesSummary,
+                        staggerIndex = 6,
+                        testTag = "settings_hub_updates",
+                        onClick = { activeHub = SettingsHubCategory.UPDATES }
+                    )
+
+                    SettingsHubCard(
+                        iconResId = R.drawable.ic_3d_support,
+                        title = when (lang) {
+                            AppLanguage.ARABIC -> "حول التطبيق والدعم"
+                            AppLanguage.FRENCH -> "À propos & Support"
+                            AppLanguage.ENGLISH -> "About & Support"
+                        },
+                        subtitle = aboutSummary,
+                        staggerIndex = 7,
+                        testTag = "settings_hub_about",
+                        onClick = { activeHub = SettingsHubCategory.ABOUT }
+                    )
+
+                    // Subtle version footer
+                    Text(
+                        text = "درجة | Daraja • ${BidiText.ltr("v$appVersionName")}",
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+                        color = palette.muted.copy(alpha = 0.78f),
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 6.dp, bottom = 4.dp)
+                    )
+                }
+            }
+
+            SettingsHubCategory.APPEARANCE -> {
+                SettingsSubPageScaffold(
+                    title = when (lang) {
+                        AppLanguage.ARABIC -> "المظهر"
+                        AppLanguage.FRENCH -> "Apparence"
+                        AppLanguage.ENGLISH -> "Appearance"
+                    },
+                    subtitle = appearanceSummary,
+                    iconResId = R.drawable.ic_3d_theme,
+                    onBack = { activeHub = null }
+                ) {
+                    // Light / Dark Mode toggle
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                val nextDark = !palette.isDark
+                                tactile.tap()
+                                themeWaveTrigger(darkToggleOrigin, nextDark)
+                                onToggleTheme(nextDark)
+                                onSelectThemeMode(if (nextDark) AppThemeMode.DARK else AppThemeMode.LIGHT)
+                            }
+                            .padding(vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            SettingsVectorBadge(icon = Icons.Rounded.DarkMode)
+                            Column {
+                                Text(
+                                    text = when (lang) {
+                                        AppLanguage.ARABIC -> "الوضع الفاتح / الداكن"
+                                        AppLanguage.FRENCH -> "Mode clair / sombre"
+                                        AppLanguage.ENGLISH -> "Light / Dark Mode"
+                                    },
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = palette.ink
+                                )
+                                Text(text = darkStatusSubtitle, style = MaterialTheme.typography.labelSmall, color = palette.muted)
+                            }
+                        }
+                        DarajaPillToggle(
+                            checked = palette.isDark,
+                            onCheckedChange = { checked ->
+                                themeWaveTrigger(darkToggleOrigin, checked)
+                                onToggleTheme(checked)
+                                onSelectThemeMode(if (checked) AppThemeMode.DARK else AppThemeMode.LIGHT)
+                            },
+                            onCenterPositioned = { darkToggleOrigin = it },
+                            testTag = "dark_mode_pill_toggle"
+                        )
+                    }
+
+                    // 3-chip mode selector (Auto / Light / Dark)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(palette.surface2)
+                            .border(1.dp, palette.border, RoundedCornerShape(14.dp))
+                            .padding(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        val modes = listOf(
+                            AppThemeMode.SYSTEM to (if (isArabic) "تلقائي" else if (lang == AppLanguage.FRENCH) "Système" else "Auto"),
+                            AppThemeMode.LIGHT to (if (isArabic) "فاتح" else if (lang == AppLanguage.FRENCH) "Clair" else "Light"),
+                            AppThemeMode.DARK to (if (isArabic) "داكن" else if (lang == AppLanguage.FRENCH) "Sombre" else "Dark")
+                        )
+                        modes.forEach { (mode, label) ->
+                            val active = uiState.themeMode == mode
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(44.dp)
+                                    .clip(RoundedCornerShape(11.dp))
+                                    .background(if (active) palette.green else Color.Transparent)
+                                    .clickable {
+                                        tactile.tap()
+                                        if (mode == AppThemeMode.DARK || mode == AppThemeMode.LIGHT) {
+                                            themeWaveTrigger(darkToggleOrigin, mode == AppThemeMode.DARK)
+                                        }
+                                        onSelectThemeMode(mode)
+                                    }
+                                    .testTag("theme_mode_${mode.code}")
+                            ) {
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelLarge.copy(
+                                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium
+                                    ),
+                                    color = if (active) {
+                                        if (palette.isDark) Color(0xFF061610) else Color.White
+                                    } else {
+                                        palette.muted
+                                    },
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+
+                    SettingsHubDivider()
+
+                    // 8 Accent Colors picker
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable { showAccentSheet = true }
+                            .padding(vertical = 4.dp)
+                            .testTag("settings_accent_picker_row"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Daraja3DPngIcon(resId = R.drawable.ic_3d_palette, size = 38.dp)
+                            Column {
+                                Text(
+                                    text = when (lang) {
+                                        AppLanguage.ARABIC -> "الألوان الرئيسية الـ 8"
+                                        AppLanguage.FRENCH -> "8 couleurs principales"
+                                        AppLanguage.ENGLISH -> "8 Accent Colors"
+                                    },
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = palette.ink
+                                )
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Box(modifier = Modifier.size(10.dp).clip(CircleShape).background(currentAccentDot))
+                                    Text(text = currentAccentName, style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold), color = palette.muted)
+                                }
+                            }
+                        }
+                        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, contentDescription = null, tint = palette.muted, modifier = Modifier.size(20.dp))
+                    }
+
+                    SettingsHubDivider()
+
+                    // Sound & Tactile Haptics toggle
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onToggleTactileFeedback(!tactileFeedbackEnabled) }
+                            .padding(vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            SettingsVectorBadge(icon = Icons.Rounded.Vibration)
+                            Column {
+                                Text(
+                                    text = when (lang) {
+                                        AppLanguage.ARABIC -> "الصوت والاهتزاز اللمسي"
+                                        AppLanguage.FRENCH -> "Son et retour haptique"
+                                        AppLanguage.ENGLISH -> "Sound & Tactile Haptics"
+                                    },
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = palette.ink
+                                )
+                                Text(
+                                    text = when (lang) {
+                                        AppLanguage.ARABIC -> "نقر خفيف واهتزاز ناعم عند لمس الأزرار"
+                                        AppLanguage.FRENCH -> "Clic doux et vibration subtile au toucher"
+                                        AppLanguage.ENGLISH -> "Soft click & light haptic feel on tap"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = palette.muted
+                                )
+                            }
+                        }
+                        DarajaPillToggle(
+                            checked = tactileFeedbackEnabled,
+                            onCheckedChange = onToggleTactileFeedback,
+                            testTag = "tactile_feedback_pill_toggle"
+                        )
+                    }
+                }
+            }
+
+            SettingsHubCategory.LANGUAGE -> {
+                SettingsSubPageScaffold(
+                    title = when (lang) {
+                        AppLanguage.ARABIC -> "اللغة"
+                        AppLanguage.FRENCH -> "Langue"
+                        AppLanguage.ENGLISH -> "Language"
+                    },
+                    subtitle = languageSummary,
+                    iconResId = R.drawable.ic_3d_language,
+                    onBack = { activeHub = null }
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            SettingsVectorBadge(icon = Icons.Rounded.Language)
+                            Column {
+                                Text(
+                                    text = strings.languageSection,
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = palette.ink
+                                )
+                                Text(text = uiState.language.nativeLabel, style = MaterialTheme.typography.labelSmall, color = palette.muted)
+                            }
+                        }
+                        com.example.ui.components.GlassLanguageDropdownButton(
+                            selectedLanguage = uiState.language,
+                            onSelectLanguage = onSelectLanguage,
+                            compact = false,
+                            testTag = "settings_language_dropdown"
+                        )
+                    }
+
+                    SettingsHubDivider()
+
+                    // Dedicated interactive AR / FR / EN selection cards
+                    val langOptions = listOf(
+                        Triple(AppLanguage.ARABIC, "AR", "العربية • RTL"),
+                        Triple(AppLanguage.FRENCH, "FR", "Français • LTR"),
+                        Triple(AppLanguage.ENGLISH, "EN", "English • LTR")
+                    )
+                    langOptions.forEach { (optionLang, code, detail) ->
+                        val active = uiState.language == optionLang
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = if (active) palette.greenSoft else palette.surface2,
+                            border = BorderStroke(
+                                width = if (active) 1.4.dp else 1.dp,
+                                color = if (active) palette.green else palette.border
                             ),
-                            color = if (active) {
-                                if (palette.isDark) Color(0xFF061610) else Color.White
-                            } else {
-                                palette.muted
-                            },
-                            maxLines = 1
-                        )
-                    }
-                }
-            }
-
-            SettingsHubDivider()
-
-            // Language dropdown (AR / FR / EN)
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Daraja3DPngIcon(resId = R.drawable.ic_3d_language, size = 38.dp)
-                    Column {
-                        Text(
-                            text = strings.languageSection,
-                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                            color = palette.ink
-                        )
-                        Text(text = uiState.language.nativeLabel, style = MaterialTheme.typography.labelSmall, color = palette.muted)
-                    }
-                }
-                com.example.ui.components.GlassLanguageDropdownButton(
-                    selectedLanguage = uiState.language,
-                    onSelectLanguage = onSelectLanguage,
-                    compact = false,
-                    testTag = "settings_language_dropdown"
-                )
-            }
-
-            SettingsHubDivider()
-
-            // 8 Accent Colors picker
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .clickable { showAccentSheet = true }
-                    .padding(vertical = 4.dp)
-                    .testTag("settings_accent_picker_row"),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Daraja3DPngIcon(resId = R.drawable.ic_3d_palette, size = 38.dp)
-                    Column {
-                        Text(
-                            text = when (lang) {
-                                AppLanguage.ARABIC -> "الألوان الرئيسية الـ 8"
-                                AppLanguage.FRENCH -> "8 couleurs principales"
-                                AppLanguage.ENGLISH -> "8 Accent Colors"
-                            },
-                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                            color = palette.ink
-                        )
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Box(modifier = Modifier.size(10.dp).clip(CircleShape).background(currentAccentDot))
-                            Text(text = currentAccentName, style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold), color = palette.muted)
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(16.dp))
+                                .darajaTactile(onClick = { onSelectLanguage(optionLang) })
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 12.dp)
+                            ) {
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .size(38.dp)
+                                        .clip(RoundedCornerShape(11.dp))
+                                        .background(if (active) palette.green else palette.surface)
+                                        .border(1.dp, if (active) palette.green else palette.border, RoundedCornerShape(11.dp))
+                                ) {
+                                    Text(
+                                        text = code,
+                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
+                                        color = if (active) Color.White else palette.ink
+                                    )
+                                }
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = optionLang.nativeLabel,
+                                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                                        color = if (active) palette.green else palette.ink
+                                    )
+                                    Text(
+                                        text = BidiText.ltr(detail),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = palette.muted
+                                    )
+                                }
+                                if (active) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Check,
+                                        contentDescription = null,
+                                        tint = palette.green,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
                         }
                     }
                 }
-                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, contentDescription = null, tint = palette.muted, modifier = Modifier.size(20.dp))
             }
 
-            SettingsHubDivider()
-
-            // Sound & Tactile Haptics toggle
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { onToggleTactileFeedback(!tactileFeedbackEnabled) }
-                    .padding(vertical = 2.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    modifier = Modifier.weight(1f)
+            SettingsHubCategory.SECURITY -> {
+                SettingsSubPageScaffold(
+                    title = when (lang) {
+                        AppLanguage.ARABIC -> "الأمان والخصوصية"
+                        AppLanguage.FRENCH -> "Sécurité & Confidentialité"
+                        AppLanguage.ENGLISH -> "Security & Privacy"
+                    },
+                    subtitle = securitySummary,
+                    iconResId = R.drawable.ic_3d_security,
+                    onBack = { activeHub = null }
                 ) {
-                    Daraja3DPngIcon(resId = R.drawable.ic_3d_sound, size = 38.dp)
-                    Column {
-                        Text(
-                            text = when (lang) {
-                                AppLanguage.ARABIC -> "الصوت والاهتزاز اللمسي"
-                                AppLanguage.FRENCH -> "Son et retour haptique"
-                                AppLanguage.ENGLISH -> "Sound & Tactile Haptics"
-                            },
-                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                            color = palette.ink
-                        )
-                        Text(
-                            text = when (lang) {
-                                AppLanguage.ARABIC -> "نقر خفيف واهتزاز ناعم عند لمس الأزرار"
-                                AppLanguage.FRENCH -> "Clic doux et vibration subtile au toucher"
-                                AppLanguage.ENGLISH -> "Soft click & light haptic feel on tap"
-                            },
-                            style = MaterialTheme.typography.labelSmall,
-                            color = palette.muted
-                        )
-                    }
-                }
-                DarajaPillToggle(
-                    checked = tactileFeedbackEnabled,
-                    onCheckedChange = onToggleTactileFeedback,
-                    testTag = "tactile_feedback_pill_toggle"
-                )
-            }
-
-            SettingsHubDivider()
-
-            // Home-screen widgets customization shortcut
-            val currentWidgetAppearance = remember(settingsContext, widgetAppearanceTick) {
-                com.example.widgets.DarajaWidgetSnapshotStore.getWidgetAppearance(settingsContext)
-            }
-            val widgetSummary = "${currentWidgetAppearance.theme.label(lang)} • ${currentWidgetAppearance.shape.label(lang)} • ${currentWidgetAppearance.opacity.label(lang)}"
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .clickable { showWidgetCustomizationDialog = true }
-                    .padding(vertical = 4.dp)
-                    .testTag("settings_widget_customize_row"),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Box(
-                        contentAlignment = Alignment.Center,
+                    // Biometric lock toggle
+                    Row(
                         modifier = Modifier
-                            .size(38.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(
-                                Brush.verticalGradient(
-                                    if (palette.isDark) listOf(Color(0xFF1D6F52), Color(0xFF0F3B2B))
-                                    else listOf(Color(0xFF24B47E), Color(0xFF0F6A4A))
+                            .fillMaxWidth()
+                            .clickable { onToggleBiometricLock(!uiState.isBiometricLockEnabled) }
+                            .padding(vertical = 2.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            SettingsVectorBadge(icon = Icons.Rounded.Fingerprint)
+                            Column {
+                                Text(
+                                    text = when (lang) {
+                                        AppLanguage.ARABIC -> "القفل بالبصمة أو الوجه"
+                                        AppLanguage.FRENCH -> "Verrouillage biométrique"
+                                        AppLanguage.ENGLISH -> "Fingerprint / Face Lock"
+                                    },
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = palette.ink
                                 )
-                            )
-                    ) {
-                        Icon(Icons.Rounded.Widgets, contentDescription = null, tint = Color(0xFFECFDF5), modifier = Modifier.size(20.dp))
-                    }
-                    Column {
-                        Text(
-                            text = when (lang) {
-                                AppLanguage.ARABIC -> "تخصيص الـ Widgets"
-                                AppLanguage.FRENCH -> "Personnaliser les widgets"
-                                AppLanguage.ENGLISH -> "Customize Widgets"
-                            },
-                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                            color = palette.ink
-                        )
-                        Text(text = widgetSummary, style = MaterialTheme.typography.labelSmall, color = palette.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                }
-                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, contentDescription = null, tint = palette.muted, modifier = Modifier.size(20.dp))
-            }
-
-            SettingsHubDivider()
-
-            // Quick academic shortcuts (kept from Services & Tools so zero actions are lost)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .clickable {
-                        activeHub = null
-                        onOpenSubScreen(DarajaSubScreen.ENROLLMENT_CERTIFICATE)
-                    }
-                    .padding(vertical = 4.dp)
-                    .testTag("settings_open_certificate_pdf"),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Daraja3DPngIcon(resId = R.drawable.ic_3d_certificate, size = 38.dp)
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = if (isArabic) "شهادة التسجيل PDF" else if (lang == AppLanguage.FRENCH) "Certificat de scolarité PDF" else "Enrollment Certificate PDF",
-                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                        color = palette.ink
-                    )
-                    Text(
-                        text = if (isArabic) "معاينة وتنزيل شهادة مدرسية بصيغة A4" else "Generate A4 certificate from PROGRES",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = palette.muted
-                    )
-                }
-                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, contentDescription = null, tint = palette.muted, modifier = Modifier.size(20.dp))
-            }
-
-            SettingsHubDivider()
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .clickable {
-                        activeHub = null
-                        onOpenSubScreen(DarajaSubScreen.SCHOLARSHIP)
-                    }
-                    .padding(vertical = 4.dp)
-                    .testTag("settings_open_scholarship"),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Daraja3DPngIcon(resId = R.drawable.ic_3d_scholarship, size = 38.dp)
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = if (isArabic) "مساعد المنحة" else if (lang == AppLanguage.FRENCH) "Assistant Bourse" else "Scholarship Assistant",
-                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                        color = palette.ink
-                    )
-                    Text(
-                        text = if (isArabic) "تجهيز ملفات منحتي وبوابة E-MINHA" else "Prepare checklist & Eminha portal",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = palette.muted
-                    )
-                }
-                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, contentDescription = null, tint = palette.muted, modifier = Modifier.size(20.dp))
-            }
-        }
-    }
-
-    if (activeHub == SettingsHubCategory.SECURITY) {
-        SettingsHubDialog(
-            iconResId = R.drawable.ic_3d_security,
-            title = when (lang) {
-                AppLanguage.ARABIC -> "الأمان والخصوصية"
-                AppLanguage.FRENCH -> "Sécurité & Confidentialité"
-                AppLanguage.ENGLISH -> "Security & Privacy"
-            },
-            subtitle = securitySummary,
-            onDismiss = { activeHub = null }
-        ) {
-            // Biometric lock toggle
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { onToggleBiometricLock(!uiState.isBiometricLockEnabled) }
-                    .padding(vertical = 2.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Daraja3DPngIcon(resId = R.drawable.ic_3d_security, size = 38.dp)
-                    Column {
-                        Text(
-                            text = when (lang) {
-                                AppLanguage.ARABIC -> "القفل بالبصمة أو الوجه"
-                                AppLanguage.FRENCH -> "Verrouillage biométrique"
-                                AppLanguage.ENGLISH -> "Fingerprint / Face Lock"
-                            },
-                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                            color = palette.ink
-                        )
-                        Text(
-                            text = when (lang) {
-                                AppLanguage.ARABIC -> "حماية الحساب تلقائياً عند فتح التطبيق"
-                                AppLanguage.FRENCH -> "Protège le compte à chaque ouverture"
-                                AppLanguage.ENGLISH -> "Protect account when reopening app"
-                            },
-                            style = MaterialTheme.typography.labelSmall,
-                            color = palette.muted
-                        )
-                    }
-                }
-                DarajaPillToggle(
-                    checked = uiState.isBiometricLockEnabled,
-                    onCheckedChange = onToggleBiometricLock,
-                    testTag = "biometric_lock_toggle_switch"
-                )
-            }
-
-            SettingsHubDivider()
-
-            // 4-digit PIN lock setup / disable (strictly `remember` for PIN input)
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Daraja3DPngIcon(resId = R.drawable.ic_3d_security, size = 38.dp)
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = if (isArabic) "القفل التلقائي (PIN)" else strings.appLockPinTitle,
-                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                        color = palette.ink
-                    )
-                    Text(text = strings.appLockPinSubtitle, style = MaterialTheme.typography.labelSmall, color = palette.muted)
-                }
-            }
-
-            if (uiState.isPinConfigured) {
-                OutlinedButton(
-                    onClick = onDisablePin,
-                    shape = RoundedCornerShape(14.dp),
-                    border = BorderStroke(1.dp, palette.pendingFg.copy(alpha = 0.5f)),
-                    colors = ButtonDefaults.outlinedButtonColors(
-                        containerColor = palette.pendingBg,
-                        contentColor = palette.pendingFg
-                    ),
-                    modifier = Modifier.fillMaxWidth().height(46.dp).testTag("disable_pin_button")
-                ) {
-                    Text(strings.disablePinButton, color = palette.pendingFg, fontWeight = FontWeight.Bold)
-                }
-            } else if (showPinSetupInput) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    OutlinedTextField(
-                        value = newPinValue,
-                        onValueChange = { if (it.length <= 4 && it.all { ch -> ch.isDigit() }) newPinValue = it },
-                        label = { Text(strings.pinDigitsLabel) },
-                        visualTransformation = PasswordVisualTransformation(),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-                        singleLine = true,
-                        shape = RoundedCornerShape(14.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = palette.green,
-                            unfocusedBorderColor = palette.border,
-                            focusedContainerColor = palette.surface2,
-                            unfocusedContainerColor = palette.surface2,
-                            focusedTextColor = palette.ink,
-                            unfocusedTextColor = palette.ink
-                        ),
-                        modifier = Modifier.weight(1f).testTag("setup_pin_input")
-                    )
-                    Button(
-                        onClick = {
-                            if (newPinValue.length == 4) {
-                                onConfigurePin(newPinValue)
-                                newPinValue = ""
-                                showPinSetupInput = false
+                                Text(
+                                    text = when (lang) {
+                                        AppLanguage.ARABIC -> "حماية الحساب تلقائياً عند فتح التطبيق"
+                                        AppLanguage.FRENCH -> "Protège le compte à chaque ouverture"
+                                        AppLanguage.ENGLISH -> "Protect account when reopening app"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = palette.muted
+                                )
                             }
-                        },
-                        enabled = newPinValue.length == 4,
-                        shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = palette.green, contentColor = Color.White),
-                        elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp),
-                        modifier = Modifier.height(48.dp).testTag("save_pin_button")
-                    ) {
-                        Text(strings.confirmButton, fontWeight = FontWeight.Bold)
+                        }
+                        DarajaPillToggle(
+                            checked = uiState.isBiometricLockEnabled,
+                            onCheckedChange = onToggleBiometricLock,
+                            testTag = "biometric_lock_toggle_switch"
+                        )
                     }
-                }
-            } else {
-                OutlinedButton(
-                    onClick = { showPinSetupInput = true },
-                    shape = RoundedCornerShape(14.dp),
-                    border = BorderStroke(1.dp, palette.border),
-                    colors = ButtonDefaults.outlinedButtonColors(
-                        containerColor = palette.surface2,
-                        contentColor = palette.green
-                    ),
-                    modifier = Modifier.fillMaxWidth().height(46.dp).testTag("enable_pin_button")
-                ) {
-                    Text(strings.setPinButton, color = palette.green, fontWeight = FontWeight.Bold)
+
+                    SettingsHubDivider()
+
+                    // 4-digit PIN lock setup / disable (strictly `remember` for PIN input)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        SettingsVectorBadge(icon = Icons.Rounded.Lock)
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (isArabic) "القفل التلقائي (PIN)" else strings.appLockPinTitle,
+                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                                color = palette.ink
+                            )
+                            Text(text = strings.appLockPinSubtitle, style = MaterialTheme.typography.labelSmall, color = palette.muted)
+                        }
+                    }
+
+                    if (uiState.isPinConfigured) {
+                        OutlinedButton(
+                            onClick = onDisablePin,
+                            shape = RoundedCornerShape(14.dp),
+                            border = BorderStroke(1.dp, palette.pendingFg.copy(alpha = 0.5f)),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = palette.pendingBg,
+                                contentColor = palette.pendingFg
+                            ),
+                            modifier = Modifier.fillMaxWidth().height(46.dp).testTag("disable_pin_button")
+                        ) {
+                            Text(strings.disablePinButton, color = palette.pendingFg, fontWeight = FontWeight.Bold)
+                        }
+                    } else if (showPinSetupInput) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            OutlinedTextField(
+                                value = newPinValue,
+                                onValueChange = { if (it.length <= 4 && it.all { ch -> ch.isDigit() }) newPinValue = it },
+                                label = { Text(strings.pinDigitsLabel) },
+                                visualTransformation = PasswordVisualTransformation(),
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                                singleLine = true,
+                                shape = RoundedCornerShape(14.dp),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = palette.green,
+                                    unfocusedBorderColor = palette.border,
+                                    focusedContainerColor = palette.surface2,
+                                    unfocusedContainerColor = palette.surface2,
+                                    focusedTextColor = palette.ink,
+                                    unfocusedTextColor = palette.ink
+                                ),
+                                modifier = Modifier.weight(1f).testTag("setup_pin_input")
+                            )
+                            Button(
+                                onClick = {
+                                    if (newPinValue.length == 4) {
+                                        onConfigurePin(newPinValue)
+                                        newPinValue = ""
+                                        showPinSetupInput = false
+                                    }
+                                },
+                                enabled = newPinValue.length == 4,
+                                shape = RoundedCornerShape(14.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = palette.green, contentColor = Color.White),
+                                elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp),
+                                modifier = Modifier.height(48.dp).testTag("save_pin_button")
+                            ) {
+                                Text(strings.confirmButton, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    } else {
+                        OutlinedButton(
+                            onClick = { showPinSetupInput = true },
+                            shape = RoundedCornerShape(14.dp),
+                            border = BorderStroke(1.dp, palette.border),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = palette.surface2,
+                                contentColor = palette.green
+                            ),
+                            modifier = Modifier.fillMaxWidth().height(46.dp).testTag("enable_pin_button")
+                        ) {
+                            Text(strings.setPinButton, color = palette.green, fontWeight = FontWeight.Bold)
+                        }
+                    }
+
+                    SettingsHubDivider()
+
+                    // Encrypted Student Document Wallet shortcut & note
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(palette.greenSoft)
+                            .clickable {
+                                activeHub = null
+                                onOpenSubScreen(DarajaSubScreen.DOCUMENT_WALLET)
+                            }
+                            .padding(horizontal = 12.dp, vertical = 10.dp)
+                            .testTag("settings_open_document_wallet"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Daraja3DPngIcon(resId = R.drawable.ic_3d_security, size = 36.dp)
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = when (lang) {
+                                    AppLanguage.ARABIC -> "خزنة وثائق الطالب (AES-256)"
+                                    AppLanguage.FRENCH -> "Coffre documents (AES-256)"
+                                    AppLanguage.ENGLISH -> "Student Document Wallet (AES-256)"
+                                },
+                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                                color = palette.ink
+                            )
+                            Text(
+                                text = when (lang) {
+                                    AppLanguage.ARABIC -> "محلية 100% ومشفرة • تستخدم نفس قفل البصمة/PIN"
+                                    AppLanguage.FRENCH -> "100% hors-ligne • Protégée par biométrie/PIN"
+                                    AppLanguage.ENGLISH -> "100% offline • Uses your Biometric/PIN lock"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = palette.green
+                            )
+                        }
+                        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, contentDescription = null, tint = palette.green, modifier = Modifier.size(20.dp))
+                    }
+
+                    SettingsHubDivider()
+
+                    // Screenshot protection (FLAG_SECURE)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            SettingsVectorBadge(icon = Icons.Rounded.Shield)
+                            Column {
+                                Text(
+                                    text = strings.screenshotProtectionActive,
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                                    color = palette.ink
+                                )
+                                Text(text = strings.aesGcmCacheActive, style = MaterialTheme.typography.labelSmall, color = palette.muted)
+                            }
+                        }
+                        DarajaPillToggle(
+                            checked = uiState.screenshotProtectionEnabled,
+                            onCheckedChange = onToggleScreenshotProtection,
+                            testTag = "flag_secure_toggle_switch"
+                        )
+                    }
+
+                    SettingsHubDivider()
+
+                    // Privacy Policy viewer
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .darajaTactile(onClick = { showPrivacyPolicyDialog = true })
+                            .padding(vertical = 4.dp)
+                            .testTag("settings_open_privacy_policy"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        SettingsVectorBadge(icon = Icons.Rounded.Description)
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = when (lang) {
+                                    AppLanguage.ARABIC -> "سياسة الخصوصية"
+                                    AppLanguage.FRENCH -> "Politique de confidentialité"
+                                    AppLanguage.ENGLISH -> "Privacy Policy"
+                                },
+                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                                color = palette.ink
+                            )
+                            Text(
+                                text = when (lang) {
+                                    AppLanguage.ARABIC -> "اتصال مباشر • بدون إعلانات أو تتبّع"
+                                    AppLanguage.FRENCH -> "HTTPS direct • Sans pub ni traceur"
+                                    AppLanguage.ENGLISH -> "Direct HTTPS • Zero ads or trackers"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = palette.muted
+                            )
+                        }
+                        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, contentDescription = null, tint = palette.muted, modifier = Modifier.size(20.dp))
+                    }
+
+                    SettingsHubDivider()
+
+                    // Clear local data / Logout
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable(
+                                onClick = {
+                                    activeHub = null
+                                    onWipeAndLogout()
+                                }
+                            )
+                            .padding(vertical = 4.dp)
+                            .testTag("wipe_and_logout_button"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        com.example.ui.components.Daraja3DIconBadge(
+                            icon = Icons.AutoMirrored.Rounded.Logout,
+                            style = DarajaClayStyle.SILVER_CLAY,
+                            size = 38.dp,
+                            cornerRadius = 12.dp,
+                            iconSize = 19.dp,
+                            elevation = 4.dp
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (isArabic) "تسجيل الخروج ومسح البيانات" else strings.wipeAndLogoutButton,
+                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                                color = palette.danger
+                            )
+                            Text(
+                                text = if (isArabic) "يمسح الجلسة والبيانات والوثائق المشفرة محلياً" else "Clears local session, AI data & encrypted wallet",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = palette.muted
+                            )
+                        }
+                        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, contentDescription = null, tint = palette.danger.copy(alpha = 0.7f), modifier = Modifier.size(20.dp))
+                    }
                 }
             }
 
-            SettingsHubDivider()
-
-            // Encrypted Student Document Wallet shortcut & note
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(palette.greenSoft)
-                    .clickable {
-                        activeHub = null
-                        onOpenSubScreen(DarajaSubScreen.DOCUMENT_WALLET)
+            SettingsHubCategory.NOTIFICATIONS -> {
+                SettingsSubPageScaffold(
+                    title = when (lang) {
+                        AppLanguage.ARABIC -> "الإشعارات والخلفية"
+                        AppLanguage.FRENCH -> "Notifications & Arrière-plan"
+                        AppLanguage.ENGLISH -> "Notifications & Background"
+                    },
+                    subtitle = notifSummary,
+                    iconResId = R.drawable.ic_3d_notifications,
+                    onBack = { activeHub = null }
+                ) {
+                    // Background Grade Check toggle + timer + Check Now
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Daraja3DPngIcon(resId = R.drawable.ic_3d_notifications, size = 38.dp)
+                            Column {
+                                Text(
+                                    text = strings.backgroundGradeCheckTitle,
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = palette.ink
+                                )
+                                Text(text = strings.backgroundGradeCheckSubtitle, style = MaterialTheme.typography.labelSmall, color = palette.muted)
+                            }
+                        }
+                        DarajaPillToggle(
+                            checked = uiState.notificationsEnabled,
+                            onCheckedChange = onToggleNotifications,
+                            testTag = "notifications_toggle_switch"
+                        )
                     }
-                    .padding(horizontal = 12.dp, vertical = 10.dp)
-                    .testTag("settings_open_document_wallet"),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Daraja3DPngIcon(resId = R.drawable.ic_3d_security, size = 36.dp)
-                Column(modifier = Modifier.weight(1f)) {
+
                     Text(
-                        text = when (lang) {
-                            AppLanguage.ARABIC -> "خزنة وثائق الطالب (AES-256)"
-                            AppLanguage.FRENCH -> "Coffre documents (AES-256)"
-                            AppLanguage.ENGLISH -> "Student Document Wallet (AES-256)"
-                        },
-                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                        color = palette.ink
-                    )
-                    Text(
-                        text = when (lang) {
-                            AppLanguage.ARABIC -> "محلية 100% ومشفرة • تستخدم نفس قفل البصمة/PIN"
-                            AppLanguage.FRENCH -> "100% hors-ligne • Protégée par biométrie/PIN"
-                            AppLanguage.ENGLISH -> "100% offline • Uses your Biometric/PIN lock"
-                        },
-                        style = MaterialTheme.typography.labelSmall,
+                        text = "${strings.nextScheduledCheckPrefix} ${BidiText.ltr(uiState.nextBackgroundCheckMinutes.toString())} ${strings.minutesUnit}",
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                         color = palette.green
                     )
-                }
-                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, contentDescription = null, tint = palette.green, modifier = Modifier.size(20.dp))
-            }
 
-            SettingsHubDivider()
-
-            // Screenshot protection (FLAG_SECURE)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Daraja3DPngIcon(resId = R.drawable.ic_3d_security, size = 38.dp)
-                    Column {
-                        Text(
-                            text = strings.screenshotProtectionActive,
-                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                            color = palette.ink
-                        )
-                        Text(text = strings.aesGcmCacheActive, style = MaterialTheme.typography.labelSmall, color = palette.muted)
+                    OutlinedButton(
+                        onClick = onCheckGradesNow,
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(1.dp, palette.green.copy(alpha = 0.25f)),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = palette.greenSoft,
+                            contentColor = palette.green
+                        ),
+                        modifier = Modifier.fillMaxWidth().height(46.dp).testTag("manual_check_grades_button")
+                    ) {
+                        Text(strings.checkGradesNowButton, color = palette.green, fontWeight = FontWeight.Bold)
                     }
-                }
-                DarajaPillToggle(
-                    checked = uiState.screenshotProtectionEnabled,
-                    onCheckedChange = onToggleScreenshotProtection,
-                    testTag = "flag_secure_toggle_switch"
-                )
-            }
 
-            SettingsHubDivider()
+                    SettingsHubDivider()
 
-            // Privacy Policy viewer
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .darajaTactile(onClick = { showPrivacyPolicyDialog = true })
-                    .padding(vertical = 4.dp)
-                    .testTag("settings_open_privacy_policy"),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Daraja3DPngIcon(resId = R.drawable.ic_3d_security, size = 38.dp)
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = when (lang) {
-                            AppLanguage.ARABIC -> "سياسة الخصوصية"
-                            AppLanguage.FRENCH -> "Politique de confidentialité"
-                            AppLanguage.ENGLISH -> "Privacy Policy"
-                        },
-                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                        color = palette.ink
-                    )
-                    Text(
-                        text = when (lang) {
-                            AppLanguage.ARABIC -> "اتصال مباشر • بدون إعلانات أو تتبّع"
-                            AppLanguage.FRENCH -> "HTTPS direct • Sans pub ni traceur"
-                            AppLanguage.ENGLISH -> "Direct HTTPS • Zero ads or trackers"
-                        },
-                        style = MaterialTheme.typography.labelSmall,
-                        color = palette.muted
-                    )
-                }
-                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, contentDescription = null, tint = palette.muted, modifier = Modifier.size(20.dp))
-            }
-
-            SettingsHubDivider()
-
-            // Clear local data / Logout
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .clickable(
-                        onClick = {
-                            activeHub = null
-                            onWipeAndLogout()
+                    // Notification Sound picker
+                    val currentSound = uiState.notificationSound
+                    val currentSoundName = when (lang) {
+                        AppLanguage.ARABIC -> currentSound.labelAr
+                        AppLanguage.FRENCH -> currentSound.labelFr
+                        AppLanguage.ENGLISH -> currentSound.labelEn
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable { showSoundSheet = true }
+                            .padding(vertical = 4.dp)
+                            .testTag("settings_sound_picker_row"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Daraja3DPngIcon(resId = R.drawable.ic_3d_sound, size = 38.dp)
+                            Column {
+                                Text(
+                                    text = when (lang) {
+                                        AppLanguage.ARABIC -> "نغمات التنبيه"
+                                        AppLanguage.FRENCH -> "Son des notifications"
+                                        AppLanguage.ENGLISH -> "Notification Sound"
+                                    },
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = palette.ink
+                                )
+                                Text(text = currentSoundName, style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold), color = palette.muted)
+                            }
                         }
-                    )
-                    .padding(vertical = 4.dp)
-                    .testTag("wipe_and_logout_button"),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                com.example.ui.components.Daraja3DIconBadge(
-                    icon = Icons.AutoMirrored.Rounded.Logout,
-                    style = DarajaClayStyle.SILVER_CLAY,
-                    size = 38.dp,
-                    cornerRadius = 12.dp,
-                    iconSize = 19.dp,
-                    elevation = 4.dp
-                )
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = if (isArabic) "تسجيل الخروج ومسح البيانات" else strings.wipeAndLogoutButton,
-                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                        color = palette.danger
-                    )
-                    Text(
-                        text = if (isArabic) "يمسح الجلسة والبيانات والوثائق المشفرة محلياً" else "Clears local session, AI data & encrypted wallet",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = palette.muted
+                        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, contentDescription = null, tint = palette.muted, modifier = Modifier.size(20.dp))
+                    }
+
+                    SettingsHubDivider()
+
+                    // Sequential Permission Wizard trigger
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable {
+                                activeHub = null
+                                onOpenPermissionsOnboarding()
+                            }
+                            .padding(vertical = 4.dp)
+                            .testTag("settings_battery_optimization_row"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Daraja3DPngIcon(resId = R.drawable.ic_3d_battery, size = 38.dp)
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = when (lang) {
+                                    AppLanguage.ARABIC -> "معالج الصلاحيات والبطارية"
+                                    AppLanguage.FRENCH -> "Permissions & batterie"
+                                    AppLanguage.ENGLISH -> "Permission Wizard & Battery"
+                                },
+                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                                color = palette.ink
+                            )
+                            Text(
+                                text = if (allPermsReady) {
+                                    if (isArabic) "جميع الصلاحيات الأساسية مفعّلة" else "All essential permissions ready"
+                                } else {
+                                    if (isArabic) "صلاحيات مفقودة ($missingPermsCount): اضغط للاستكمال" else "$missingPermsCount permission(s) missing — tap to fix"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (allPermsReady) palette.muted else palette.pendingFg
+                            )
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = if (allPermsReady) palette.validatedBg else palette.pendingBg
+                        ) {
+                            Text(
+                                text = if (allPermsReady) (if (isArabic) "مفعّل" else "Ready") else (if (isArabic) "ضبط ($missingPermsCount)" else "Fix ($missingPermsCount)"),
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = if (allPermsReady) palette.validatedFg else palette.pendingFg,
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
+                            )
+                        }
+                    }
+
+                    SettingsHubDivider()
+
+                    // Weekly Timetable & Class Reminders shortcut
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable {
+                                activeHub = null
+                                onOpenTimetable()
+                            }
+                            .padding(vertical = 4.dp)
+                            .testTag("settings_open_timetable"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Daraja3DPngIcon(resId = R.drawable.ic_3d_timetable, size = 38.dp)
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (isArabic) "تذكير الحصص والجدول الأسبوعي" else if (lang == AppLanguage.FRENCH) "Rappels de cours & Emploi" else "Class Reminders & Timetable",
+                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                                color = palette.ink
+                            )
+                            Text(
+                                text = if (isArabic) "توقيت الحصص والتذكيرات المخصصة" else "Schedule & custom class reminders",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = palette.muted
+                            )
+                        }
+                        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, contentDescription = null, tint = palette.muted, modifier = Modifier.size(20.dp))
+                    }
+
+                    // Full Background Health Card + 5s Test Alert + OEM Autostart
+                    DarajaBackgroundHealthCard(
+                        context = settingsContext,
+                        lang = lang,
+                        isNotifEnabled = isNotifGranted,
+                        canExactAlarms = canExactAlarm,
+                        isBatteryUnrestricted = isBatteryUnrestricted,
+                        lastAutoBookRun = lastAutoBookRun
                     )
                 }
-                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, contentDescription = null, tint = palette.danger.copy(alpha = 0.7f), modifier = Modifier.size(20.dp))
             }
-        }
-    }
 
-    if (activeHub == SettingsHubCategory.NOTIFICATIONS) {
-        SettingsHubDialog(
-            iconResId = R.drawable.ic_3d_notifications,
-            title = when (lang) {
-                AppLanguage.ARABIC -> "الإشعارات والخلفية"
-                AppLanguage.FRENCH -> "Notifications & Arrière-plan"
-                AppLanguage.ENGLISH -> "Notifications & Background"
-            },
-            subtitle = notifSummary,
-            onDismiss = { activeHub = null }
-        ) {
-            // Update / Grade notifications toggle
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    modifier = Modifier.weight(1f)
+            SettingsHubCategory.TOOLS_WIDGETS -> {
+                SettingsSubPageScaffold(
+                    title = when (lang) {
+                        AppLanguage.ARABIC -> "الأدوات والويدجت"
+                        AppLanguage.FRENCH -> "Outils & Widgets"
+                        AppLanguage.ENGLISH -> "Tools & Widgets"
+                    },
+                    subtitle = toolsSummary,
+                    iconVector = Icons.Rounded.Widgets,
+                    onBack = { activeHub = null }
                 ) {
-                    Daraja3DPngIcon(resId = R.drawable.ic_3d_notifications, size = 38.dp)
-                    Column {
-                        Text(
-                            text = strings.backgroundGradeCheckTitle,
-                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                            color = palette.ink
-                        )
-                        Text(text = strings.backgroundGradeCheckSubtitle, style = MaterialTheme.typography.labelSmall, color = palette.muted)
+                    // Home-screen widgets customization shortcut
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable { showWidgetCustomizationDialog = true }
+                            .padding(vertical = 4.dp)
+                            .testTag("settings_widget_customize_row"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            SettingsVectorBadge(icon = Icons.Rounded.Widgets, filledEmerald = true)
+                            Column {
+                                Text(
+                                    text = when (lang) {
+                                        AppLanguage.ARABIC -> "تخصيص الـ Widgets"
+                                        AppLanguage.FRENCH -> "Personnaliser les widgets"
+                                        AppLanguage.ENGLISH -> "Customize Widgets"
+                                    },
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = palette.ink
+                                )
+                                Text(text = widgetSummary, style = MaterialTheme.typography.labelSmall, color = palette.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, contentDescription = null, tint = palette.muted, modifier = Modifier.size(20.dp))
+                    }
+
+                    SettingsHubDivider()
+
+                    // Enrollment Certificate PDF shortcut
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable {
+                                activeHub = null
+                                onOpenSubScreen(DarajaSubScreen.ENROLLMENT_CERTIFICATE)
+                            }
+                            .padding(vertical = 4.dp)
+                            .testTag("settings_open_certificate_pdf"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Daraja3DPngIcon(resId = R.drawable.ic_3d_certificate, size = 38.dp)
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (isArabic) "شهادة التسجيل PDF" else if (lang == AppLanguage.FRENCH) "Certificat de scolarité PDF" else "Enrollment Certificate PDF",
+                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                                color = palette.ink
+                            )
+                            Text(
+                                text = if (isArabic) "معاينة وتنزيل شهادة مدرسية بصيغة A4" else "Generate A4 certificate from PROGRES",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = palette.muted
+                            )
+                        }
+                        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, contentDescription = null, tint = palette.muted, modifier = Modifier.size(20.dp))
+                    }
+
+                    SettingsHubDivider()
+
+                    // Scholarship Assistant shortcut
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable {
+                                activeHub = null
+                                onOpenSubScreen(DarajaSubScreen.SCHOLARSHIP)
+                            }
+                            .padding(vertical = 4.dp)
+                            .testTag("settings_open_scholarship"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Daraja3DPngIcon(resId = R.drawable.ic_3d_scholarship, size = 38.dp)
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (isArabic) "مساعد المنحة" else if (lang == AppLanguage.FRENCH) "Assistant Bourse" else "Scholarship Assistant",
+                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                                color = palette.ink
+                            )
+                            Text(
+                                text = if (isArabic) "تجهيز ملفات منحتي وبوابة E-MINHA" else "Prepare checklist & Eminha portal",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = palette.muted
+                            )
+                        }
+                        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, contentDescription = null, tint = palette.muted, modifier = Modifier.size(20.dp))
                     }
                 }
-                DarajaPillToggle(
-                    checked = uiState.notificationsEnabled,
-                    onCheckedChange = onToggleNotifications,
-                    testTag = "notifications_toggle_switch"
-                )
             }
 
-            Text(
-                text = "${strings.nextScheduledCheckPrefix} ${BidiText.ltr(uiState.nextBackgroundCheckMinutes.toString())} ${strings.minutesUnit}",
-                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                color = palette.green
-            )
-
-            OutlinedButton(
-                onClick = onCheckGradesNow,
-                shape = RoundedCornerShape(14.dp),
-                border = BorderStroke(1.dp, palette.green.copy(alpha = 0.25f)),
-                colors = ButtonDefaults.outlinedButtonColors(
-                    containerColor = palette.greenSoft,
-                    contentColor = palette.green
-                ),
-                modifier = Modifier.fillMaxWidth().height(46.dp).testTag("manual_check_grades_button")
-            ) {
-                Text(strings.checkGradesNowButton, color = palette.green, fontWeight = FontWeight.Bold)
-            }
-
-            SettingsHubDivider()
-
-            // Notification Sound picker
-            val currentSound = uiState.notificationSound
-            val currentSoundName = when (lang) {
-                AppLanguage.ARABIC -> currentSound.labelAr
-                AppLanguage.FRENCH -> currentSound.labelFr
-                AppLanguage.ENGLISH -> currentSound.labelEn
-            }
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .clickable { showSoundSheet = true }
-                    .padding(vertical = 4.dp)
-                    .testTag("settings_sound_picker_row"),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    modifier = Modifier.weight(1f)
+            SettingsHubCategory.UPDATES -> {
+                SettingsSubPageScaffold(
+                    title = when (lang) {
+                        AppLanguage.ARABIC -> "الإصدار والتحديثات"
+                        AppLanguage.FRENCH -> "Version & Mises à jour"
+                        AppLanguage.ENGLISH -> "Version & Updates"
+                    },
+                    subtitle = updatesSummary,
+                    iconResId = R.drawable.ic_3d_updates,
+                    onBack = { activeHub = null }
                 ) {
-                    Daraja3DPngIcon(resId = R.drawable.ic_3d_sound, size = 38.dp)
-                    Column {
+                    // Current version banner
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        SettingsVectorBadge(icon = Icons.Rounded.NewReleases, filledEmerald = true)
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = when (lang) {
+                                    AppLanguage.ARABIC -> "الإصدار المثبّت حالياً"
+                                    AppLanguage.FRENCH -> "Version installée"
+                                    AppLanguage.ENGLISH -> "Installed Version"
+                                },
+                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                                color = palette.ink
+                            )
+                            Text(
+                                text = BidiText.ltr("Daraja v$appVersionName (build #$appVersionCode)"),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = palette.muted
+                            )
+                        }
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = palette.greenSoft,
+                            border = BorderStroke(1.dp, palette.green.copy(alpha = 0.25f))
+                        ) {
+                            Text(
+                                text = BidiText.ltr("v$appVersionName"),
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
+                                color = palette.green,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                maxLines = 1
+                            )
+                        }
+                    }
+
+                    SettingsHubDivider()
+
+                    // Check for Updates button (APK updater)
+                    Button(
+                        onClick = onCheckForUpdates,
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = palette.green, contentColor = Color.White),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("settings_check_updates_button")
+                    ) {
+                        Icon(Icons.Rounded.Update, contentDescription = null, modifier = Modifier.size(19.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = when (lang) {
-                                AppLanguage.ARABIC -> "نغمات التنبيه"
-                                AppLanguage.FRENCH -> "Son des notifications"
-                                AppLanguage.ENGLISH -> "Notification Sound"
+                                AppLanguage.ARABIC -> "التحقق من وجود تحديثات"
+                                AppLanguage.FRENCH -> "Vérifier les mises à jour"
+                                AppLanguage.ENGLISH -> "Check for Updates"
                             },
-                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                            color = palette.ink
+                            fontWeight = FontWeight.Bold
                         )
-                        Text(text = currentSoundName, style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold), color = palette.muted)
                     }
-                }
-                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, contentDescription = null, tint = palette.muted, modifier = Modifier.size(20.dp))
-            }
 
-            SettingsHubDivider()
+                    SettingsHubDivider()
 
-            // Sequential Permission Wizard trigger
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .clickable {
-                        activeHub = null
-                        onOpenPermissionsOnboarding()
-                    }
-                    .padding(vertical = 4.dp)
-                    .testTag("settings_battery_optimization_row"),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Daraja3DPngIcon(resId = R.drawable.ic_3d_battery, size = 38.dp)
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = when (lang) {
-                            AppLanguage.ARABIC -> "معالج الصلاحيات والبطارية"
-                            AppLanguage.FRENCH -> "Permissions & batterie"
-                            AppLanguage.ENGLISH -> "Permission Wizard & Battery"
-                        },
-                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                        color = palette.ink
-                    )
-                    Text(
-                        text = if (allPermsReady) {
-                            if (isArabic) "جميع الصلاحيات الأساسية مفعّلة" else "All essential permissions ready"
-                        } else {
-                            if (isArabic) "صلاحيات مفقودة ($missingPermsCount): اضغط للاستكمال" else "$missingPermsCount permission(s) missing — tap to fix"
-                        },
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (allPermsReady) palette.muted else palette.pendingFg
-                    )
-                }
-                Surface(
-                    shape = RoundedCornerShape(999.dp),
-                    color = if (allPermsReady) palette.validatedBg else palette.pendingBg
-                ) {
-                    Text(
-                        text = if (allPermsReady) (if (isArabic) "مفعّل" else "Ready") else (if (isArabic) "ضبط ($missingPermsCount)" else "Fix ($missingPermsCount)"),
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                        color = if (allPermsReady) palette.validatedFg else palette.pendingFg,
-                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
-                    )
-                }
-            }
-
-            SettingsHubDivider()
-
-            // Weekly Timetable & Class Reminders shortcut
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .clickable {
-                        activeHub = null
-                        onOpenTimetable()
-                    }
-                    .padding(vertical = 4.dp)
-                    .testTag("settings_open_timetable"),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Daraja3DPngIcon(resId = R.drawable.ic_3d_timetable, size = 38.dp)
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = if (isArabic) "تذكير الحصص والجدول الأسبوعي" else if (lang == AppLanguage.FRENCH) "Rappels de cours & Emploi" else "Class Reminders & Timetable",
-                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                        color = palette.ink
-                    )
-                    Text(
-                        text = if (isArabic) "توقيت الحصص والتذكيرات المخصصة" else "Schedule & custom class reminders",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = palette.muted
-                    )
-                }
-                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, contentDescription = null, tint = palette.muted, modifier = Modifier.size(20.dp))
-            }
-
-            // Full Background Health Card + 5s Test Alert + OEM Autostart
-            DarajaBackgroundHealthCard(
-                context = settingsContext,
-                lang = lang,
-                isNotifEnabled = isNotifGranted,
-                canExactAlarms = canExactAlarm,
-                isBatteryUnrestricted = isBatteryUnrestricted,
-                lastAutoBookRun = lastAutoBookRun
-            )
-        }
-    }
-
-    if (activeHub == SettingsHubCategory.ABOUT) {
-        SettingsHubDialog(
-            iconResId = R.drawable.ic_3d_support,
-            title = when (lang) {
-                AppLanguage.ARABIC -> "حول التطبيق والدعم"
-                AppLanguage.FRENCH -> "À propos & Support"
-                AppLanguage.ENGLISH -> "About & Support"
-            },
-            subtitle = versionText,
-            onDismiss = { activeHub = null }
-        ) {
-            // Current Version + Check for Updates / What's New
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .clickable { showWhatsNewSheet = true }
-                    .padding(vertical = 4.dp)
-                    .testTag("settings_whats_new_row"),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Daraja3DPngIcon(resId = R.drawable.ic_3d_updates, size = 38.dp)
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = when (lang) {
-                            AppLanguage.ARABIC -> "التحقق من التحديثات وأبرز المميزات"
-                            AppLanguage.FRENCH -> "Mises à jour & nouveautés"
-                            AppLanguage.ENGLISH -> "Check Updates & What's New"
-                        },
-                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                        color = palette.ink
-                    )
-                    Text(
-                        text = when (lang) {
-                            AppLanguage.ARABIC -> "تحديثات GitHub الرسمية وسجل التغييرات"
-                            AppLanguage.FRENCH -> "Mises à jour GitHub officielles"
-                            AppLanguage.ENGLISH -> "Official GitHub releases & changelog"
-                        },
-                        style = MaterialTheme.typography.labelSmall,
-                        color = palette.muted
-                    )
-                }
-                Surface(
-                    shape = RoundedCornerShape(999.dp),
-                    color = palette.greenSoft,
-                    border = BorderStroke(1.dp, palette.green.copy(alpha = 0.25f))
-                ) {
-                    Text(
-                        text = BidiText.ltr("v$appVersionName • #$appVersionCode"),
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
-                        color = palette.green,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                        maxLines = 1
-                    )
-                }
-            }
-
-            SettingsHubDivider()
-
-            // Send Feedback + Direct Email button
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .clickable {
-                        activeHub = null
-                        onOpenSubScreen(DarajaSubScreen.FEEDBACK)
-                    }
-                    .padding(vertical = 4.dp)
-                    .testTag("settings_open_feedback"),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Daraja3DPngIcon(resId = R.drawable.ic_3d_support, size = 38.dp)
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = when (lang) {
-                            AppLanguage.ARABIC -> "البلاغات والاقتراحات"
-                            AppLanguage.FRENCH -> "Signalements & Suggestions"
-                            AppLanguage.ENGLISH -> "Send Feedback & Reports"
-                        },
-                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                        color = palette.ink
-                    )
-                    Text(text = BidiText.ltr(DEVELOPER_EMAIL), style = MaterialTheme.typography.labelSmall, color = palette.muted)
-                }
-                IconButton(
-                    onClick = {
-                        val ticketId = generateFeedbackTicketId()
-                        val quickCategory = when (lang) {
-                            AppLanguage.ARABIC -> "تواصل عام"
-                            AppLanguage.FRENCH -> "Contact général"
-                            AppLanguage.ENGLISH -> "General Inquiry"
-                        }
-                        launchDarajaEmailIntent(
-                            context = settingsContext,
-                            lang = lang,
-                            subject = formatFeedbackEmailSubject(
-                                lang = lang,
-                                versionName = appVersionName,
-                                ticketId = ticketId,
-                                category = quickCategory
-                            ),
-                            body = formatFeedbackEmailBody(
-                                lang = lang,
-                                ticketId = ticketId,
-                                category = quickCategory,
-                                versionName = appVersionName,
-                                versionCode = BuildConfig.VERSION_CODE,
-                                userMessage = ""
-                            )
-                        )
-                    },
-                    modifier = Modifier
-                        .size(36.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(palette.greenSoft)
-                        .testTag("settings_direct_email_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Email,
-                        contentDescription = when (lang) {
-                            AppLanguage.ARABIC -> "إرسال بريد إلكتروني"
-                            AppLanguage.FRENCH -> "Envoyer un e-mail"
-                            AppLanguage.ENGLISH -> "Send Email"
-                        },
-                        tint = palette.green,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-            }
-
-            SettingsHubDivider()
-
-            // Share Daraja
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .darajaTactile(onClick = { shareDarajaApp(settingsContext, lang) })
-                    .padding(vertical = 4.dp)
-                    .testTag("settings_share_daraja"),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .size(38.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(
-                            Brush.verticalGradient(
-                                if (palette.isDark) listOf(Color(0xFF1D6F52), Color(0xFF0F3B2B))
-                                else listOf(Color(0xFF24B47E), Color(0xFF0F6A4A))
-                            )
-                        )
-                ) {
-                    Icon(Icons.Rounded.Share, contentDescription = null, tint = Color(0xFFECFDF5), modifier = Modifier.size(19.dp))
-                }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = when (lang) {
-                            AppLanguage.ARABIC -> "مشاركة درجة مع زملائك"
-                            AppLanguage.FRENCH -> "Partager Daraja"
-                            AppLanguage.ENGLISH -> "Share Daraja"
-                        },
-                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                        color = palette.ink
-                    )
-                    Text(
-                        text = when (lang) {
-                            AppLanguage.ARABIC -> "رابط التحميل المباشر وقناة التحديثات"
-                            AppLanguage.FRENCH -> "Lien APK et chaîne Telegram"
-                            AppLanguage.ENGLISH -> "Direct APK link & updates channel"
-                        },
-                        style = MaterialTheme.typography.labelSmall,
-                        color = palette.muted
-                    )
-                }
-                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, contentDescription = null, tint = palette.muted, modifier = Modifier.size(20.dp))
-            }
-
-            SettingsHubDivider()
-
-            // Telegram Updates Channel
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .darajaTactile(onClick = { showTelegramDialog = true })
-                    .padding(vertical = 4.dp)
-                    .testTag("settings_open_telegram"),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Daraja3DPngIcon(resId = R.drawable.ic_3d_telegram, size = 38.dp)
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = when (lang) {
-                            AppLanguage.ARABIC -> "قناة التحديثات على تلغرام"
-                            AppLanguage.FRENCH -> "Chaîne Telegram des mises à jour"
-                            AppLanguage.ENGLISH -> "Telegram Updates Channel"
-                        },
-                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                        color = palette.ink
-                    )
-                    Text(text = BidiText.ltr("@daraja_app"), style = MaterialTheme.typography.labelSmall, color = palette.muted)
-                }
-                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, contentDescription = null, tint = palette.muted, modifier = Modifier.size(20.dp))
-            }
-
-            SettingsHubDivider()
-
-            // GitHub Repository link
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .darajaTactile(
-                        onClick = {
-                            runCatching {
-                                settingsContext.startActivity(
-                                    Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/ilyes89-hub/Daraja"))
-                                )
-                            }
-                        }
-                    )
-                    .padding(vertical = 4.dp)
-                    .testTag("settings_open_github_repo"),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier.size(38.dp).clip(RoundedCornerShape(12.dp)).background(palette.surface2).border(1.dp, palette.border, RoundedCornerShape(12.dp))
-                ) {
-                    Icon(Icons.Rounded.Code, contentDescription = null, tint = palette.ink, modifier = Modifier.size(19.dp))
-                }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = when (lang) {
-                            AppLanguage.ARABIC -> "مستودع المشروع (GitHub)"
-                            AppLanguage.FRENCH -> "Dépôt GitHub open-source"
-                            AppLanguage.ENGLISH -> "GitHub Repository"
-                        },
-                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
-                        color = palette.ink
-                    )
-                    Text(text = BidiText.ltr("github.com/ilyes89-hub/Daraja"), style = MaterialTheme.typography.labelSmall, color = palette.muted)
-                }
-                Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, tint = palette.muted, modifier = Modifier.size(18.dp))
-            }
-
-            SettingsHubDivider()
-
-            // About Daraja row
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .clickable { showAboutDialog = true }
-                    .padding(vertical = 4.dp)
-                    .testTag("settings_about_row"),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier.size(38.dp).clip(RoundedCornerShape(12.dp)).background(palette.greenSoft)
+                    // What's New
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable { showWhatsNewSheet = true }
+                            .padding(vertical = 4.dp)
+                            .testTag("settings_whats_new_row"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Icon(Icons.Rounded.Info, contentDescription = null, tint = palette.green, modifier = Modifier.size(20.dp))
-                    }
-                    Column {
-                        Text(text = "درجة | Daraja", style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold), color = palette.ink)
-                        Text(text = versionText, style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold), color = palette.green)
+                        Daraja3DPngIcon(resId = R.drawable.ic_3d_updates, size = 38.dp)
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = when (lang) {
+                                    AppLanguage.ARABIC -> "أبرز المميزات وما الجديد"
+                                    AppLanguage.FRENCH -> "Nouveautés de cette version"
+                                    AppLanguage.ENGLISH -> "What's New"
+                                },
+                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                                color = palette.ink
+                            )
+                            Text(
+                                text = when (lang) {
+                                    AppLanguage.ARABIC -> "تحديثات GitHub الرسمية وسجل التغييرات"
+                                    AppLanguage.FRENCH -> "Mises à jour GitHub officielles"
+                                    AppLanguage.ENGLISH -> "Official GitHub releases & changelog"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = palette.muted
+                            )
+                        }
+                        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, contentDescription = null, tint = palette.muted, modifier = Modifier.size(20.dp))
                     }
                 }
-                Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, contentDescription = null, tint = palette.muted, modifier = Modifier.size(20.dp))
             }
 
-            // Unofficial open-source disclaimer block
-            Column(
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(palette.surface2)
-                    .border(1.dp, palette.border, RoundedCornerShape(16.dp))
-                    .padding(12.dp)
-                    .testTag("settings_unofficial_disclaimer")
-            ) {
-                Text(text = disclaimerP1, style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold), color = palette.ink)
-                Text(text = disclaimerP2, style = MaterialTheme.typography.bodySmall, color = palette.muted)
-                Text(text = disclaimerP3, style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold), color = palette.amberFg)
-            }
-
-            // Diagnostics toggle & panel (collapsed by default)
-            OutlinedButton(
-                onClick = { showDiagnostics = !showDiagnostics },
-                shape = RoundedCornerShape(14.dp),
-                border = BorderStroke(1.dp, palette.border),
-                colors = ButtonDefaults.outlinedButtonColors(containerColor = palette.surface2, contentColor = palette.muted),
-                modifier = Modifier.fillMaxWidth().height(44.dp).testTag("settings_diagnostics_toggle")
-            ) {
-                Text(
-                    text = if (showDiagnostics) strings.hideDiagnosticsLabel else strings.showDiagnosticsLabel,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = palette.muted
-                )
-            }
-
-            if (showDiagnostics) {
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(palette.surface2)
-                        .border(1.dp, palette.border, RoundedCornerShape(14.dp))
-                        .padding(12.dp)
-                        .testTag("settings_diagnostics_panel")
+            SettingsHubCategory.ABOUT -> {
+                SettingsSubPageScaffold(
+                    title = when (lang) {
+                        AppLanguage.ARABIC -> "حول التطبيق والدعم"
+                        AppLanguage.FRENCH -> "À propos & Support"
+                        AppLanguage.ENGLISH -> "About & Support"
+                    },
+                    subtitle = versionText,
+                    iconResId = R.drawable.ic_3d_support,
+                    onBack = { activeHub = null }
                 ) {
-                    Text(text = strings.diagnosticsTitle, style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold), color = palette.green)
-                    if (uiState.syncStepDiagnostics.isEmpty()) {
-                        Text(text = strings.noDiagnosticsRecorded, style = MaterialTheme.typography.labelSmall, color = palette.muted)
-                    } else {
-                        uiState.syncStepDiagnostics.forEach { diag ->
-                            val statusColor = when (diag.status) {
-                                StepStatus.SUCCESS -> palette.validatedFg
-                                StepStatus.CACHED_OFFLINE -> palette.pendingFg
-                                StepStatus.LOADING -> palette.green
-                                StepStatus.FAILED -> palette.danger
+                    // Send Feedback + Direct Email button
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable {
+                                activeHub = null
+                                onOpenSubScreen(DarajaSubScreen.FEEDBACK)
                             }
-                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(text = BidiText.ltr(diag.stepName), style = MaterialTheme.typography.labelSmall, color = palette.muted, modifier = Modifier.weight(1f))
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text(text = BidiText.ltr(diag.detail), style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold), color = statusColor)
+                            .padding(vertical = 4.dp)
+                            .testTag("settings_open_feedback"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Daraja3DPngIcon(resId = R.drawable.ic_3d_support, size = 38.dp)
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = when (lang) {
+                                    AppLanguage.ARABIC -> "البلاغات والاقتراحات"
+                                    AppLanguage.FRENCH -> "Signalements & Suggestions"
+                                    AppLanguage.ENGLISH -> "Send Feedback & Reports"
+                                },
+                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                                color = palette.ink
+                            )
+                            Text(text = BidiText.ltr(DEVELOPER_EMAIL), style = MaterialTheme.typography.labelSmall, color = palette.muted)
+                        }
+                        IconButton(
+                            onClick = {
+                                val ticketId = generateFeedbackTicketId()
+                                val quickCategory = when (lang) {
+                                    AppLanguage.ARABIC -> "تواصل عام"
+                                    AppLanguage.FRENCH -> "Contact général"
+                                    AppLanguage.ENGLISH -> "General Inquiry"
                                 }
-                                if (diag.technicalDetails != null) {
-                                    Text(text = BidiText.ltr(diag.technicalDetails.formatMultiLineReport()), style = MaterialTheme.typography.labelSmall, color = palette.muted)
-                                }
-                            }
+                                launchDarajaEmailIntent(
+                                    context = settingsContext,
+                                    lang = lang,
+                                    subject = formatFeedbackEmailSubject(
+                                        lang = lang,
+                                        versionName = appVersionName,
+                                        ticketId = ticketId,
+                                        category = quickCategory
+                                    ),
+                                    body = formatFeedbackEmailBody(
+                                        lang = lang,
+                                        ticketId = ticketId,
+                                        category = quickCategory,
+                                        versionName = appVersionName,
+                                        versionCode = BuildConfig.VERSION_CODE,
+                                        userMessage = ""
+                                    )
+                                )
+                            },
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(palette.greenSoft)
+                                .testTag("settings_direct_email_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Email,
+                                contentDescription = when (lang) {
+                                    AppLanguage.ARABIC -> "إرسال بريد إلكتروني"
+                                    AppLanguage.FRENCH -> "Envoyer un e-mail"
+                                    AppLanguage.ENGLISH -> "Send Email"
+                                },
+                                tint = palette.green,
+                                modifier = Modifier.size(18.dp)
+                            )
                         }
                     }
-                    if (!uiState.photoFetchDebugNote.isNullOrBlank()) {
-                        Text(text = BidiText.ltr("Student photo: ${uiState.photoFetchDebugNote}"), style = MaterialTheme.typography.labelSmall, color = palette.pendingFg)
+
+                    SettingsHubDivider()
+
+                    // Share Daraja
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .darajaTactile(onClick = { shareDarajaApp(settingsContext, lang) })
+                            .padding(vertical = 4.dp)
+                            .testTag("settings_share_daraja"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        SettingsVectorBadge(icon = Icons.Rounded.Share, filledEmerald = true)
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = when (lang) {
+                                    AppLanguage.ARABIC -> "مشاركة درجة مع زملائك"
+                                    AppLanguage.FRENCH -> "Partager Daraja"
+                                    AppLanguage.ENGLISH -> "Share Daraja"
+                                },
+                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                                color = palette.ink
+                            )
+                            Text(
+                                text = when (lang) {
+                                    AppLanguage.ARABIC -> "رابط التحميل المباشر وقناة التحديثات"
+                                    AppLanguage.FRENCH -> "Lien APK et chaîne Telegram"
+                                    AppLanguage.ENGLISH -> "Direct APK link & updates channel"
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = palette.muted
+                            )
+                        }
+                        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, contentDescription = null, tint = palette.muted, modifier = Modifier.size(20.dp))
+                    }
+
+                    SettingsHubDivider()
+
+                    // Telegram Updates Channel
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .darajaTactile(onClick = { showTelegramDialog = true })
+                            .padding(vertical = 4.dp)
+                            .testTag("settings_open_telegram"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Daraja3DPngIcon(resId = R.drawable.ic_3d_telegram, size = 38.dp)
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = when (lang) {
+                                    AppLanguage.ARABIC -> "قناة التحديثات على تلغرام"
+                                    AppLanguage.FRENCH -> "Chaîne Telegram des mises à jour"
+                                    AppLanguage.ENGLISH -> "Telegram Updates Channel"
+                                },
+                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                                color = palette.ink
+                            )
+                            Text(text = BidiText.ltr("@daraja_app"), style = MaterialTheme.typography.labelSmall, color = palette.muted)
+                        }
+                        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, contentDescription = null, tint = palette.muted, modifier = Modifier.size(20.dp))
+                    }
+
+                    SettingsHubDivider()
+
+                    // GitHub Repository link
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .darajaTactile(
+                                onClick = {
+                                    runCatching {
+                                        settingsContext.startActivity(
+                                            Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/ilyes89-hub/Daraja"))
+                                        )
+                                    }
+                                }
+                            )
+                            .padding(vertical = 4.dp)
+                            .testTag("settings_open_github_repo"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier.size(38.dp).clip(RoundedCornerShape(12.dp)).background(palette.surface2).border(1.dp, palette.border, RoundedCornerShape(12.dp))
+                        ) {
+                            Icon(Icons.Rounded.Code, contentDescription = null, tint = palette.ink, modifier = Modifier.size(19.dp))
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = when (lang) {
+                                    AppLanguage.ARABIC -> "مستودع المشروع (GitHub)"
+                                    AppLanguage.FRENCH -> "Dépôt GitHub open-source"
+                                    AppLanguage.ENGLISH -> "GitHub Repository"
+                                },
+                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold),
+                                color = palette.ink
+                            )
+                            Text(text = BidiText.ltr("github.com/ilyes89-hub/Daraja"), style = MaterialTheme.typography.labelSmall, color = palette.muted)
+                        }
+                        Icon(Icons.AutoMirrored.Rounded.OpenInNew, contentDescription = null, tint = palette.muted, modifier = Modifier.size(18.dp))
+                    }
+
+                    SettingsHubDivider()
+
+                    // About Daraja row
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable { showAboutDialog = true }
+                            .padding(vertical = 4.dp)
+                            .testTag("settings_about_row"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            SettingsVectorBadge(icon = Icons.Rounded.Info)
+                            Column {
+                                Text(text = "درجة | Daraja", style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Bold), color = palette.ink)
+                                Text(text = versionText, style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold), color = palette.green)
+                            }
+                        }
+                        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, contentDescription = null, tint = palette.muted, modifier = Modifier.size(20.dp))
+                    }
+
+                    // Unofficial open-source disclaimer block
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(palette.surface2)
+                            .border(1.dp, palette.border, RoundedCornerShape(16.dp))
+                            .padding(12.dp)
+                            .testTag("settings_unofficial_disclaimer")
+                    ) {
+                        Text(text = disclaimerP1, style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold), color = palette.ink)
+                        Text(text = disclaimerP2, style = MaterialTheme.typography.bodySmall, color = palette.muted)
+                        Text(text = disclaimerP3, style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold), color = palette.amberFg)
+                    }
+
+                    // Diagnostics toggle & panel (collapsed by default)
+                    OutlinedButton(
+                        onClick = { showDiagnostics = !showDiagnostics },
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(1.dp, palette.border),
+                        colors = ButtonDefaults.outlinedButtonColors(containerColor = palette.surface2, contentColor = palette.muted),
+                        modifier = Modifier.fillMaxWidth().height(44.dp).testTag("settings_diagnostics_toggle")
+                    ) {
+                        Icon(Icons.Rounded.BugReport, contentDescription = null, tint = palette.muted, modifier = Modifier.size(17.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = if (showDiagnostics) strings.hideDiagnosticsLabel else strings.showDiagnosticsLabel,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = palette.muted
+                        )
+                    }
+
+                    if (showDiagnostics) {
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(palette.surface2)
+                                .border(1.dp, palette.border, RoundedCornerShape(14.dp))
+                                .padding(12.dp)
+                                .testTag("settings_diagnostics_panel")
+                        ) {
+                            Text(text = strings.diagnosticsTitle, style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold), color = palette.green)
+                            if (uiState.syncStepDiagnostics.isEmpty()) {
+                                Text(text = strings.noDiagnosticsRecorded, style = MaterialTheme.typography.labelSmall, color = palette.muted)
+                            } else {
+                                uiState.syncStepDiagnostics.forEach { diag ->
+                                    val statusColor = when (diag.status) {
+                                        StepStatus.SUCCESS -> palette.validatedFg
+                                        StepStatus.CACHED_OFFLINE -> palette.pendingFg
+                                        StepStatus.LOADING -> palette.green
+                                        StepStatus.FAILED -> palette.danger
+                                    }
+                                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Text(text = BidiText.ltr(diag.stepName), style = MaterialTheme.typography.labelSmall, color = palette.muted, modifier = Modifier.weight(1f))
+                                            Spacer(modifier = Modifier.width(8.dp))
+                                            Text(text = BidiText.ltr(diag.detail), style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold), color = statusColor)
+                                        }
+                                        if (diag.technicalDetails != null) {
+                                            Text(text = BidiText.ltr(diag.technicalDetails.formatMultiLineReport()), style = MaterialTheme.typography.labelSmall, color = palette.muted)
+                                        }
+                                    }
+                                }
+                            }
+                            if (!uiState.photoFetchDebugNote.isNullOrBlank()) {
+                                Text(text = BidiText.ltr("Student photo: ${uiState.photoFetchDebugNote}"), style = MaterialTheme.typography.labelSmall, color = palette.pendingFg)
+                            }
+                        }
                     }
                 }
             }
@@ -2008,8 +2213,11 @@ fun SettingsScreen(
 
 private enum class SettingsHubCategory {
     APPEARANCE,
+    LANGUAGE,
     SECURITY,
     NOTIFICATIONS,
+    TOOLS_WIDGETS,
+    UPDATES,
     ABOUT
 }
 
@@ -2088,80 +2296,212 @@ private fun SettingsHubCard(
 }
 
 @Composable
-private fun SettingsHubDialog(
-    @androidx.annotation.DrawableRes iconResId: Int,
+private fun SettingsHubVectorCard(
+    icon: ImageVector,
     title: String,
     subtitle: String,
-    onDismiss: () -> Unit,
+    staggerIndex: Int,
+    testTag: String,
+    onClick: () -> Unit,
+    badgeText: String? = null,
+    badgeOk: Boolean = true
+) {
+    val palette = LocalDarajaPalette.current
+    Surface(
+        shape = RoundedCornerShape(24.dp),
+        color = palette.surface.copy(alpha = if (palette.isDark) 0.92f else 0.96f),
+        border = BorderStroke(1.dp, palette.border.copy(alpha = if (palette.isDark) 0.85f else 0.9f)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .darajaSectionReveal(index = staggerIndex)
+            .clip(RoundedCornerShape(24.dp))
+            .darajaTactile(onClick = onClick)
+            .testTag(testTag)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 15.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(13.dp)
+        ) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(
+                        Brush.verticalGradient(
+                            if (palette.isDark) listOf(Color(0xFF1D6F52), Color(0xFF0F3B2B))
+                            else listOf(Color(0xFF24B47E), Color(0xFF0F6A4A))
+                        )
+                    )
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = Color(0xFFECFDF5),
+                    modifier = Modifier.size(23.dp)
+                )
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
+                    color = palette.ink,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+                    color = palette.muted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            if (badgeText != null) {
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = if (badgeOk) palette.validatedBg else palette.pendingBg
+                ) {
+                    Text(
+                        text = badgeText,
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                        color = if (badgeOk) palette.validatedFg else palette.pendingFg,
+                        maxLines = 1,
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 3.dp)
+                    )
+                }
+            }
+            Icon(
+                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
+                contentDescription = null,
+                tint = palette.muted,
+                modifier = Modifier.size(21.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun SettingsVectorBadge(
+    icon: ImageVector,
+    filledEmerald: Boolean = false
+) {
+    val palette = LocalDarajaPalette.current
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .size(38.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(
+                if (filledEmerald) {
+                    Brush.verticalGradient(
+                        if (palette.isDark) listOf(Color(0xFF1D6F52), Color(0xFF0F3B2B))
+                        else listOf(Color(0xFF24B47E), Color(0xFF0F6A4A))
+                    )
+                } else {
+                    Brush.verticalGradient(listOf(palette.greenSoft, palette.greenSoft))
+                }
+            )
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = if (filledEmerald) Color(0xFFECFDF5) else palette.green,
+            modifier = Modifier.size(20.dp)
+        )
+    }
+}
+
+@Composable
+private fun SettingsSubPageScaffold(
+    title: String,
+    subtitle: String,
+    @androidx.annotation.DrawableRes iconResId: Int? = null,
+    iconVector: ImageVector? = null,
+    onBack: () -> Unit,
     content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit
 ) {
     val palette = LocalDarajaPalette.current
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+    val strings = LocalDarajaStrings.current
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Surface(
-            color = palette.surface.copy(alpha = 1f),
-            shape = RoundedCornerShape(26.dp),
-            border = BorderStroke(1.dp, palette.border),
-            shadowElevation = 12.dp,
+        // Full-page RTL-aware Top Bar with Back button
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 24.dp)
-                .widthIn(max = 560.dp)
-                .heightIn(max = 720.dp)
+                .padding(top = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                // Solid opaque hub header
-                Row(
+            IconButton(
+                onClick = onBack,
+                modifier = Modifier.testTag("settings_subpage_back_button")
+            ) {
+                Box(
+                    contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 18.dp, vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        .size(42.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(palette.surface)
+                        .border(BorderStroke(1.dp, palette.border), RoundedCornerShape(14.dp))
                 ) {
-                    Daraja3DPngIcon(resId = iconResId, size = 40.dp)
-                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                        Text(
-                            text = title,
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
-                            color = palette.ink,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = subtitle,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = palette.muted,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    IconButton(
-                        onClick = onDismiss,
-                        modifier = Modifier
-                            .size(34.dp)
-                            .clip(CircleShape)
-                            .background(palette.surface2)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Close,
-                            contentDescription = "Close",
-                            tint = palette.muted,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                        contentDescription = strings.backButtonLabel,
+                        tint = palette.ink,
+                        modifier = Modifier.size(21.dp)
+                    )
                 }
-                HorizontalDivider(thickness = 0.7.dp, color = palette.border)
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 18.dp, vertical = 14.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                    content = content
+            }
+
+            if (iconResId != null) {
+                Daraja3DPngIcon(resId = iconResId, size = 40.dp)
+            } else if (iconVector != null) {
+                SettingsVectorBadge(icon = iconVector, filledEmerald = true)
+            }
+
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
+                    color = palette.ink,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = palette.muted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
+        }
+
+        Surface(
+            color = palette.surface.copy(alpha = if (palette.isDark) 0.94f else 0.98f),
+            shape = RoundedCornerShape(24.dp),
+            border = BorderStroke(1.dp, palette.border),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                content = content
+            )
         }
     }
 }

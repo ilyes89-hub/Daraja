@@ -312,7 +312,7 @@ fun HomeScreen(
             cornerRadius = 24.dp,
             contentPadding = 14.dp,
             elevation = 8.dp,
-            onClick = { onNavigateTab(DarajaTab.GRADES) },
+            onClick = { onOpenSubScreen(DarajaSubScreen.GRADES) },
             modifier = Modifier
                 .fillMaxWidth()
                 .graphicsLayer {
@@ -427,7 +427,7 @@ fun HomeScreen(
                     entranceReady = entranceReady,
                     animateEntrance = shouldAnimateEntrance,
                     testTag = "home_service_grades",
-                    onClick = { onNavigateTab(DarajaTab.GRADES) },
+                    onClick = { onOpenSubScreen(DarajaSubScreen.GRADES) },
                     modifier = Modifier.weight(1f)
                 )
                 DarajaServiceCard(
@@ -438,7 +438,7 @@ fun HomeScreen(
                     entranceReady = entranceReady,
                     animateEntrance = shouldAnimateEntrance,
                     testTag = "home_service_exams",
-                    onClick = { onNavigateTab(DarajaTab.EXAMS) },
+                    onClick = { onOpenSubScreen(DarajaSubScreen.EXAMS) },
                     modifier = Modifier.weight(1f)
                 )
             }
@@ -454,7 +454,7 @@ fun HomeScreen(
                     entranceReady = entranceReady,
                     animateEntrance = shouldAnimateEntrance,
                     testTag = "home_service_timetable",
-                    onClick = { onNavigateTab(DarajaTab.TIMETABLE) },
+                    onClick = { onOpenSubScreen(DarajaSubScreen.TIMETABLE) },
                     modifier = Modifier.weight(1f)
                 )
                 DarajaServiceCard(

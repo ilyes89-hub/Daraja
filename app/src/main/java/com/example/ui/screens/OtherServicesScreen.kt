@@ -141,8 +141,62 @@ fun OtherServicesScreen(
             }
         }
 
-        // The 4 moved service cards with generous spacing & colorful soft-3D icon badges
+        // Academic essentials moved off bottom navigation (always 1 tap away from both Home & Other Services)
         Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            OtherServiceItemCard(
+                iconResId = R.drawable.ic_3d_library,
+                borderColor = palette.border,
+                title = when (lang) {
+                    AppLanguage.ARABIC -> "النتائج والنقاط"
+                    AppLanguage.FRENCH -> "Résultats & Notes"
+                    AppLanguage.ENGLISH -> "Results & Grades"
+                },
+                subtitle = when (lang) {
+                    AppLanguage.ARABIC -> "عرض المعدل والنتائج الرسمية والطعون"
+                    AppLanguage.FRENCH -> "Consulter vos notes officielles et recours"
+                    AppLanguage.ENGLISH -> "View official grades, GPA & appeals"
+                },
+                testTag = "other_services_grades",
+                staggerIndex = 0,
+                onClick = { onOpenSubScreen(DarajaSubScreen.GRADES) }
+            )
+
+            OtherServiceItemCard(
+                iconResId = R.drawable.ic_3d_exams_grades,
+                borderColor = palette.border,
+                title = when (lang) {
+                    AppLanguage.ARABIC -> "الامتحانات"
+                    AppLanguage.FRENCH -> "Examens"
+                    AppLanguage.ENGLISH -> "Exams"
+                },
+                subtitle = when (lang) {
+                    AppLanguage.ARABIC -> "رزنامة ومواعيد وقاعات الامتحانات"
+                    AppLanguage.FRENCH -> "Calendrier, horaires et salles d'examen"
+                    AppLanguage.ENGLISH -> "Exam schedule, times & halls"
+                },
+                testTag = "other_services_exams",
+                staggerIndex = 1,
+                onClick = { onOpenSubScreen(DarajaSubScreen.EXAMS) }
+            )
+
+            OtherServiceItemCard(
+                iconResId = R.drawable.ic_3d_timetable,
+                borderColor = palette.border,
+                title = when (lang) {
+                    AppLanguage.ARABIC -> "البرنامج الأسبوعي"
+                    AppLanguage.FRENCH -> "Emploi du temps"
+                    AppLanguage.ENGLISH -> "Weekly Timetable"
+                },
+                subtitle = when (lang) {
+                    AppLanguage.ARABIC -> "الحصص الأسبوعية والتذكيرات ومشاركة الجدول"
+                    AppLanguage.FRENCH -> "Cours hebdomadaires, rappels & partage"
+                    AppLanguage.ENGLISH -> "Weekly classes, reminders & sharing"
+                },
+                testTag = "other_services_timetable",
+                staggerIndex = 2,
+                onClick = { onOpenSubScreen(DarajaSubScreen.TIMETABLE) }
+            )
+
             // 1. Absences & Exclusions
             OtherServiceItemCard(
                 iconResId = R.drawable.ic_3d_absences,

@@ -2,7 +2,6 @@ package com.example.ui.components
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -31,11 +30,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Assignment
-import androidx.compose.material.icons.rounded.BarChart
-import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.FolderShared
+import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Icon
@@ -58,11 +58,9 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -70,6 +68,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ai.DarajaAiLogo
 import com.example.i18n.AppLanguage
 import com.example.ui.theme.LocalAppLanguage
 import com.example.ui.theme.LocalDarajaPalette
@@ -81,23 +80,22 @@ enum class DarajaTab(
     val inactiveIcon: ImageVector
 ) {
     HOME("nav_tab_home", Icons.Rounded.Home, Icons.Rounded.Home),
-    GRADES("nav_tab_grades", Icons.Rounded.BarChart, Icons.Rounded.BarChart),
-    EXAMS("nav_tab_exams", Icons.Rounded.Assignment, Icons.Rounded.Assignment),
-    TIMETABLE("nav_tab_timetable", Icons.Rounded.CalendarMonth, Icons.Rounded.CalendarMonth),
+    WALLET("nav_tab_wallet", Icons.Rounded.FolderShared, Icons.Rounded.FolderShared),
+    AI("nav_tab_ai", Icons.Rounded.AutoAwesome, Icons.Rounded.AutoAwesome),
+    SERVICES("nav_tab_services", Icons.Rounded.GridView, Icons.Rounded.GridView),
     SETTINGS("nav_tab_settings", Icons.Rounded.Settings, Icons.Rounded.Settings)
 }
 
 /**
- * Frosted Liquid-Glass Bottom Navigation (ColorOS 17 Style) in strict RTL visual order:
+ * Frosted Liquid-Glass Bottom Navigation in strict RTL visual order:
  * - Physical order from RIGHT to LEFT:
  *   1. Rightmost: الرئيسية (Home)
- *   2. النتائج (Results)
- *   3. الامتحانات (Exams)
- *   4. الجدول (Timetable)
+ *   2. Right of center: خزنة الملفات (Student Document Wallet)
+ *   3. Center (visually highlighted hero slot with DarajaAiLogo): Daraja AI
+ *   4. Left of center: خدمات أخرى (Other Services)
  *   5. Leftmost: الإعدادات (Settings)
  * - Active pill indicator tracks each item's real measured bounds via `onGloballyPositioned`
  *   (no hardcoded index/LTR offsets).
- * - Preserves ColorOS 1.18f press expansion and liquid stretch morph on tab change.
  */
 @Composable
 fun FloatingGlassBottomNav(
@@ -112,14 +110,14 @@ fun FloatingGlassBottomNav(
     val density = LocalDensity.current
     val reducedMotion = rememberReducedMotion()
 
-    // Rendered left-to-right inside an explicit LTR container so Home is ALWAYS on the FAR RIGHT
-    // and Settings is ALWAYS on the FAR LEFT.
+    // Rendered left-to-right inside an explicit LTR container so Home is ALWAYS on the FAR RIGHT,
+    // Daraja AI is ALWAYS in the CENTER hero slot, and Settings is ALWAYS on the FAR LEFT.
     val visualTabs = remember {
         listOf(
             DarajaTab.SETTINGS,
-            DarajaTab.TIMETABLE,
-            DarajaTab.EXAMS,
-            DarajaTab.GRADES,
+            DarajaTab.SERVICES,
+            DarajaTab.AI,
+            DarajaTab.WALLET,
             DarajaTab.HOME
         )
     }
@@ -133,11 +131,11 @@ fun FloatingGlassBottomNav(
         label = "daraja_nav_offset"
     )
 
-    // Liquid morph stretch on tab change (peaks 1.12x / 0.92y at 240ms mid-flight of the 480ms glide -> spring settle)
+    // Liquid morph stretch on tab change
     val morphX = remember { Animatable(1f) }
     val morphY = remember { Animatable(1f) }
     LaunchedEffect(selectedTab) {
-        if (reducedMotion) return@LaunchedEffect
+        if (reducedMotion || selectedTab == DarajaTab.AI) return@LaunchedEffect
         launch {
             morphX.animateTo(1.12f, tween(240, easing = DarajaSpatialEasing))
             morphX.animateTo(1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium))
@@ -151,7 +149,8 @@ fun FloatingGlassBottomNav(
     val barShape = RoundedCornerShape(28.dp)
     val pillShape = RoundedCornerShape(22.dp)
 
-    val activeBounds = tabBounds[selectedTab]
+    val pillTab = if (selectedTab == DarajaTab.AI || selectedTab == DarajaTab.WALLET) null else selectedTab
+    val activeBounds = pillTab?.let { tabBounds[it] }
     val targetOffsetDp = with(density) { (activeBounds?.first ?: 0f).toDp() }
     val targetWidthDp = with(density) { (activeBounds?.second ?: 0f).toDp() }
 
@@ -180,8 +179,8 @@ fun FloatingGlassBottomNav(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .widthIn(max = 420.dp)
-                    .height(68.dp)
+                    .widthIn(max = 432.dp)
+                    .height(70.dp)
                     .shadow(
                         elevation = 18.dp,
                         shape = barShape,
@@ -242,11 +241,12 @@ fun FloatingGlassBottomNav(
                 ) {
                     visualTabs.forEach { tab ->
                         val isSelected = tab == selectedTab
+                        val isHeroAi = tab == DarajaTab.AI
                         val interactionSource = remember { MutableInteractionSource() }
                         val isPressed by interactionSource.collectIsPressedAsState()
 
                         val pressScale by animateFloatAsState(
-                            targetValue = if (isPressed) 1.18f else 1f,
+                            targetValue = if (isPressed) 1.14f else 1f,
                             animationSpec = spring(
                                 dampingRatio = Spring.DampingRatioMediumBouncy,
                                 stiffness = Spring.StiffnessMedium
@@ -254,14 +254,15 @@ fun FloatingGlassBottomNav(
                             label = "coloros_tab_scale"
                         )
                         val glowAlpha by animateFloatAsState(
-                            targetValue = if (isPressed) 0.28f else 0f,
-                            animationSpec = tween(durationMillis = if (isPressed) 90 else 220),
+                            targetValue = if (isPressed) 0.30f else if (isHeroAi) 0.16f else 0f,
+                            animationSpec = tween(durationMillis = if (isPressed) 90 else 240),
                             label = "coloros_tab_glow"
                         )
                         val tint by animateColorAsState(
                             targetValue = when {
                                 isPressed -> palette.pillPressedTint
                                 isSelected -> palette.pillActiveTint
+                                isHeroAi -> palette.green
                                 else -> palette.muted
                             },
                             animationSpec = tween(durationMillis = 160),
@@ -274,20 +275,16 @@ fun FloatingGlassBottomNav(
                                 AppLanguage.FRENCH -> "Accueil"
                                 AppLanguage.ENGLISH -> "Home"
                             }
-                            DarajaTab.GRADES -> when (lang) {
-                                AppLanguage.ARABIC -> "النتائج"
-                                AppLanguage.FRENCH -> "Résultats"
-                                AppLanguage.ENGLISH -> "Results"
+                            DarajaTab.WALLET -> when (lang) {
+                                AppLanguage.ARABIC -> "خزنة الملفات"
+                                AppLanguage.FRENCH -> "Coffre"
+                                AppLanguage.ENGLISH -> "Wallet"
                             }
-                            DarajaTab.EXAMS -> when (lang) {
-                                AppLanguage.ARABIC -> "الامتحانات"
-                                AppLanguage.FRENCH -> "Examens"
-                                AppLanguage.ENGLISH -> "Exams"
-                            }
-                            DarajaTab.TIMETABLE -> when (lang) {
-                                AppLanguage.ARABIC -> "الجدول"
-                                AppLanguage.FRENCH -> "Emploi"
-                                AppLanguage.ENGLISH -> "Schedule"
+                            DarajaTab.AI -> "Daraja AI"
+                            DarajaTab.SERVICES -> when (lang) {
+                                AppLanguage.ARABIC -> "خدمات أخرى"
+                                AppLanguage.FRENCH -> "Services"
+                                AppLanguage.ENGLISH -> "Services"
                             }
                             DarajaTab.SETTINGS -> when (lang) {
                                 AppLanguage.ARABIC -> "الإعدادات"
@@ -299,7 +296,7 @@ fun FloatingGlassBottomNav(
                         Box(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier
-                                .weight(1f)
+                                .weight(if (isHeroAi) 1.12f else 1f)
                                 .fillMaxHeight()
                                 .onGloballyPositioned { coords ->
                                     val x = coords.positionInParent().x
@@ -314,13 +311,13 @@ fun FloatingGlassBottomNav(
                                         drawCircle(
                                             brush = Brush.radialGradient(
                                                 colors = listOf(
-                                                    Color(0xFF6FD49B).copy(alpha = glowAlpha),
+                                                    Color(0xFF34D399).copy(alpha = glowAlpha),
                                                     Color.Transparent
                                                 ),
                                                 center = center,
-                                                radius = size.maxDimension * 0.65f
+                                                radius = size.maxDimension * 0.72f
                                             ),
-                                            radius = size.maxDimension * 0.65f,
+                                            radius = size.maxDimension * 0.72f,
                                             center = center
                                         )
                                     }
@@ -336,28 +333,67 @@ fun FloatingGlassBottomNav(
                                 }
                                 .testTag(tab.testTagId)
                         ) {
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.Center,
-                                modifier = Modifier.padding(horizontal = 2.dp)
-                            ) {
-                                Icon(
-                                    imageVector = if (isSelected) tab.activeIcon else tab.inactiveIcon,
-                                    contentDescription = tabLabel,
-                                    tint = tint,
-                                    modifier = Modifier.size(21.dp)
-                                )
-                                Spacer(modifier = Modifier.height(2.dp))
-                                Text(
-                                    text = tabLabel,
-                                    style = MaterialTheme.typography.labelSmall.copy(
-                                        fontSize = 10.sp,
-                                        fontWeight = if (isSelected || isPressed) FontWeight.Bold else FontWeight.SemiBold
-                                    ),
-                                    color = tint,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
+                            if (isHeroAi) {
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center,
+                                    modifier = Modifier.padding(horizontal = 2.dp)
+                                ) {
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier
+                                            .size(36.dp)
+                                            .clip(CircleShape)
+                                            .background(
+                                                Brush.radialGradient(
+                                                    colors = listOf(
+                                                        Color(0xFF34D399).copy(alpha = if (palette.isDark) 0.28f else 0.18f),
+                                                        Color.Transparent
+                                                    )
+                                                )
+                                            )
+                                    ) {
+                                        DarajaAiLogo(
+                                            size = 32.dp,
+                                            animate = !reducedMotion
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.height(1.dp))
+                                    Text(
+                                        text = tabLabel,
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontSize = 9.5.sp,
+                                            fontWeight = FontWeight.ExtraBold
+                                        ),
+                                        color = tint,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            } else {
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.Center,
+                                    modifier = Modifier.padding(horizontal = 2.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = if (isSelected) tab.activeIcon else tab.inactiveIcon,
+                                        contentDescription = tabLabel,
+                                        tint = tint,
+                                        modifier = Modifier.size(21.dp)
+                                    )
+                                    Spacer(modifier = Modifier.height(2.dp))
+                                    Text(
+                                        text = tabLabel,
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontSize = 9.5.sp,
+                                            fontWeight = if (isSelected || isPressed) FontWeight.Bold else FontWeight.SemiBold
+                                        ),
+                                        color = tint,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
                             }
                         }
                     }

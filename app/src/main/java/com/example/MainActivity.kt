@@ -391,16 +391,13 @@ fun DarajaRootApp(
         if (!showSplash && uiState.isLoggedIn) {
             when (dest) {
                 com.example.widgets.DarajaWidgetSnapshotStore.DEST_EXAMS -> {
-                    viewModel.closeSubScreen()
-                    selectedTab = DarajaTab.EXAMS
+                    viewModel.openSubScreen(DarajaSubScreen.EXAMS)
                 }
                 com.example.widgets.DarajaWidgetSnapshotStore.DEST_TIMETABLE -> {
-                    viewModel.closeSubScreen()
-                    selectedTab = DarajaTab.TIMETABLE
+                    viewModel.openSubScreen(DarajaSubScreen.TIMETABLE)
                 }
                 com.example.widgets.DarajaWidgetSnapshotStore.DEST_GRADES -> {
-                    viewModel.closeSubScreen()
-                    selectedTab = DarajaTab.GRADES
+                    viewModel.openSubScreen(DarajaSubScreen.GRADES)
                 }
                 com.example.widgets.DarajaWidgetSnapshotStore.DEST_MEALS -> {
                     viewModel.openSubScreen(DarajaSubScreen.MEALS)
@@ -963,6 +960,40 @@ fun DarajaRootApp(
 
                                 DarajaSubScreen.DOCUMENT_WALLET -> Unit
 
+                                DarajaSubScreen.GRADES -> {
+                                    androidx.activity.compose.BackHandler(onBack = viewModel::closeSubScreen)
+                                    GradesScreen(
+                                        uiState = uiState,
+                                        onRefresh = { viewModel.refreshAllOfficialData(false) },
+                                        onOpenSubScreen = viewModel::openSubScreen,
+                                        onSubmitAppeal = viewModel::submitGradeAppeal,
+                                        onClearAppealFeedback = viewModel::clearAppealFeedback
+                                    )
+                                }
+
+                                DarajaSubScreen.EXAMS -> {
+                                    androidx.activity.compose.BackHandler(onBack = viewModel::closeSubScreen)
+                                    ExamsScreen(
+                                        uiState = uiState,
+                                        onRefresh = { viewModel.refreshAllOfficialData(false) },
+                                        onTriggerUnverifiedExamSchedule = viewModel::refreshExamSchedule,
+                                        onOpenAppeals = { viewModel.openSubScreen(DarajaSubScreen.GRADES) }
+                                    )
+                                }
+
+                                DarajaSubScreen.TIMETABLE -> {
+                                    androidx.activity.compose.BackHandler(onBack = viewModel::closeSubScreen)
+                                    TimetableScreen(
+                                        uiState = uiState,
+                                        onRefresh = { viewModel.refreshAllOfficialData(false) },
+                                        onPreferCustomChange = viewModel::setPreferCustomTimetable,
+                                        onSaveCustomEntry = viewModel::saveCustomTimetableEntry,
+                                        onDeleteCustomEntry = viewModel::deleteCustomTimetableEntry,
+                                        onToggleCustomReminder = viewModel::toggleCustomClassReminder,
+                                        onImportTimetable = viewModel::replaceCustomTimetableEntries
+                                    )
+                                }
+
                                 DarajaSubScreen.SERVER_CONTRACT_AUDIT -> {
                                     ServerContractAuditSubScreen(
                                         onBack = viewModel::closeSubScreen
@@ -975,36 +1006,43 @@ fun DarajaRootApp(
                                             uiState = uiState,
                                             onSelectEnrollment = viewModel::selectEnrollment,
                                             onRefresh = { viewModel.refreshAllOfficialData(false) },
-                                            onOpenSubScreen = viewModel::openSubScreen,
+                                            onOpenSubScreen = { target ->
+                                                if (target == DarajaSubScreen.OTHER_SERVICES) {
+                                                    viewModel.closeSubScreen()
+                                                    selectedTab = DarajaTab.SERVICES
+                                                } else {
+                                                    viewModel.openSubScreen(target)
+                                                }
+                                            },
                                             onNavigateTab = { selectedTab = it },
                                             entranceReady = homeEntranceReady || !showSplash,
                                             entranceAlreadyPlayed = homeEntrancePlayed,
                                             onEntrancePlayed = { homeEntrancePlayed = true }
                                         )
 
-                                        DarajaTab.GRADES -> GradesScreen(
-                                            uiState = uiState,
-                                            onRefresh = { viewModel.refreshAllOfficialData(false) },
+                                        DarajaTab.WALLET, DarajaTab.AI -> {
+                                            HomeScreen(
+                                                uiState = uiState,
+                                                onSelectEnrollment = viewModel::selectEnrollment,
+                                                onRefresh = { viewModel.refreshAllOfficialData(false) },
+                                                onOpenSubScreen = { target ->
+                                                    if (target == DarajaSubScreen.OTHER_SERVICES) {
+                                                        viewModel.closeSubScreen()
+                                                        selectedTab = DarajaTab.SERVICES
+                                                    } else {
+                                                        viewModel.openSubScreen(target)
+                                                    }
+                                                },
+                                                onNavigateTab = { selectedTab = it },
+                                                entranceReady = true,
+                                                entranceAlreadyPlayed = true,
+                                                onEntrancePlayed = {}
+                                            )
+                                        }
+
+                                        DarajaTab.SERVICES -> com.example.ui.screens.OtherServicesScreen(
                                             onOpenSubScreen = viewModel::openSubScreen,
-                                            onSubmitAppeal = viewModel::submitGradeAppeal,
-                                            onClearAppealFeedback = viewModel::clearAppealFeedback
-                                        )
-
-                                        DarajaTab.EXAMS -> ExamsScreen(
-                                            uiState = uiState,
-                                            onRefresh = { viewModel.refreshAllOfficialData(false) },
-                                            onTriggerUnverifiedExamSchedule = viewModel::refreshExamSchedule,
-                                            onOpenAppeals = { selectedTab = DarajaTab.GRADES }
-                                        )
-
-                                        DarajaTab.TIMETABLE -> TimetableScreen(
-                                            uiState = uiState,
-                                            onRefresh = { viewModel.refreshAllOfficialData(false) },
-                                            onPreferCustomChange = viewModel::setPreferCustomTimetable,
-                                            onSaveCustomEntry = viewModel::saveCustomTimetableEntry,
-                                            onDeleteCustomEntry = viewModel::deleteCustomTimetableEntry,
-                                            onToggleCustomReminder = viewModel::toggleCustomClassReminder,
-                                            onImportTimetable = viewModel::replaceCustomTimetableEntries
+                                            onBack = { selectedTab = DarajaTab.HOME }
                                         )
 
                                         DarajaTab.SETTINGS -> SettingsScreen(
@@ -1049,8 +1087,10 @@ fun DarajaRootApp(
                                                 }
                                             },
                                             onOpenTimetable = {
-                                                viewModel.closeSubScreen()
-                                                selectedTab = DarajaTab.TIMETABLE
+                                                viewModel.openSubScreen(DarajaSubScreen.TIMETABLE)
+                                            },
+                                            onCheckForUpdates = {
+                                                showTopLevelUpdatesSheet = true
                                             },
                                             tactileFeedbackEnabled = tactileFeedbackEnabled,
                                             onToggleTactileFeedback = handleToggleTactileFeedback,
@@ -1068,11 +1108,23 @@ fun DarajaRootApp(
 
                     // Detached Frosted Liquid-Glass Bottom Nav (hidden while inside E-MINHA Portal)
                     if (!showEminhaPortal) {
+                        val navSelectedTab = when (uiState.activeSubScreen) {
+                            DarajaSubScreen.DOCUMENT_WALLET -> DarajaTab.WALLET
+                            DarajaSubScreen.AI_ASSISTANT -> DarajaTab.AI
+                            DarajaSubScreen.OTHER_SERVICES -> DarajaTab.SERVICES
+                            else -> selectedTab
+                        }
                         FloatingGlassBottomNav(
-                            selectedTab = selectedTab,
+                            selectedTab = navSelectedTab,
                             onSelectTab = { newTab ->
-                                viewModel.closeSubScreen()
-                                selectedTab = newTab
+                                when (newTab) {
+                                    DarajaTab.WALLET -> viewModel.openSubScreen(DarajaSubScreen.DOCUMENT_WALLET)
+                                    DarajaTab.AI -> viewModel.openSubScreen(DarajaSubScreen.AI_ASSISTANT)
+                                    else -> {
+                                        viewModel.closeSubScreen()
+                                        selectedTab = newTab
+                                    }
+                                }
                             },
                             isScrollingDown = isScrollingDown,
                             modifier = Modifier.align(Alignment.BottomCenter)
@@ -1165,13 +1217,13 @@ fun DarajaRootApp(
             )
         }
 
-        // Global Language-Switch Transition Overlay (AR / FR / EN)
+        // Global Language-Switch Transition Overlay (AR / FR / EN) — renders in a top-level Dialog window above all screens & dialogs
         DarajaLanguageTransitionOverlay(
             visible = langOverlayVisible,
             targetLanguage = langOverlayTarget,
             modifier = Modifier
                 .fillMaxSize()
-                .zIndex(120f)
+                .zIndex(300f)
         )
 
         // Automatic Slow-Network / Offline Calligraphic Loader (outside blurred content box)
@@ -1201,8 +1253,7 @@ fun DarajaRootApp(
                 onConfirmImport = {
                     viewModel.replaceCustomTimetableEntries(deepLinkEntries)
                     pendingDeepLinkTimetable = null
-                    viewModel.closeSubScreen()
-                    selectedTab = DarajaTab.TIMETABLE
+                    viewModel.openSubScreen(DarajaSubScreen.TIMETABLE)
                     val okMsg = when (uiState.language) {
                         AppLanguage.ARABIC -> "تم استيراد وحفظ الجدول وتحديث الويدجت!"
                         AppLanguage.FRENCH -> "Emploi du temps importé et widget mis à jour !"
