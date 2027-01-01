@@ -348,7 +348,9 @@ fun DarajaRootApp(
         mutableStateOf(DarajaPermissionHelper.isNotificationGranted(context))
     }
 
+    var subScreenNavHidden by remember { mutableStateOf(false) }
     LaunchedEffect(uiState.activeSubScreen) {
+        subScreenNavHidden = false
         if (uiState.activeSubScreen == DarajaSubScreen.AI_ASSISTANT && !hasSeenAiSpotlight) {
             com.example.ai.DarajaAiSpotlightPreferences.markSpotlightSeen(context)
             hasSeenAiSpotlight = true
@@ -763,7 +765,11 @@ fun DarajaRootApp(
                                 uiState.mealAutoBookConfig.copy(enabled = enabled)
                             )
                         }
-                    )
+                    ),
+                    bottomNavVisible = !subScreenNavHidden,
+                    onBottomNavVisibilityChange = { visible ->
+                        subScreenNavHidden = !visible
+                    }
                 )
             }
 
@@ -771,7 +777,11 @@ fun DarajaRootApp(
                 com.example.wallet.StudentWalletScreen(
                     uiState = uiState,
                     onVerifyPin = viewModel::unlockWithPin,
-                    onBack = viewModel::closeSubScreen
+                    onBack = viewModel::closeSubScreen,
+                    bottomNavVisible = !subScreenNavHidden,
+                    onBottomNavVisibilityChange = { visible ->
+                        subScreenNavHidden = !visible
+                    }
                 )
             }
 
@@ -1105,33 +1115,44 @@ fun DarajaRootApp(
                             Spacer(modifier = Modifier.height(148.dp))
                         }
                     }
-
-                    // Detached Frosted Liquid-Glass Bottom Nav (hidden while inside E-MINHA Portal)
-                    if (!showEminhaPortal) {
-                        val navSelectedTab = when (uiState.activeSubScreen) {
-                            DarajaSubScreen.DOCUMENT_WALLET -> DarajaTab.WALLET
-                            DarajaSubScreen.AI_ASSISTANT -> DarajaTab.AI
-                            DarajaSubScreen.OTHER_SERVICES -> DarajaTab.SERVICES
-                            else -> selectedTab
-                        }
-                        FloatingGlassBottomNav(
-                            selectedTab = navSelectedTab,
-                            onSelectTab = { newTab ->
-                                when (newTab) {
-                                    DarajaTab.WALLET -> viewModel.openSubScreen(DarajaSubScreen.DOCUMENT_WALLET)
-                                    DarajaTab.AI -> viewModel.openSubScreen(DarajaSubScreen.AI_ASSISTANT)
-                                    else -> {
-                                        viewModel.closeSubScreen()
-                                        selectedTab = newTab
-                                    }
-                                }
-                            },
-                            isScrollingDown = isScrollingDown,
-                            modifier = Modifier.align(Alignment.BottomCenter)
-                        )
-                    }
                 }
             }
+        }
+
+        // Persistent Dark Neon Lens Floating Bottom Nav across ALL 5 slots (HOME, WALLET, AI, SERVICES, SETTINGS)
+        // Smoothly slides down & fades out on active interaction inside Daraja AI or Student Document Wallet.
+        val showPersistentBottomNav = boundaryError == null &&
+            uiState.isLoggedIn &&
+            !showSplash &&
+            !uiState.isAppLocked &&
+            !showEminhaPortal
+        if (showPersistentBottomNav) {
+            val isAutoHideScreen = uiState.activeSubScreen == DarajaSubScreen.AI_ASSISTANT ||
+                uiState.activeSubScreen == DarajaSubScreen.DOCUMENT_WALLET
+            val navSelectedTab = when (uiState.activeSubScreen) {
+                DarajaSubScreen.DOCUMENT_WALLET -> DarajaTab.WALLET
+                DarajaSubScreen.AI_ASSISTANT -> DarajaTab.AI
+                DarajaSubScreen.OTHER_SERVICES -> DarajaTab.SERVICES
+                else -> selectedTab
+            }
+            FloatingGlassBottomNav(
+                selectedTab = navSelectedTab,
+                onSelectTab = { newTab ->
+                    when (newTab) {
+                        DarajaTab.WALLET -> viewModel.openSubScreen(DarajaSubScreen.DOCUMENT_WALLET)
+                        DarajaTab.AI -> viewModel.openSubScreen(DarajaSubScreen.AI_ASSISTANT)
+                        else -> {
+                            viewModel.closeSubScreen()
+                            selectedTab = newTab
+                        }
+                    }
+                },
+                isScrollingDown = if (isAutoHideScreen) false else isScrollingDown,
+                isHidden = isAutoHideScreen && subScreenNavHidden,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .zIndex(40f)
+            )
         }
 
         // Top-Level Full-Screen E-MINHA Wrapped Portal OUTSIDE every scroll/wrapper container

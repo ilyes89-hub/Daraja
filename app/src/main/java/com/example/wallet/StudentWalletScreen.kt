@@ -8,6 +8,9 @@ import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -32,6 +35,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -111,7 +115,9 @@ import java.util.Locale
 fun StudentWalletScreen(
     uiState: DarajaUiState,
     onVerifyPin: (String) -> Boolean,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    bottomNavVisible: Boolean = true,
+    onBottomNavVisibilityChange: (Boolean) -> Unit = {}
 ) {
     BackHandler(onBack = onBack)
 
@@ -121,6 +127,8 @@ fun StudentWalletScreen(
     val palette = LocalDarajaPalette.current
     val lang = LocalAppLanguage.current
     val scope = rememberCoroutineScope()
+    val listState = rememberLazyListState()
+    var walletPickerActive by remember { mutableStateOf(false) }
 
     val hasSystemLock = uiState.isBiometricLockEnabled || uiState.isPinConfigured
     var lockRequired by remember {
@@ -144,6 +152,26 @@ fun StudentWalletScreen(
     var showNoLockDialog by remember { mutableStateOf(false) }
     var bannerError by remember { mutableStateOf<String?>(null) }
     var bannerSuccess by remember { mutableStateOf<String?>(null) }
+
+    // Smooth interaction-based auto-hide for the floating bottom navigation bar
+    val walletAtTop = listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset <= 24
+    val shouldHideNav = isUnlocked && (
+        listState.isScrollInProgress ||
+            !walletAtTop ||
+            walletPickerActive ||
+            pendingImport != null ||
+            viewingDoc != null ||
+            editingDoc != null ||
+            deletingDoc != null
+        )
+    LaunchedEffect(shouldHideNav) {
+        onBottomNavVisibilityChange(!shouldHideNav)
+    }
+    DisposableEffect(Unit) {
+        onDispose {
+            onBottomNavVisibilityChange(true)
+        }
+    }
 
     // Enforce FLAG_SECURE while the Wallet screen is visible; restore prior setting on exit.
     DisposableEffect(activity, uiState.screenshotProtectionEnabled) {
@@ -184,6 +212,7 @@ fun StudentWalletScreen(
     val openDocumentLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
+        walletPickerActive = false
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
             bannerError = null
@@ -541,7 +570,14 @@ fun StudentWalletScreen(
                     CircularProgressIndicator(color = palette.green)
                 }
             } else {
+                val walletAnimEase = remember { CubicBezierEasing(0.22f, 1f, 0.36f, 1f) }
+                val listBottomPad by animateDpAsState(
+                    targetValue = if (bottomNavVisible) 174.dp else 96.dp,
+                    animationSpec = tween(durationMillis = 300, easing = walletAnimEase),
+                    label = "wallet_list_bottom_pad"
+                )
                 LazyColumn(
+                    state = listState,
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f),
@@ -549,7 +585,7 @@ fun StudentWalletScreen(
                         start = 16.dp,
                         end = 16.dp,
                         top = 6.dp,
-                        bottom = 96.dp
+                        bottom = listBottomPad
                     ),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
@@ -598,7 +634,10 @@ fun StudentWalletScreen(
                         item(key = "empty_state") {
                             WalletEmptyState(
                                 hasAnyDocs = documents.isNotEmpty(),
-                                onAddClick = { openDocumentLauncher.launch(arrayOf("application/pdf", "image/*")) }
+                                onAddClick = {
+                                    walletPickerActive = true
+                                    openDocumentLauncher.launch(arrayOf("application/pdf", "image/*"))
+                                }
                             )
                         }
                     } else {
@@ -629,15 +668,23 @@ fun StudentWalletScreen(
             }
         }
 
-        // Bottom-end Floating Add button
+        // Bottom-end Floating Add button (glides smoothly above/below floating bottom nav)
+        val fabBottomPad by animateDpAsState(
+            targetValue = if (bottomNavVisible) 98.dp else 20.dp,
+            animationSpec = tween(durationMillis = 300, easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)),
+            label = "wallet_fab_bottom_pad"
+        )
         FloatingActionButton(
-            onClick = { openDocumentLauncher.launch(arrayOf("application/pdf", "image/*")) },
+            onClick = {
+                walletPickerActive = true
+                openDocumentLauncher.launch(arrayOf("application/pdf", "image/*"))
+            },
             containerColor = palette.green,
             contentColor = Color.White,
             shape = RoundedCornerShape(18.dp),
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .padding(20.dp)
+                .padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = fabBottomPad)
         ) {
             Icon(
                 imageVector = Icons.Rounded.Add,

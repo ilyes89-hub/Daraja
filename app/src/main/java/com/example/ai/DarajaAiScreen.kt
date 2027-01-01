@@ -15,6 +15,7 @@ import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
@@ -38,9 +39,12 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -147,13 +151,18 @@ fun DarajaAiScreen(
     uiState: DarajaUiState,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
-    toolCallbacks: DarajaAiToolCallbacks = DarajaAiToolCallbacks()
+    toolCallbacks: DarajaAiToolCallbacks = DarajaAiToolCallbacks(),
+    bottomNavVisible: Boolean = true,
+    onBottomNavVisibilityChange: (Boolean) -> Unit = {}
 ) {
     val context = LocalContext.current
     val palette = LocalDarajaPalette.current
     val appLang = LocalAppLanguage.current
     val scope = rememberCoroutineScope()
+    val density = LocalDensity.current
     val encryptedCache = remember(context) { EncryptedAcademicCache(context) }
+    var composerFocused by remember { mutableStateOf(false) }
+    var chatInteracted by remember { mutableStateOf(false) }
 
     var prefs by remember { mutableStateOf(DarajaAiStore.loadPreferences(context)) }
     var threads by remember { mutableStateOf(DarajaAiStore.loadThreads(context)) }
@@ -218,6 +227,28 @@ fun DarajaAiScreen(
     }
     val messages = activeThread?.messages.orEmpty()
     val isStreaming = activeStreamJob?.isActive == true || messages.any { it.isStreaming }
+    val isImeVisible = WindowInsets.ime.getBottom(density) > 0
+    val chatAtTop = messages.isEmpty() ||
+        (listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset <= 12)
+    val shouldHideNav = isImeVisible ||
+        composerFocused ||
+        isStreaming ||
+        listState.isScrollInProgress ||
+        (chatInteracted && !chatAtTop) ||
+        (chatInteracted && messages.isNotEmpty())
+    LaunchedEffect(shouldHideNav) {
+        onBottomNavVisibilityChange(!shouldHideNav)
+    }
+    LaunchedEffect(messages.isEmpty(), isImeVisible, composerFocused) {
+        if (messages.isEmpty() && !isImeVisible && !composerFocused) {
+            chatInteracted = false
+        }
+    }
+    DisposableEffect(Unit) {
+        onDispose {
+            onBottomNavVisibilityChange(true)
+        }
+    }
 
     val academicContext = remember(
         uiState.selectedEnrollment,
@@ -851,6 +882,7 @@ fun DarajaAiScreen(
     fun sendPrompt(promptText: String, retryReplaceAssistantId: String? = null) {
         val cleanPrompt = promptText.trim()
         if (cleanPrompt.isEmpty() || isStreaming) return
+        chatInteracted = true
 
         // Phase D: Vision / OCR Smart Schedule Builder intent interception
         if (retryReplaceAssistantId == null) {
@@ -1942,6 +1974,10 @@ fun DarajaAiScreen(
                                 ),
                                 modifier = Modifier
                                     .weight(1f)
+                                    .onFocusChanged { state ->
+                                        composerFocused = state.isFocused
+                                        if (state.isFocused) chatInteracted = true
+                                    }
                                     .testTag("ai_composer_input")
                             )
                         }
@@ -1991,6 +2027,13 @@ fun DarajaAiScreen(
                             }
                         }
                     }
+
+                    val composerNavClearance by animateDpAsState(
+                        targetValue = if (bottomNavVisible && !isImeVisible) 90.dp else 0.dp,
+                        animationSpec = tween(durationMillis = 300, easing = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)),
+                        label = "ai_composer_nav_clearance"
+                    )
+                    Spacer(modifier = Modifier.height(composerNavClearance))
                 }
             }
         }
