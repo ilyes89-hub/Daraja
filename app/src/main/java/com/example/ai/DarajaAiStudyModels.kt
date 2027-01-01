@@ -273,7 +273,7 @@ internal fun parseQuizQuestionsFromAi(raw: String, maxPageNumber: Int? = null): 
                 )
             )
         }
-        out.take(12)
+        out.take(20)
     }.getOrDefault(emptyList())
 }
 

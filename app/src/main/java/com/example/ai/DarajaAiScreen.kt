@@ -176,6 +176,7 @@ fun DarajaAiScreen(
     var studyData by remember { mutableStateOf(DarajaAiStudyStore.load(context)) }
     var showQuizDialog by remember { mutableStateOf(false) }
     var showFlashcardsDialog by remember { mutableStateOf(false) }
+    var showToolsDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(attachedImage?.id) {
         val prev = attachedImageThumb
@@ -388,9 +389,172 @@ fun DarajaAiScreen(
         }
     }
 
+    fun generateInlineQuiz(
+        intent: DarajaAiQuizIntent,
+        userDisplayText: String? = null,
+        retryReplaceAssistantId: String? = null
+    ) {
+        if (isStreaming) return
+        val now = System.currentTimeMillis()
+        val currentThread = threads.firstOrNull { it.id == activeThreadId } ?: createNewThread(appLang).also {
+            activeThreadId = it.id
+            threads = listOf(it) + threads
+        }
+        val attachedDocSnapshot = currentThread.attachedDocId?.let { id ->
+            savedDocs.firstOrNull { it.id == id }
+        }
+        val assistantId = UUID.randomUUID().toString()
+        val displayPrompt = userDisplayText?.trim()?.takeIf { it.isNotEmpty() } ?: when (appLang) {
+            AppLanguage.ARABIC -> "أنشئ ${intent.mode.label(appLang)} (${intent.count} أسئلة • ${intent.difficulty.label(appLang)}) — ${intent.topic}"
+            AppLanguage.FRENCH -> "Génère un ${intent.mode.label(appLang)} (${intent.count} questions • ${intent.difficulty.label(appLang)}) — ${intent.topic}"
+            AppLanguage.ENGLISH -> "Generate a ${intent.mode.label(appLang)} (${intent.count} questions • ${intent.difficulty.label(appLang)}) — ${intent.topic}"
+        }
+
+        val baseMessages: List<DarajaAiMessage>
+        val updatedTitle: String
+        if (retryReplaceAssistantId != null) {
+            val cleaned = currentThread.messages.filterNot { it.id == retryReplaceAssistantId }
+            baseMessages = cleaned + DarajaAiMessage(
+                id = assistantId,
+                role = DarajaAiRole.ASSISTANT,
+                content = "",
+                createdAtMs = now,
+                isStreaming = true,
+                quizMode = intent.mode.code,
+                quizDifficulty = intent.difficulty.code
+            )
+            updatedTitle = currentThread.title.ifBlank { displayPrompt.take(40) }
+        } else {
+            val userMsg = DarajaAiMessage(
+                role = DarajaAiRole.USER,
+                content = displayPrompt,
+                createdAtMs = now
+            )
+            baseMessages = currentThread.messages + userMsg + DarajaAiMessage(
+                id = assistantId,
+                role = DarajaAiRole.ASSISTANT,
+                content = "",
+                createdAtMs = now,
+                isStreaming = true,
+                quizMode = intent.mode.code,
+                quizDifficulty = intent.difficulty.code
+            )
+            updatedTitle = if (currentThread.messages.isEmpty()) displayPrompt.take(40) else currentThread.title
+            composerText = ""
+        }
+
+        val targetThreadId = currentThread.id
+        persistThreads(
+            threads.map { t ->
+                if (t.id == targetThreadId) t.copy(title = updatedTitle, updatedAtMs = now, messages = baseMessages) else t
+            }
+        )
+
+        val prompt = buildPhaseBQuizPrompt(
+            intent = intent,
+            doc = attachedDocSnapshot,
+            language = prefs.language
+        )
+        val docBlock = if (attachedDocSnapshot != null && !attachedDocSnapshot.isScannedOrUnreadable) {
+            val chunks = DarajaAiRag.retrieveRelevantChunks(
+                attachedDocSnapshot,
+                "quiz qcm summary overview ${intent.topic}"
+            )
+            if (chunks.isNotEmpty()) {
+                DarajaAiRag.buildGroundedDocumentBlock(attachedDocSnapshot, chunks, prefs.language)
+            } else ""
+        } else ""
+
+        val byokKey = if (prefs.transportMode == DarajaAiTransportMode.BYOK) {
+            encryptedCache.getAiByokApiKey()
+        } else null
+
+        activeStreamJob = scope.launch {
+            var createdSessionId: String? = null
+            var errorResult: DarajaAiError? = null
+            var fallbackNotice = ""
+            try {
+                val res = DarajaAiTransport.collectCompletion(
+                    context = context,
+                    messages = listOf(DarajaAiMessage(role = DarajaAiRole.USER, content = prompt)),
+                    academicContext = academicContext,
+                    preferences = prefs,
+                    byokApiKey = byokKey,
+                    maxTokens = DarajaAiTransport.DEFAULT_MAX_TOKENS,
+                    documentContext = docBlock
+                )
+                res.fold(
+                    onSuccess = { raw ->
+                        val parsed = parseQuizQuestionsFromAi(
+                            raw = raw,
+                            maxPageNumber = attachedDocSnapshot?.pageCount?.coerceAtLeast(1)
+                        )
+                        if (parsed.isEmpty()) {
+                            errorResult = DarajaAiError.ServerError(
+                                detail = when (appLang) {
+                                    AppLanguage.ARABIC -> "تعذر قراءة أسئلة الكويز — أعد المحاولة"
+                                    AppLanguage.FRENCH -> "Impossible d'analyser le quiz — réessayez"
+                                    AppLanguage.ENGLISH -> "Could not parse quiz JSON — please retry"
+                                }
+                            )
+                        } else {
+                            val session = DarajaQuizSession(
+                                title = intent.topic.ifBlank {
+                                    attachedDocSnapshot?.title ?: intent.mode.label(appLang)
+                                }.take(56),
+                                sourceDocId = attachedDocSnapshot?.id,
+                                sourceDocTitle = attachedDocSnapshot?.title,
+                                questions = parsed
+                            )
+                            studyData = DarajaAiStudyStore.upsertQuiz(context, session)
+                            createdSessionId = session.id
+                            fallbackNotice = ""
+                        }
+                    },
+                    onFailure = { err ->
+                        errorResult = (err as? DarajaAiTransportException)?.aiError
+                            ?: DarajaAiError.ServerError(detail = err.message)
+                    }
+                )
+            } finally {
+                val finalized = threads.map { t ->
+                    if (t.id != targetThreadId) t
+                    else t.copy(
+                        updatedAtMs = System.currentTimeMillis(),
+                        messages = t.messages.map { m ->
+                            if (m.id == assistantId) {
+                                m.copy(
+                                    content = fallbackNotice,
+                                    isStreaming = false,
+                                    error = errorResult,
+                                    quizSessionId = createdSessionId,
+                                    quizMode = intent.mode.code,
+                                    quizDifficulty = intent.difficulty.code
+                                )
+                            } else m
+                        }
+                    )
+                }
+                persistThreads(finalized)
+                activeStreamJob = null
+            }
+        }
+    }
+
     fun sendPrompt(promptText: String, retryReplaceAssistantId: String? = null) {
         val cleanPrompt = promptText.trim()
         if (cleanPrompt.isEmpty() || isStreaming) return
+
+        // Natural-language Quiz/QCM intent routing when no image is attached
+        if (retryReplaceAssistantId == null && attachedImage == null) {
+            val activeDocTitle = (threads.firstOrNull { it.id == activeThreadId }?.attachedDocId)
+                ?.let { id -> savedDocs.firstOrNull { it.id == id }?.title }
+            val detectedQuiz = detectQuizIntent(cleanPrompt, activeDocTitle, prefs.language)
+            if (detectedQuiz != null) {
+                generateInlineQuiz(detectedQuiz, userDisplayText = cleanPrompt)
+                return
+            }
+        }
 
         val now = System.currentTimeMillis()
         val currentThread = threads.firstOrNull { it.id == activeThreadId } ?: createNewThread(appLang).also {
@@ -567,6 +731,7 @@ fun DarajaAiScreen(
 
     BackHandler {
         when {
+            showToolsDialog -> showToolsDialog = false
             showQuizDialog -> showQuizDialog = false
             showFlashcardsDialog -> showFlashcardsDialog = false
             previewTarget != null -> previewTarget = null
@@ -933,27 +1098,56 @@ fun DarajaAiScreen(
                                     if (idx > 0) messages.subList(0, idx).lastOrNull { it.role == DarajaAiRole.USER }?.content
                                     else null
                                 }
-                                AssistantMessageBubble(
-                                    message = msg,
-                                    appLang = appLang,
-                                    fallbackLanguage = prefs.language,
-                                    canRegenerate = !isStreaming && !previousUserText.isNullOrBlank(),
-                                    onCopy = {
-                                        copyToClipboard(context, msg.content, appLang)
-                                    },
-                                    onShare = {
-                                        shareAiResponse(context, msg.content, appLang)
-                                    },
-                                    onRetry = {
-                                        if (!previousUserText.isNullOrBlank()) {
-                                            sendPrompt(previousUserText, retryReplaceAssistantId = msg.id)
+                                val linkedQuiz = msg.quizSessionId?.let { qId ->
+                                    studyData.quizzes.firstOrNull { it.id == qId }
+                                }
+                                if (linkedQuiz != null && !msg.isStreaming) {
+                                    DarajaAiInlineQuizCard(
+                                        session = linkedQuiz,
+                                        initialMode = QuizPlayMode.fromCode(msg.quizMode),
+                                        difficulty = QuizDifficulty.fromCode(msg.quizDifficulty),
+                                        appLang = appLang,
+                                        fallbackLanguage = prefs.language,
+                                        onScoreRecorded = { updated ->
+                                            studyData = DarajaAiStudyStore.upsertQuiz(context, updated)
+                                        },
+                                        onCitationClick = { pageNum, srcName ->
+                                            openCitationPage(pageNum, srcName)
                                         }
-                                    },
-                                    onOpenSettings = { showSettingsDialog = true },
-                                    onCitationClick = { pageNum, srcName ->
-                                        openCitationPage(pageNum, srcName)
-                                    }
-                                )
+                                    )
+                                } else {
+                                    AssistantMessageBubble(
+                                        message = msg,
+                                        appLang = appLang,
+                                        fallbackLanguage = prefs.language,
+                                        canRegenerate = !isStreaming && !previousUserText.isNullOrBlank(),
+                                        onCopy = {
+                                            copyToClipboard(context, msg.content, appLang)
+                                        },
+                                        onShare = {
+                                            shareAiResponse(context, msg.content, appLang)
+                                        },
+                                        onRetry = {
+                                            if (!previousUserText.isNullOrBlank()) {
+                                                if (msg.quizMode != null) {
+                                                    val retryIntent = DarajaAiQuizIntent(
+                                                        count = 5,
+                                                        difficulty = QuizDifficulty.fromCode(msg.quizDifficulty),
+                                                        topic = activeDoc?.title ?: previousUserText.take(60),
+                                                        mode = QuizPlayMode.fromCode(msg.quizMode)
+                                                    )
+                                                    generateInlineQuiz(retryIntent, retryReplaceAssistantId = msg.id)
+                                                } else {
+                                                    sendPrompt(previousUserText, retryReplaceAssistantId = msg.id)
+                                                }
+                                            }
+                                        },
+                                        onOpenSettings = { showSettingsDialog = true },
+                                        onCitationClick = { pageNum, srcName ->
+                                            openCitationPage(pageNum, srcName)
+                                        }
+                                    )
+                                }
                             }
                         }
                     }
@@ -1305,7 +1499,7 @@ fun DarajaAiScreen(
                         verticalAlignment = Alignment.Bottom,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        // Compact Study Docs / Attach PDF Button
+                        // Sleek "+" Quick Study Tools Button (Quiz, QCM, Test Me, Practice, Flashcards, PDF/Image)
                         Box(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier
@@ -1319,9 +1513,9 @@ fun DarajaAiScreen(
                                 )
                                 .darajaTactile(
                                     enabled = !isImportingDoc,
-                                    onClick = { showDocsDialog = true }
+                                    onClick = { showToolsDialog = true }
                                 )
-                                .testTag("ai_attach_doc_button")
+                                .testTag("ai_composer_tools_button")
                         ) {
                             if (isImportingDoc) {
                                 CircularProgressIndicator(
@@ -1331,10 +1525,10 @@ fun DarajaAiScreen(
                                 )
                             } else {
                                 Icon(
-                                    imageVector = Icons.Rounded.AttachFile,
+                                    imageVector = Icons.Rounded.Add,
                                     contentDescription = null,
                                     tint = if (activeDoc != null) palette.green else palette.ink,
-                                    modifier = Modifier.size(20.dp)
+                                    modifier = Modifier.size(22.dp)
                                 )
                             }
                         }
@@ -1440,6 +1634,45 @@ fun DarajaAiScreen(
                 }
             }
         }
+    }
+
+    if (showToolsDialog) {
+        DarajaAiComposerToolsDialog(
+            appLang = appLang,
+            activeDocTitle = activeDoc?.takeIf { !it.isScannedOrUnreadable }?.title,
+            dueFlashcardsCount = totalDueCards,
+            onDismiss = { showToolsDialog = false },
+            onLaunchInlineQuiz = { count, difficulty, mode, label ->
+                showToolsDialog = false
+                val topic = activeDoc?.takeIf { !it.isScannedOrUnreadable }?.title
+                    ?: composerText.trim().takeIf { it.length >= 3 }
+                    ?: when (appLang) {
+                        AppLanguage.ARABIC -> "مراجعة $label"
+                        AppLanguage.FRENCH -> "$label de révision"
+                        AppLanguage.ENGLISH -> "Study $label"
+                    }
+                generateInlineQuiz(
+                    intent = DarajaAiQuizIntent(
+                        count = count,
+                        difficulty = difficulty,
+                        topic = topic,
+                        mode = mode
+                    )
+                )
+            },
+            onOpenFlashcards = {
+                showToolsDialog = false
+                showFlashcardsDialog = true
+            },
+            onOpenDocs = {
+                showToolsDialog = false
+                showDocsDialog = true
+            },
+            onOpenPasteText = {
+                showToolsDialog = false
+                showPasteTextDialog = true
+            }
+        )
     }
 
     if (showDocsDialog) {

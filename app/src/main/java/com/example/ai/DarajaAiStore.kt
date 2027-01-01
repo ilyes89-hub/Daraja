@@ -153,7 +153,10 @@ object DarajaAiStore {
                             createdAtMs = mCreatedAt,
                             citations = citations,
                             isStreaming = false,
-                            error = err
+                            error = err,
+                            quizSessionId = mObj.optString("quizSessionId", "").takeIf { it.isNotBlank() },
+                            quizMode = mObj.optString("quizMode", "").takeIf { it.isNotBlank() },
+                            quizDifficulty = mObj.optString("quizDifficulty", "").takeIf { it.isNotBlank() }
                         )
                     )
                 }
@@ -187,6 +190,9 @@ object DarajaAiStore {
                     put("role", msg.role.wireRole)
                     put("content", msg.content)
                     put("createdAtMs", msg.createdAtMs)
+                    if (!msg.quizSessionId.isNullOrBlank()) put("quizSessionId", msg.quizSessionId)
+                    if (!msg.quizMode.isNullOrBlank()) put("quizMode", msg.quizMode)
+                    if (!msg.quizDifficulty.isNullOrBlank()) put("quizDifficulty", msg.quizDifficulty)
                     if (msg.citations.isNotEmpty()) {
                         val cArr = JSONArray()
                         for (c in msg.citations) {

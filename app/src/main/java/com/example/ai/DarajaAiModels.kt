@@ -101,7 +101,10 @@ data class DarajaAiMessage(
     val createdAtMs: Long = System.currentTimeMillis(),
     val citations: List<DarajaAiCitation> = emptyList(),
     val isStreaming: Boolean = false,
-    val error: DarajaAiError? = null
+    val error: DarajaAiError? = null,
+    val quizSessionId: String? = null,
+    val quizMode: String? = null,
+    val quizDifficulty: String? = null
 )
 
 enum class DarajaAiDocType(val code: String) {
