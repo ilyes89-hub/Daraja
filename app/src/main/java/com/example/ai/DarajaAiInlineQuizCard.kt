@@ -30,6 +30,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.List
 import androidx.compose.material.icons.rounded.AttachFile
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Cancel
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
@@ -88,7 +89,8 @@ internal fun DarajaAiComposerToolsDialog(
     onLaunchInlineQuiz: (count: Int, difficulty: QuizDifficulty, mode: QuizPlayMode, label: String) -> Unit,
     onOpenFlashcards: () -> Unit,
     onOpenDocs: () -> Unit,
-    onOpenPasteText: () -> Unit
+    onOpenPasteText: () -> Unit,
+    onExtractScheduleFromImage: () -> Unit = {}
 ) {
     val palette = LocalDarajaPalette.current
     var selectedCount by remember { mutableIntStateOf(5) }
@@ -302,6 +304,22 @@ internal fun DarajaAiComposerToolsDialog(
                     },
                     onClick = onOpenFlashcards,
                     testTag = "ai_tool_flashcards"
+                )
+
+                ToolOptionRow(
+                    icon = Icons.Rounded.CalendarMonth,
+                    title = when (appLang) {
+                        AppLanguage.ARABIC -> "استخراج جدول من صورة"
+                        AppLanguage.FRENCH -> "Extraire emploi du temps"
+                        AppLanguage.ENGLISH -> "Extract Schedule from Image"
+                    },
+                    subtitle = when (appLang) {
+                        AppLanguage.ARABIC -> "حوّل صورة التوقيت لجدول قابل للتعديل والتذكير"
+                        AppLanguage.FRENCH -> "Convertir une photo en planning avec rappels"
+                        AppLanguage.ENGLISH -> "Turn a timetable photo into editable sessions"
+                    },
+                    onClick = onExtractScheduleFromImage,
+                    testTag = "ai_tool_extract_schedule"
                 )
 
                 Row(

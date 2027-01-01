@@ -40,6 +40,7 @@ data class LocalGpaInput(
 data class DarajaAiToolCallbacks(
     val onNavigate: (DarajaSubScreen) -> Unit = {},
     val onSaveTimetableEntry: (CustomTimetableEntry) -> Unit = {},
+    val onReplaceTimetableEntries: (List<CustomTimetableEntry>) -> Unit = {},
     val onCancelReminder: (entryId: String) -> Unit = {},
     val onSetMealAutoBookEnabled: (Boolean) -> Unit = {}
 )

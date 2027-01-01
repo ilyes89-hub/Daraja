@@ -759,6 +759,7 @@ fun DarajaRootApp(
                     toolCallbacks = com.example.ai.DarajaAiToolCallbacks(
                         onNavigate = { target -> viewModel.openSubScreen(target) },
                         onSaveTimetableEntry = { entry -> viewModel.saveCustomTimetableEntry(entry) },
+                        onReplaceTimetableEntries = { entries -> viewModel.replaceCustomTimetableEntries(entries) },
                         onCancelReminder = { entryId -> viewModel.deleteCustomTimetableEntry(entryId) },
                         onSetMealAutoBookEnabled = { enabled ->
                             viewModel.updateMealAutoBookConfig(

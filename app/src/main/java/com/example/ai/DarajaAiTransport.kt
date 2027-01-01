@@ -106,7 +106,10 @@ object DarajaAiTransport {
         preferences: DarajaAiPreferences,
         byokApiKey: String? = null,
         maxTokens: Int = DEFAULT_MAX_TOKENS,
-        documentContext: String = ""
+        documentContext: String = "",
+        image: DarajaAiImagePayload? = null,
+        temperature: Double = DEFAULT_TEMPERATURE,
+        topP: Double = DEFAULT_TOP_P
     ): Result<String> {
         val buffer = StringBuilder()
         var streamError: DarajaAiError? = null
@@ -117,7 +120,10 @@ object DarajaAiTransport {
             preferences = preferences,
             byokApiKey = byokApiKey,
             maxTokens = maxTokens,
-            documentContext = documentContext
+            image = image,
+            documentContext = documentContext,
+            temperature = temperature,
+            topP = topP
         ).collect { event ->
             when (event) {
                 is DarajaAiStreamEvent.Delta -> buffer.append(event.text)

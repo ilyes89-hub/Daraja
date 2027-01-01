@@ -129,6 +129,8 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.i18n.AppLanguage
 import com.example.security.EncryptedAcademicCache
+import com.example.timetable.ClassReminderScheduler
+import com.example.timetable.CustomTimetableStore
 import com.example.ui.components.DarajaGlassCard
 import com.example.ui.components.darajaTactile
 import com.example.ui.components.rememberReducedMotion
@@ -178,6 +180,15 @@ fun DarajaAiScreen(
     var showQuizDialog by remember { mutableStateOf(false) }
     var showFlashcardsDialog by remember { mutableStateOf(false) }
     var showToolsDialog by remember { mutableStateOf(false) }
+    // Phase D: Vision & OCR Smart Schedule Builder state
+    var pendingScheduleExtractAfterPick by remember { mutableStateOf(false) }
+    var showScheduleDialog by remember { mutableStateOf(false) }
+    var scheduleDraftEntries by remember { mutableStateOf<List<DraftScheduleEntry>>(emptyList()) }
+    var scheduleIsExtracting by remember { mutableStateOf(false) }
+    var scheduleErrorNotice by remember { mutableStateOf<String?>(null) }
+    var scheduleNeedsTextFallback by remember { mutableStateOf(false) }
+    var scheduleSourceImage by remember { mutableStateOf<DarajaAiImageAttachment?>(null) }
+    var scheduleRawOcrText by remember { mutableStateOf("") }
 
     LaunchedEffect(attachedImage?.id) {
         val prev = attachedImageThumb
@@ -276,9 +287,209 @@ fun DarajaAiScreen(
         }
     }
 
+    fun extractScheduleFromImage(img: DarajaAiImageAttachment) {
+        scheduleSourceImage = img
+        scheduleDraftEntries = emptyList()
+        scheduleErrorNotice = null
+        scheduleNeedsTextFallback = false
+        scheduleIsExtracting = true
+        showScheduleDialog = true
+        val byokKey = if (prefs.transportMode == DarajaAiTransportMode.BYOK) {
+            encryptedCache.getAiByokApiKey()
+        } else null
+
+        scope.launch {
+            try {
+                val payload = DarajaAiImageProcessor.loadImagePayload(context, img)
+                if (payload == null) {
+                    scheduleNeedsTextFallback = true
+                    scheduleErrorNotice = when (appLang) {
+                        AppLanguage.ARABIC -> "تعذر تحميل ملف الصورة للتحليل. يمكنك لصق نص الجدول بدلاً من ذلك."
+                        AppLanguage.FRENCH -> "Impossible de charger l'image. Vous pouvez coller le texte du planning."
+                        AppLanguage.ENGLISH -> "Could not load the image payload. You can paste timetable text instead."
+                    }
+                    return@launch
+                }
+                val prompt = DarajaAiScheduleBuilder.buildScheduleExtractionPrompt(prefs.language)
+                val res = DarajaAiTransport.collectCompletion(
+                    context = context,
+                    messages = listOf(DarajaAiMessage(role = DarajaAiRole.USER, content = prompt)),
+                    academicContext = "",
+                    preferences = prefs,
+                    byokApiKey = byokKey,
+                    maxTokens = DarajaAiScheduleBuilder.EXTRACTION_MAX_TOKENS,
+                    image = payload,
+                    temperature = 0.15,
+                    topP = 0.90
+                )
+                res.fold(
+                    onSuccess = { raw ->
+                        val parsed = DarajaAiScheduleBuilder.parseDraftScheduleEntries(raw)
+                        if (parsed.isEmpty()) {
+                            scheduleNeedsTextFallback = true
+                            scheduleErrorNotice = when (appLang) {
+                                AppLanguage.ARABIC -> "لم يتم العثور على حصص واضحة في الصورة. تأكد من وضوح الصورة أو الصق نص الجدول."
+                                AppLanguage.FRENCH -> "Aucune séance lisible détectée. Essayez une photo plus nette ou collez le texte."
+                                AppLanguage.ENGLISH -> "No readable timetable sessions were found. Try a clearer photo or paste the text."
+                            }
+                        } else {
+                            scheduleDraftEntries = parsed
+                            scheduleErrorNotice = null
+                        }
+                    },
+                    onFailure = { err ->
+                        val aiErr = (err as? DarajaAiTransportException)?.aiError
+                        scheduleNeedsTextFallback = true
+                        scheduleErrorNotice = if (aiErr == DarajaAiError.ImageUnsupported) {
+                            when (appLang) {
+                                AppLanguage.ARABIC -> "الوضع الحالي (Proxy) لا يدعم قراءة الصور مباشرة. يمكنك تفعيل مفتاح Gemini (BYOK) لقراءة الصور تلقائياً، أو نسخ نص الجدول (مثلاً عبر عدسة Google) ولصقه أدناه."
+                                AppLanguage.FRENCH -> "Le mode Proxy actuel ne lit pas directement les images. Utilisez une clé Gemini (BYOK) pour la vision directe, ou collez le texte copié depuis la photo (ex. Google Lens) ci-dessous."
+                                AppLanguage.ENGLISH -> "The current Proxy mode does not read images directly. Switch to BYOK Gemini Vision, or copy the text from your photo (e.g. Google Lens) and paste it below."
+                            }
+                        } else {
+                            aiErr?.localizedMessage(appLang) ?: (err.message ?: when (appLang) {
+                                AppLanguage.ARABIC -> "تعذر تحليل صورة الجدول."
+                                AppLanguage.FRENCH -> "Échec de l'analyse de l'image."
+                                AppLanguage.ENGLISH -> "Failed to analyze timetable image."
+                            })
+                        }
+                    }
+                )
+            } finally {
+                scheduleIsExtracting = false
+            }
+        }
+    }
+
+    fun extractScheduleFromText(rawText: String) {
+        val clean = rawText.trim()
+        if (clean.length < 5) return
+        scheduleRawOcrText = clean
+        scheduleErrorNotice = null
+        scheduleIsExtracting = true
+        showScheduleDialog = true
+        val byokKey = if (prefs.transportMode == DarajaAiTransportMode.BYOK) {
+            encryptedCache.getAiByokApiKey()
+        } else null
+
+        scope.launch {
+            try {
+                val prompt = DarajaAiScheduleBuilder.buildScheduleExtractionPrompt(
+                    language = prefs.language,
+                    ocrTextOrNull = clean
+                )
+                val res = DarajaAiTransport.collectCompletion(
+                    context = context,
+                    messages = listOf(DarajaAiMessage(role = DarajaAiRole.USER, content = prompt)),
+                    academicContext = "",
+                    preferences = prefs,
+                    byokApiKey = byokKey,
+                    maxTokens = DarajaAiScheduleBuilder.EXTRACTION_MAX_TOKENS,
+                    temperature = 0.15,
+                    topP = 0.90
+                )
+                res.fold(
+                    onSuccess = { raw ->
+                        val parsed = DarajaAiScheduleBuilder.parseDraftScheduleEntries(raw)
+                        if (parsed.isEmpty()) {
+                            scheduleNeedsTextFallback = true
+                            scheduleErrorNotice = when (appLang) {
+                                AppLanguage.ARABIC -> "لم يتم العثور على حصص صالحة في النص. أضف اليوم والوقت (مثال: الأحد 08:30-10:00)."
+                                AppLanguage.FRENCH -> "Aucune séance valide trouvée dans le texte. Précisez le jour et l'heure (ex. Dimanche 08:30-10:00)."
+                                AppLanguage.ENGLISH -> "No valid sessions found in the text. Include day and time (e.g. Sunday 08:30-10:00)."
+                            }
+                        } else {
+                            scheduleDraftEntries = parsed
+                            scheduleNeedsTextFallback = false
+                            scheduleErrorNotice = null
+                        }
+                    },
+                    onFailure = { err ->
+                        val aiErr = (err as? DarajaAiTransportException)?.aiError
+                        scheduleNeedsTextFallback = true
+                        scheduleErrorNotice = aiErr?.localizedMessage(appLang) ?: (err.message ?: "Extraction failed")
+                    }
+                )
+            } finally {
+                scheduleIsExtracting = false
+            }
+        }
+    }
+
+    fun commitExtractedSchedule(drafts: List<DraftScheduleEntry>, mode: ScheduleSaveMode) {
+        val customEntries = drafts.map { it.toCustomEntry() }
+        if (customEntries.isEmpty()) return
+        var scheduledReminders = 0
+        runCatching {
+            if (mode == ScheduleSaveMode.REPLACE) {
+                toolCallbacks.onReplaceTimetableEntries(customEntries)
+                customEntries.forEach { entry ->
+                    if (entry.reminderEnabled) {
+                        ClassReminderScheduler.schedule(context, entry)
+                        scheduledReminders++
+                    }
+                }
+            } else {
+                customEntries.forEach { entry ->
+                    toolCallbacks.onSaveTimetableEntry(entry)
+                    if (entry.reminderEnabled) scheduledReminders++
+                }
+            }
+        }.onSuccess {
+            val summary = when (appLang) {
+                AppLanguage.ARABIC -> if (mode == ScheduleSaveMode.REPLACE) {
+                    "تم استبدال الجدول وحفظ ${customEntries.size} حصة وتفعيل $scheduledReminders تذكير."
+                } else {
+                    "تمت إضافة ${customEntries.size} حصة للجدول وتفعيل $scheduledReminders تذكير."
+                }
+                AppLanguage.FRENCH -> if (mode == ScheduleSaveMode.REPLACE) {
+                    "Emploi du temps remplacé : ${customEntries.size} séance(s) enregistrée(s), $scheduledReminders rappel(s) planifié(s)."
+                } else {
+                    "${customEntries.size} séance(s) ajoutée(s), $scheduledReminders rappel(s) planifié(s)."
+                }
+                AppLanguage.ENGLISH -> if (mode == ScheduleSaveMode.REPLACE) {
+                    "Timetable replaced: ${customEntries.size} entries saved, $scheduledReminders reminders scheduled."
+                } else {
+                    "${customEntries.size} entries saved, $scheduledReminders reminders scheduled."
+                }
+            }
+            Toast.makeText(context, summary, Toast.LENGTH_LONG).show()
+            val targetId = activeThreadId
+            val now = System.currentTimeMillis()
+            val confirmMsg = DarajaAiMessage(
+                role = DarajaAiRole.ASSISTANT,
+                content = summary,
+                createdAtMs = now
+            )
+            persistThreads(
+                threads.map { t ->
+                    if (t.id == targetId) {
+                        t.copy(updatedAtMs = now, messages = t.messages + confirmMsg)
+                    } else t
+                }
+            )
+            showScheduleDialog = false
+            scheduleDraftEntries = emptyList()
+            scheduleRawOcrText = ""
+            scheduleErrorNotice = null
+            scheduleNeedsTextFallback = false
+            scheduleSourceImage = null
+        }.onFailure { err ->
+            val failText = err.message ?: when (appLang) {
+                AppLanguage.ARABIC -> "تعذر حفظ الجدول."
+                AppLanguage.FRENCH -> "Impossible d'enregistrer l'emploi du temps."
+                AppLanguage.ENGLISH -> "Failed to save schedule."
+            }
+            scheduleErrorNotice = failText
+            Toast.makeText(context, failText, Toast.LENGTH_LONG).show()
+        }
+    }
+
     val openDocLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
+        val shouldExtractSchedule = pendingScheduleExtractAfterPick
+        pendingScheduleExtractAfterPick = false
         if (uri == null || isImportingDoc) return@rememberLauncherForActivityResult
         isImportingDoc = true
         scope.launch {
@@ -290,12 +501,16 @@ fun DarajaAiScreen(
                         clearAttachedImage()
                         attachedImage = img
                         showDocsDialog = false
-                        val msg = when (appLang) {
-                            AppLanguage.ARABIC -> "تم إرفاق الصورة وجاهزة للتحليل أو استخراج النص."
-                            AppLanguage.FRENCH -> "Image jointe et prête pour l'analyse."
-                            AppLanguage.ENGLISH -> "Image attached and ready to analyze."
+                        if (shouldExtractSchedule) {
+                            extractScheduleFromImage(img)
+                        } else {
+                            val msg = when (appLang) {
+                                AppLanguage.ARABIC -> "تم إرفاق الصورة وجاهزة للتحليل أو استخراج النص."
+                                AppLanguage.FRENCH -> "Image jointe et prête pour l'analyse."
+                                AppLanguage.ENGLISH -> "Image attached and ready to analyze."
+                            }
+                            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
                         }
-                        Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
                     } else {
                         val msg = when (appLang) {
                             AppLanguage.ARABIC -> "تعذر قراءة أو ضغط الصورة المختارة."
@@ -636,6 +851,21 @@ fun DarajaAiScreen(
     fun sendPrompt(promptText: String, retryReplaceAssistantId: String? = null) {
         val cleanPrompt = promptText.trim()
         if (cleanPrompt.isEmpty() || isStreaming) return
+
+        // Phase D: Vision / OCR Smart Schedule Builder intent interception
+        if (retryReplaceAssistantId == null) {
+            val currentImg = attachedImage
+            if (DarajaAiScheduleBuilder.detectScheduleBuildIntent(cleanPrompt, currentImg != null)) {
+                composerText = ""
+                if (currentImg != null) {
+                    extractScheduleFromImage(currentImg)
+                } else {
+                    pendingScheduleExtractAfterPick = true
+                    openDocLauncher.launch(arrayOf("image/*"))
+                }
+                return
+            }
+        }
 
         // Phase C: Local-only & confirmation-gated tool intent interception (zero network / zero grade leakage!)
         if (retryReplaceAssistantId == null && attachedImage == null) {
@@ -1801,6 +2031,43 @@ fun DarajaAiScreen(
             onOpenPasteText = {
                 showToolsDialog = false
                 showPasteTextDialog = true
+            },
+            onExtractScheduleFromImage = {
+                showToolsDialog = false
+                val currentImg = attachedImage
+                if (currentImg != null) {
+                    extractScheduleFromImage(currentImg)
+                } else {
+                    pendingScheduleExtractAfterPick = true
+                    openDocLauncher.launch(arrayOf("image/*"))
+                }
+            }
+        )
+    }
+
+    if (showScheduleDialog) {
+        val existingCount = remember(showScheduleDialog, uiState.customTimetableEntries) {
+            CustomTimetableStore.loadEntries(context).size
+        }
+        DarajaAiSchedulePreviewDialog(
+            appLang = appLang,
+            entries = scheduleDraftEntries,
+            existingCustomCount = existingCount,
+            isExtracting = scheduleIsExtracting,
+            isByokVision = prefs.transportMode == DarajaAiTransportMode.BYOK,
+            errorNotice = scheduleErrorNotice,
+            needsTextFallback = scheduleNeedsTextFallback,
+            initialOcrText = scheduleRawOcrText,
+            onEntriesChange = { scheduleDraftEntries = it },
+            onExtractFromText = { text -> extractScheduleFromText(text) },
+            onRetryFromImage = scheduleSourceImage?.let { img ->
+                { extractScheduleFromImage(img) }
+            },
+            onConfirmSave = { drafts, mode -> commitExtractedSchedule(drafts, mode) },
+            onDismiss = {
+                if (!scheduleIsExtracting) {
+                    showScheduleDialog = false
+                }
             }
         )
     }
