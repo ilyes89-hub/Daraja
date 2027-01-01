@@ -1989,7 +1989,8 @@ class ProgresApiClient(
                     httpMethod = "DELETE",
                     statusCode = code,
                     statusText = statusText,
-                    attempts = attempts
+                    attempts = attempts,
+                    allowPlainTextSuccess = true
                 )
                 if (bodyFailure != null) {
                     return@withContext bodyFailure
@@ -2006,6 +2007,9 @@ class ProgresApiClient(
     /**
      * Validates HTTP 2xx responses from ONOU mutation endpoints (reserve / cancel) so
      * empty bodies, HTML/non-JSON payloads, or JSON error objects never report false success.
+     * When [allowPlainTextSuccess] is enabled (used solely by DELETE cancel-meal), empty bodies
+     * and safe plain-text confirmations such as `"Deleted"` are accepted while HTML error pages
+     * and failure keywords remain strictly rejected.
      */
     internal fun validateOnouMutationResponse(
         bodyStr: String,
@@ -2015,7 +2019,8 @@ class ProgresApiClient(
         httpMethod: String,
         statusCode: Int,
         statusText: String,
-        attempts: Int
+        attempts: Int,
+        allowPlainTextSuccess: Boolean = false
     ): ProgresResult.Failure.InvalidOrUnreadableResponse? {
         fun reject(reason: String): ProgresResult.Failure.InvalidOrUnreadableResponse {
             val snippet = redactAndTruncateBodySnippet(bodyStr, maxLen = 120)
@@ -2037,9 +2042,12 @@ class ProgresApiClient(
 
         val trimmed = bodyStr.trim()
         if (trimmed.isEmpty()) {
-            return reject("Empty response body")
+            return if (allowPlainTextSuccess) null else reject("Empty response body")
         }
         if (!trimmed.startsWith("{") && !trimmed.startsWith("[")) {
+            if (allowPlainTextSuccess && isAcceptedPlainTextCancelBody(trimmed)) {
+                return null
+            }
             return reject("Non-JSON response body")
         }
 
@@ -2404,6 +2412,31 @@ class ProgresApiClient(
             "effectu", "enregistr", "ajouté", "ajoute", "validé", "saved", "done",
             "réussi", "reussi", "بنجاح", "تمت", "تم"
         )
+        private val ONOU_CANCEL_PLAIN_TEXT_OK_VALUES = setOf(
+            "deleted", "ok", "success", "supprimé", "supprime"
+        )
+        private val ONOU_CANCEL_PLAIN_TEXT_REJECT_KEYWORDS = listOf(
+            "error", "erreur", "failed", "fail", "échec", "echec",
+            "unauthorized", "forbidden", "replay", "invalid", "invalide",
+            "denied", "refus", "exception", "not found", "interdit"
+        )
+
+        internal fun isAcceptedPlainTextCancelBody(bodyStr: String): Boolean {
+            val trimmed = bodyStr.trim()
+            if (trimmed.isEmpty()) return true
+            val lower = trimmed.lowercase(Locale.ROOT)
+            if (lower.contains("<html") || lower.contains("<!doctype") ||
+                lower.contains("<body") || lower.contains("<head") ||
+                (lower.contains('<') && lower.contains('>'))
+            ) {
+                return false
+            }
+            if (ONOU_CANCEL_PLAIN_TEXT_REJECT_KEYWORDS.any { lower.contains(it) }) {
+                return false
+            }
+            val normalized = lower.trim('"', '\'', '.', '!', ' ', '\t', '\r', '\n')
+            return normalized in ONOU_CANCEL_PLAIN_TEXT_OK_VALUES
+        }
 
         /**
          * Builds the exact JSON body required by `POST {onouBase}/loginpwebetu`,

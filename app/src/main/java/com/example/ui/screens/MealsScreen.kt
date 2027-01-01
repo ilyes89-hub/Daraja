@@ -32,6 +32,7 @@ import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Restaurant
 import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -408,7 +409,7 @@ fun MealsScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.CheckCircle,
+                        imageVector = if (isErr) Icons.Rounded.WarningAmber else Icons.Rounded.CheckCircle,
                         contentDescription = null,
                         tint = fg,
                         modifier = Modifier.size(18.dp)
@@ -1096,6 +1097,9 @@ fun MealsScreen(
                 }
             }
         }
+
+        // Extra clearance so meal cards and tickets scroll comfortably above the floating bottom nav
+        Spacer(modifier = Modifier.height(36.dp))
     }
 
     // Ticket QR Dialog
